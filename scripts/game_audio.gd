@@ -658,7 +658,7 @@ func play_jelly_cue(cue_name: String) -> void:
 	_jelly_gains[player] = float(JELLY_GAINS[cue_name])
 	_jelly_cues[player] = cue_name
 	_update_jelly_gain()
-	player.pitch_scale = 1.18 if cue_name == "contact_match" else 0.78 if cue_name == "boss-hit-heavy" else 1.06 if cue_name == "boss-ward-break" else 1.0
+	player.pitch_scale = 1.18 if cue_name == "contact_match" else 1.14 if cue_name == "pick" else 0.78 if cue_name == "boss-hit-heavy" else 1.06 if cue_name == "boss-ward-break" else 1.0
 	_play(player, JELLY_PATHS[cue_name])
 	if cue_name == "boss-hit":
 		# Punchy sub-thud under the crisp hit detail for physical impact weight.

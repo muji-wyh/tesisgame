@@ -64,6 +64,15 @@ func set_impact_flash(value: float, tint: Color = Color(1.0, 0.995, 0.95)) -> vo
 	_gel.set_shader_parameter("impact_flash", clampf(value, 0.0, 1.0))
 	_gel.set_shader_parameter("impact_tint", Vector3(tint.r, tint.g, tint.b))
 
+func set_swirl_and_tier(swirl: float, tier: float, hue_a: float = -1.0, hue_b: float = -1.0) -> void:
+	_gel.set_shader_parameter("swirl_amount", clampf(swirl, 0.0, 1.0))
+	_gel.set_shader_parameter("merge_tier", clampf(tier, 0.0, 9.0))
+	if hue_a >= 0.0 and hue_b >= 0.0:
+		for index in range(_beads.size()):
+			var skin: ShaderMaterial = _beads[index].material as ShaderMaterial
+			if skin != null:
+				skin.set_shader_parameter("palette_hue", hue_a if index % 2 == 0 else hue_b)
+
 func set_contact(kind: String, direction: Vector2, strength: float, reduced: bool) -> void:
 	_gel.set_shader_parameter("contact_kind", 2 if kind == "match" else 1 if kind == "touch" else 0)
 	_gel.set_shader_parameter("contact_direction", direction)

@@ -178,11 +178,18 @@ var _ripple_tile_ids: Dictionary = {}
 var _tile_flashes: Dictionary = {}
 var _tile_aftershocks: Dictionary = {}
 var _contact_pop_pulse: Dictionary = {}
+var _tile_pickup_pulses: Dictionary = {}
+var _tile_column_cushions: Dictionary = {}
+var _drag_jiggle_pos: Vector2 = Vector2.ZERO
+var _drag_jiggle_vel: Vector2 = Vector2.ZERO
+var _drag_jiggle_has_pos: bool = false
 var _last_contact_match_pair := Vector2i(-1, -1)
 const WELL_IMPULSE_SECONDS: float = 0.14
-const BOARD_RIPPLE_SECONDS: float = 0.22
+const BOARD_RIPPLE_SECONDS: float = 0.24
 const MERGE_IMPACT_P: float = 0.22
-const MERGE_AFTERSHOCK_SECONDS: float = 0.20
+const MERGE_AFTERSHOCK_SECONDS: float = 0.26
+const PICKUP_POP_SECONDS: float = 0.20
+const COLUMN_CUSHION_SECONDS: float = 0.22
 var _presentation_work: Dictionary = {"view_passes": 0, "tiles_classified": 0,
 	"tiles_posed": 0, "topology_passes": 0, "palette_passes": 0,
 	"mark_passes": 0, "control_passes": 0, "hint_searches": 0, "boss_passes": 0}
@@ -796,6 +803,11 @@ func _press(pointer: int, global_point: Vector2) -> bool:
 	_press_point = point
 	_drag_point = point
 	_drag_offset = point - _tiles[id].position
+	_drag_jiggle_pos = point
+	_drag_jiggle_vel = Vector2.ZERO
+	_drag_jiggle_has_pos = true
+	if not reduced_motion:
+		_tile_pickup_pulses[id] = 0.0
 	_dragging = false
 	_read_hold_id = id if _tiles[id].requires_read else -1
 	_read_hold_elapsed = 0.0
@@ -1591,6 +1603,8 @@ func _sync_positions() -> void:
 		var pose_layer: int = 40 if dragging else 4 if tile.completion_hint else 1
 		var stretch: Vector2 = Vector2.ONE
 		var compression: float = 0.0
+		var bend_amount: float = 0.0
+		var bend_beat: float = 0.0
 		var arrival: bool = bool(cell.get("arrival", false)) and not game.is_settled(cell)
 		var shadow_visible: bool = true
 		var pressure: float = 0.0
@@ -1617,6 +1631,8 @@ func _sync_positions() -> void:
 				var pose: Dictionary = Motion.sample(moving, WordModel.arrival_speed_scale(cell))
 				stretch = pose.stretch
 				compression = float(pose.compression)
+				bend_amount = float(pose.bend)
+				bend_beat = float(pose.beat)
 				var source_pose: Dictionary = _arrival_origins.get(id, {})
 				var release: float = 1.0 - smoothstep(0.0, 0.12, age)
 				var source_pull: float = float(source_pose.get("pull", 0.0))
@@ -1633,6 +1649,9 @@ func _sync_positions() -> void:
 			elif _snapbacks.has(id) and not reduced_motion:
 				var p: float = clampf(float(_snapbacks[id].elapsed) / 0.24, 0.0, 1.0)
 				pose_position = Vector2(_snapbacks[id].from).lerp(rect.position, 1.0 - pow(1.0 - p, 3.0))
+				# Soft pudding wobble as a released jelly snaps home.
+				var sb_w: float = sin(p * PI * 2.0) * (1.0 - p) * 0.075
+				stretch = Vector2(1.0 + sb_w, 1.0 / (1.0 + sb_w))
 			elif _reflow.has(id) and not reduced_motion:
 				var p: float = clampf((float(cell.age) - float(_reflow[id].started)) / WordModel.SETTLE_SECONDS, 0.0, 1.0)
 				var falling: bool = bool(_reflow[id].falling)
@@ -1640,14 +1659,21 @@ func _sync_positions() -> void:
 				pose_position = Vector2(_reflow[id].from).lerp(rect.position, travel)
 				if falling and p >= WordModel.FALL_CONTACT_RATIO:
 					var landing: float = (p - WordModel.FALL_CONTACT_RATIO) / (1.0 - WordModel.FALL_CONTACT_RATIO)
-					var squash: float = sin(landing * TAU) * (1.0 - landing) * 0.12
-					stretch = Vector2(1.0 + squash, 1.0 - squash)
+					# Volume-preserving damped spring landing squash + internal pudding wave.
+					var squash: float = sin(landing * TAU * 1.15) * (1.0 - landing) * exp(-landing * 1.6) * 0.17
+					var sx: float = clampf(1.0 + squash, 0.84, 1.20)
+					stretch = Vector2(sx, 1.0 / sx)
+					bend_amount = absf(squash) * 0.14
+					bend_beat = landing * 22.0
 				if p >= 1.0:
 					_reflow.erase(id)
 			elif bool(cell.get("settling", false)) and not reduced_motion:
 				var p: float = clampf(float(cell.age) / WordModel.SETTLE_SECONDS, 0.0, 1.0)
-				var bounce: float = sin(p * PI) * (1.0 - p) * 0.14
-				stretch = Vector2(1.0 + bounce, 1.0 - bounce)
+				var bounce: float = sin(p * PI * 1.5) * (1.0 - p) * exp(-p * 1.5) * 0.15
+				var sx: float = clampf(1.0 + bounce, 0.86, 1.18)
+				stretch = Vector2(sx, 1.0 / sx)
+				bend_amount = absf(bounce) * 0.12
+				bend_beat = p * 20.0
 		# Commit the final pose once: intermediate destination and shadow resets
 		# otherwise trigger extra layout, transform and cache notifications.
 		tile.size = pose_size
@@ -1658,7 +1684,23 @@ func _sync_positions() -> void:
 		tile._surface.show()
 		tile.set_merged_presentation(_presentation_elapsed, reduced_motion)
 		tile.set_preview_pressure(pressure, sway, pull, false)
-		tile.deform(0.0, 0.0, DRAG_STRETCH if dragging and not reduced_motion else stretch)
+		var final_stretch: Vector2 = DRAG_STRETCH if dragging and not reduced_motion else stretch
+		if dragging and not reduced_motion:
+			var speed_norm: float = clampf(_drag_jiggle_vel.length() / maxf(1.0, _pitch * 12.0), 0.0, 1.0)
+			var extra_x: float = 1.0 - speed_norm * 0.06
+			var extra_y: float = 1.0 / extra_x
+			final_stretch = DRAG_STRETCH * Vector2(extra_x, extra_y)
+		tile.deform(0.0 if reduced_motion else bend_amount, 0.0 if reduced_motion else bend_beat, final_stretch)
+		if dragging and not reduced_motion:
+			var vx: float = clampf(_drag_jiggle_vel.x / maxf(1.0, _pitch * 14.0), -1.0, 1.0)
+			var vy: float = clampf(_drag_jiggle_vel.y / maxf(1.0, _pitch * 14.0), -1.0, 1.0)
+			# Crown leans smoothly into velocity while base trails behind like a soft gummy toy.
+			tile.set_wobble_shear(Vector2(-vx * 0.055, vy * 0.065), vx * 0.65, false)
+			tile._surface.rotation = clampf(vx * 0.11, -0.14, 0.14)
+		elif not _ripple_tile_ids.has(id):
+			tile.set_wobble_shear(Vector2.ZERO, 0.0, reduced_motion)
+			if tile._contact_kind == "none" and not is_zero_approx(tile._surface.rotation):
+				tile._surface.rotation = 0.0
 		var support_lift: float = maxf(0.0, rect.position.y - pose_position.y) if arrival or bool(cell.get("falling", false)) else 0.0
 		tile.set_support(6.0 / Style.ui_scale(self) if dragging else support_lift, compression, shadow_visible)
 		var cache_motion: bool = _dynamic_tile_ids.has(id) and not _interactive_tile_ids.has(id) \
@@ -2151,8 +2193,22 @@ func _process(delta: float) -> void:
 		_powerup_arrivals = _powerup_arrivals.filter(func(item: Dictionary) -> bool: return float(item.elapsed) < 0.48)
 	var generation: int = _generation
 	var previous_rows: Dictionary = {}
+	var previous_ages: Dictionary = {}
 	for cell: Dictionary in game.cells:
-		previous_rows[int(cell.id)] = int(cell.row)
+		var cid: int = int(cell.id)
+		previous_rows[cid] = int(cell.row)
+		previous_ages[cid] = float(cell.age)
+	# Track smooth velocity for Nintendo drag-jiggle inertia & whip-back when stopping.
+	if _dragging and _source >= 0 and not reduced_motion and delta > 0.0001 and delta <= 0.5:
+		if _drag_jiggle_has_pos:
+			var inst_vel: Vector2 = (_drag_point - _drag_jiggle_pos) / maxf(delta, 0.008)
+			_drag_jiggle_vel = _drag_jiggle_vel.lerp(inst_vel, clampf(delta * 18.0, 0.0, 1.0))
+		_drag_jiggle_pos = _drag_point
+		_drag_jiggle_has_pos = true
+	else:
+		_drag_jiggle_vel = _drag_jiggle_vel.lerp(Vector2.ZERO, clampf(delta * 20.0, 0.0, 1.0))
+		if not _dragging:
+			_drag_jiggle_has_pos = false
 	_processing_generation = _generation
 	super._process(delta)
 	_processing_generation = -1
@@ -2165,6 +2221,21 @@ func _process(delta: float) -> void:
 	# Dispatch outside the model step, including on a full board or landing frame.
 	if generation == _generation and delta <= 0.5:
 		_drain_queued_collections()
+	if generation == _generation and _can_play() and not reduced_motion and delta <= 0.5:
+		# Column cushion: when an arriving/falling jelly impacts, squish the settled
+		# jellies directly underneath it so the column behaves like a stacked pudding tower!
+		var cushioned_cols: Dictionary = {}
+		for cell: Dictionary in game.cells:
+			var cid: int = int(cell.id)
+			if not previous_ages.has(cid):
+				continue
+			var contact: float = _landing_contact_at(cell)
+			if float(previous_ages[cid]) < contact and float(cell.age) >= contact:
+				var col: int = int(cell.column)
+				var landed_row: int = int(cell.row)
+				if not cushioned_cols.has(col):
+					cushioned_cols[col] = landed_row
+					_trigger_column_cushion(col, landed_row, clampf(float(cell.get("falling_rows", 1)) / 5.0, 0.45, 1.0))
 	if generation != _generation or not _can_play() or game.full_elapsed >= 0.0 or _landing_cooldown > 0.0:
 		return
 	# A long frame can finish collection and pass the new fall's contact time.
@@ -2691,23 +2762,27 @@ func _pose_collection_charge(fusion: Dictionary, visual: Dictionary, rect: Rect2
 		merged.scale = Vector2.ONE
 		merged.modulate.a = 1.0 - smoothstep(pop_at, pop_at + 0.14, elapsed)
 		merged.set_impact_flash(0.0, true)
+		merged.set_pressure_glow(0.0, true)
 	elif elapsed < pop_at:
 		merged.position = rect.position + _board_recoil_offset
-		merged.scale = Vector2(pre_pop_scale * (1.0 + late_swell * 0.06), pre_pop_scale * (1.0 - late_swell * 0.05))
-		merged.rotation = sin(elapsed * 42.0) * 0.025 * late_swell
+		merged.scale = Vector2(pre_pop_scale * (1.0 + late_swell * 0.08), pre_pop_scale * (1.0 - late_swell * 0.06))
+		merged.rotation = sin(elapsed * 44.0) * 0.028 * late_swell
 		merged.modulate.a = 1.0
-		merged.set_impact_flash(late_swell * 0.72, false, Color("#fff3a8"))
+		merged.set_pressure_glow(clampf(charge * 0.45 + late_swell * 0.70, 0.0, 1.0), false)
+		merged.set_impact_flash(late_swell * 0.68, false, Color("#fff3a8"))
 	elif in_hit_stop:
 		# Clean frozen Nintendo hit-stop silhouette without dizzying 2D jitter.
 		merged.position = rect.position + _board_recoil_offset
-		merged.scale = Vector2(1.34, 1.24)
+		merged.scale = Vector2(1.36, 1.26)
 		merged.rotation = 0.04 if int(fusion.a_id) % 2 == 0 else -0.04
 		merged.modulate.a = 1.0
+		merged.set_pressure_glow(1.0, false)
 		merged.set_impact_flash(1.0, false, Color("#fff9cc"))
 	else:
 		merged.position = rect.position + _board_recoil_offset
-		merged.scale = Vector2(1.34, 1.24).lerp(Vector2(1.48, 0.32), vanish_t)
+		merged.scale = Vector2(1.36, 1.26).lerp(Vector2(1.52, 0.28), vanish_t)
 		merged.modulate.a = 1.0 - vanish_t
+		merged.set_pressure_glow(1.0 - vanish_t, false)
 		merged.set_impact_flash(1.0 - vanish_t, false, Color("#fff9cc"))
 	var release_fade: float = smoothstep(pop_at, pop_at + 0.14, elapsed)
 	var edge: float = maxf(rect.size.y, _pitch)
@@ -2777,8 +2852,12 @@ func _pose_fusion(fusion: Dictionary, visual: Dictionary) -> void:
 					int(fusion.a_id))
 				if _collection_effects != null:
 					var badge_txt: String = ""
-					if not batch and merge_level >= 4:
-						badge_txt = "SUPER!" if merge_level >= 7 else "POP!"
+					if not batch and merge_level >= 7:
+						badge_txt = "WONDER!"
+					elif not batch and merge_level >= 4:
+						badge_txt = "SWEET!" if merge_level >= 5 else "POP!"
+					elif not batch and merge_level >= 2:
+						badge_txt = "POP!"
 					elif not batch and game.combo_count >= 3:
 						badge_txt = "x%d!" % game.combo_count
 					_collection_effects.present_jelly_splatter(rect.get_center(), gel_col, merge_level,
@@ -2790,33 +2869,37 @@ func _pose_fusion(fusion: Dictionary, visual: Dictionary) -> void:
 		if reduced_motion:
 			merged.scale = Vector2.ONE
 			merged.set_impact_flash(0.0, true)
+			merged.set_pressure_glow(0.0, true)
 			merged.modulate.a = 1.0 - release
 		else:
 			# Lv1-3 Nintendo pop curve: brief squash anticipation (0..38%) -> pressurized balloon
-			# swell + tremor (38..100% of pop_at) -> 2-frame pure white hit-stop -> instant snap-vanish!
+			# swell + internal glaze bloom (38..100% of pop_at) -> 2-frame white hit-stop -> snap-pop!
 			var post_pop: float = maxf(0.0, elapsed - pop_at)
 			var hit_stop_sec: float = 0.018 if batch else (0.032 + float(merge_level - 1) * 0.008)
 			if elapsed < pop_at:
 				var pre_t: float = clampf(elapsed / maxf(0.01, pop_at), 0.0, 1.0)
-				var dip: float = sin(clampf(pre_t / 0.42, 0.0, 1.0) * PI) * 0.12
-				var swell: float = pow(clampf((pre_t - 0.30) / 0.70, 0.0, 1.0), 1.6)
-				var sx: float = 1.0 + dip * 1.15 + swell * 0.24
-				var sy: float = 1.0 - dip * 1.05 + swell * 0.20
+				var dip: float = sin(clampf(pre_t / 0.42, 0.0, 1.0) * PI) * 0.13
+				var swell: float = pow(clampf((pre_t - 0.30) / 0.70, 0.0, 1.0), 1.55)
+				var sx: float = 1.0 + dip * 1.15 + swell * 0.26
+				var sy: float = 1.0 - dip * 1.05 + swell * 0.22
 				merged.scale = Vector2(sx, sy)
 				merged.position = rect.position + _board_recoil_offset
-				merged.rotation = sin(elapsed * 46.0) * 0.025 * swell
+				merged.rotation = sin(elapsed * 48.0) * 0.028 * swell
 				merged.modulate.a = 1.0
-				merged.set_impact_flash(swell * 0.65, false, Color("#fffef2"))
+				merged.set_pressure_glow(swell * 0.92, false)
+				merged.set_impact_flash(swell * 0.62, false, Color("#fffef2"))
 			elif post_pop < hit_stop_sec:
 				merged.position = rect.position + _board_recoil_offset
-				merged.scale = Vector2(1.36, 1.24)
+				merged.scale = Vector2(1.38, 1.26)
 				merged.rotation = 0.04 if int(fusion.a_id) % 2 == 0 else -0.04
 				merged.modulate.a = 1.0
+				merged.set_pressure_glow(1.0, false)
 				merged.set_impact_flash(1.0, false, Color("#fff9cc") if merge_level >= 2 else Color.WHITE)
 			else:
-				var snap_out: float = clampf((post_pop - hit_stop_sec) / (0.035 if batch else 0.048), 0.0, 1.0)
-				merged.scale = Vector2(1.36, 1.24).lerp(Vector2(1.52, 0.24), snap_out)
+				var snap_out: float = clampf((post_pop - hit_stop_sec) / (0.035 if batch else 0.046), 0.0, 1.0)
+				merged.scale = Vector2(1.38, 1.26).lerp(Vector2(1.56, 0.20), snap_out)
 				merged.modulate.a = 1.0 - snap_out
+				merged.set_pressure_glow(1.0 - snap_out, false)
 				merged.set_impact_flash(1.0 - snap_out, false, Color("#fff9cc") if merge_level >= 2 else Color.WHITE)
 		if not batch and merge_level >= 4:
 			_pose_collection_charge(fusion, visual, rect)
@@ -2920,11 +3003,12 @@ func _pose_fusion(fusion: Dictionary, visual: Dictionary) -> void:
 			audio_requested.emit("merge-impact:%s:%d:%d" % [impact_kind, result_level, game.combo_count])
 		if not reduced_motion and _can_play():
 			var gel_color: Color = _palette_color_for_index(merged.palette_index)
+			var src_color: Color = _palette_color_for_index(int(visual.palette_a))
 			var pop_tint: Color = WordTile.MERGED_COLORS[clampi(result_level, 1, WordModel.MAX_MERGE_LEVEL)] if result_level > 0 else gel_color
 			var badge_txt: String = ("MAX!" if result_level >= WordModel.MAX_MERGE_LEVEL else "Lv%d!" % result_level) if is_upgrade and result_level >= 2 else ("NICE!" if (result_level == 1 and not auto_merge and game.combo_count >= 2) else "")
 			if _collection_effects != null:
 				_collection_effects.set_reduced_motion(false)
-				_collection_effects.present_merge_pop(destination, result_level, is_upgrade, pop_tint, badge_txt, gel_color)
+				_collection_effects.present_merge_pop(destination, result_level, is_upgrade, pop_tint, badge_txt, gel_color, src_color)
 			var well_str: float = clampf(0.56 + float(result_level) * 0.08, 0.56, 1.0) if is_upgrade else (0.24 if result_level >= 1 else 0.16)
 			if auto_merge:
 				well_str = minf(well_str, 0.24)
@@ -2933,15 +3017,32 @@ func _pose_fusion(fusion: Dictionary, visual: Dictionary) -> void:
 				clampf(0.68 + float(result_level) * 0.08, 0.68, 1.08) if is_upgrade else (0.56 if result_level >= 1 else 0.42),
 				int(fusion.result.id))
 	var handover: float = smoothstep(0.68, 0.88, p)
+	# Playful Nintendo happy-hop arc for completed word upgrades right out of hit-stop!
+	var hop_lift: float = 0.0
+	var merge_shear := Vector2.ZERO
+	if not reduced_motion and p >= hit_stop_end_p and p < 0.96:
+		var spring_t: float = clampf((p - hit_stop_end_p) / maxf(0.01, 1.0 - hit_stop_end_p), 0.0, 1.0)
+		if is_upgrade and spring_t < 0.58:
+			var hop_p: float = spring_t / 0.58
+			var hop_px: float = clampf(5.5 + float(mini(result_level, 7)) * 1.1, 5.5, 13.0) / maxf(0.1, Style.ui_scale(self))
+			hop_lift = sin(hop_p * PI) * hop_px
+		merge_shear = Vector2(
+			(-1.0 if push_dir.x >= 0.0 else 1.0) * exp(-spring_t * 4.5) * sin(spring_t * TAU * 2.0) * (0.055 if is_upgrade else 0.042),
+			exp(-spring_t * 5.0) * cos(spring_t * TAU * 2.15) * (0.09 if is_upgrade else 0.06)
+		)
+	var hop_vec := Vector2(0.0, -hop_lift)
+	var swirl_val: float = 0.0 if reduced_motion else smoothstep(0.06, 0.24, p) * (1.0 - smoothstep(0.45, 0.72, p))
 	if reduced_motion:
 		art.hide()
 		art.set_impact_flash(0.0)
+		art.set_swirl_and_tier(0.0, float(result_level))
 	else:
 		art.set_impact_flash(flash_val, flash_tint)
-		art.pose(a, b, visual_dest, extent_a * stretch, extent_b * stretch, _pitch, minf(0.62, p * 0.92), charge_val, bead_release, 1.0 - handover)
+		art.pose(a + hop_vec, b + hop_vec, visual_dest + hop_vec, extent_a * stretch, extent_b * stretch, _pitch, minf(0.62, p * 0.92), charge_val, bead_release, 1.0 - handover)
+		art.set_swirl_and_tier(swirl_val, float(result_level), Palette.hue(int(visual.palette_a)), to_hue)
 	merged.size = target_size
 	# Preserve exact convergence to _tile_rect(fusion.result) at the handover end of the fusion.
-	var merge_offset: Vector2 = Vector2.ZERO if (reduced_motion or p >= 0.96) else _board_recoil_offset
+	var merge_offset: Vector2 = Vector2.ZERO if (reduced_motion or p >= 0.96) else (_board_recoil_offset + hop_vec)
 	merged.position = destination - target_size * 0.5 + merge_offset
 	merged.pivot_offset = target_size * 0.5
 	merged.rotation = 0.0 if (reduced_motion or p >= 0.96) else merge_rot
@@ -2949,6 +3050,13 @@ func _pose_fusion(fusion: Dictionary, visual: Dictionary) -> void:
 	merged._surface.modulate.a = 1.0 if reduced_motion else handover
 	merged.modulate.a = 1.0 if reduced_motion else smoothstep(0.18, 0.44, p)
 	merged.set_impact_flash(flash_val, reduced_motion, flash_tint)
+	merged.set_wobble_shear(merge_shear, merge_shear.x * 7.0, reduced_motion or p >= 0.96)
+	if is_upgrade and not reduced_motion and p >= hit_stop_end_p and p < 0.95:
+		var bp: float = clampf((p - hit_stop_end_p) / 0.34, 0.0, 1.0)
+		var b_pop: float = lerpf(0.35, 1.52, clampf(bp / 0.22, 0.0, 1.0)) if bp < 0.22 else (1.0 + exp(-(bp - 0.22) * 5.2) * cos((bp - 0.22) * TAU * 1.6) * 0.52)
+		merged.set_badge_pop(b_pop, false)
+	else:
+		merged.set_badge_pop(1.0, reduced_motion)
 	merged.deform(0.0, 0.0, Vector2.ONE if reduced_motion else stretch)
 	if str(_fusion_drag.get("event_id", "")) == str(fusion.attempt_id):
 		art.position += Vector2(_fusion_drag.offset)
@@ -3006,8 +3114,9 @@ func _fusion_completed(fusion: Dictionary, _awarded: int) -> void:
 			var res_lv: int = int(fusion.get("merge_level", fusion.result.get("merge_level", 0)))
 			_tile_aftershocks[int(fusion.result.id)] = {
 				"elapsed": 0.0,
-				"amp": 0.13 if is_upg else (0.10 if res_lv >= 1 else 0.075),
-				"sign": 1.0 if int(fusion.result.id) % 2 == 0 else -1.0
+				"amp": 0.14 if is_upg else (0.105 if res_lv >= 1 else 0.08),
+				"sign": 1.0 if int(fusion.result.id) % 2 == 0 else -1.0,
+				"upgrade": is_upg
 			}
 			if is_upg:
 				_tile_flashes[int(fusion.result.id)] = 0.14
@@ -3734,13 +3843,40 @@ func _spawn_board_ripple(grid_origin: Vector2, strength: float, excluded_id: int
 		_board_ripples.pop_front()
 
 
+func _trigger_column_cushion(column: int, landed_row: int, strength: float) -> void:
+	if reduced_motion or strength <= 0.0:
+		return
+	for cell: Dictionary in game.cells:
+		if int(cell.column) != column:
+			continue
+		var row_diff: int = int(cell.row) - landed_row
+		if row_diff < 1 or row_diff > 2:
+			continue
+		var cid: int = int(cell.id)
+		if not _tiles.has(cid) or cid == _source or game.is_fusing(cid):
+			continue
+		var falloff: float = 1.0 if row_diff == 1 else 0.52
+		var amp: float = clampf(0.11 * strength * falloff, 0.04, 0.14)
+		_tile_column_cushions[cid] = {
+			"elapsed": 0.0,
+			"delay": float(row_diff - 1) * 0.028,
+			"amp": amp,
+			"sign": 1.0 if (cid + column) % 2 == 0 else -1.0
+		}
+
+
 func _clear_impact_ripples() -> void:
 	_board_ripples.clear()
 	_tile_aftershocks.clear()
 	_contact_pop_pulse.clear()
+	_tile_pickup_pulses.clear()
+	_tile_column_cushions.clear()
+	_drag_jiggle_vel = Vector2.ZERO
+	_drag_jiggle_has_pos = false
 	for id: int in _ripple_tile_ids.keys():
 		if _tiles.has(id):
-			_tiles[id].set_board_ripple(Vector2.ZERO, Vector2.ONE, true, 0.0)
+			_tiles[id].set_board_ripple(Vector2.ZERO, Vector2.ONE, true, 0.0, Vector2.ZERO)
+			_tiles[id].set_badge_pop(1.0, true)
 	_ripple_tile_ids.clear()
 	for id: int in _tile_flashes.keys():
 		if _tiles.has(id):
@@ -3750,7 +3886,7 @@ func _clear_impact_ripples() -> void:
 
 func _advance_impact_ripples(delta: float) -> void:
 	if reduced_motion:
-		if not _board_ripples.is_empty() or not _ripple_tile_ids.is_empty() or not _tile_flashes.is_empty() or not _tile_aftershocks.is_empty() or not _contact_pop_pulse.is_empty():
+		if not _board_ripples.is_empty() or not _ripple_tile_ids.is_empty() or not _tile_flashes.is_empty() or not _tile_aftershocks.is_empty() or not _contact_pop_pulse.is_empty() or not _tile_pickup_pulses.is_empty() or not _tile_column_cushions.is_empty():
 			_clear_impact_ripples()
 		return
 	var step_dt: float = minf(delta, 0.05)
@@ -3767,6 +3903,8 @@ func _advance_impact_ripples(delta: float) -> void:
 		var info: Dictionary = _tile_aftershocks[id]
 		info.elapsed = float(info.elapsed) + step_dt
 		if float(info.elapsed) >= MERGE_AFTERSHOCK_SECONDS or not _tiles.has(id):
+			if _tiles.has(id):
+				_tiles[id].set_badge_pop(1.0, false)
 			_tile_aftershocks.erase(id)
 	for id: int in _contact_pop_pulse.keys():
 		var age: float = float(_contact_pop_pulse[id]) + step_dt
@@ -3774,12 +3912,24 @@ func _advance_impact_ripples(delta: float) -> void:
 			_contact_pop_pulse.erase(id)
 		else:
 			_contact_pop_pulse[id] = age
-	var has_active: bool = not _board_ripples.is_empty() or not _tile_aftershocks.is_empty() or not _contact_pop_pulse.is_empty()
+	for id: int in _tile_pickup_pulses.keys():
+		var age: float = float(_tile_pickup_pulses[id]) + step_dt
+		if age >= PICKUP_POP_SECONDS or not _tiles.has(id):
+			_tile_pickup_pulses.erase(id)
+		else:
+			_tile_pickup_pulses[id] = age
+	for id: int in _tile_column_cushions.keys():
+		var cinfo: Dictionary = _tile_column_cushions[id]
+		cinfo.elapsed = float(cinfo.elapsed) + step_dt
+		if float(cinfo.elapsed) >= COLUMN_CUSHION_SECONDS + float(cinfo.delay) or not _tiles.has(id):
+			_tile_column_cushions.erase(id)
+	var has_active: bool = not _board_ripples.is_empty() or not _tile_aftershocks.is_empty() or not _contact_pop_pulse.is_empty() or not _tile_pickup_pulses.is_empty() or not _tile_column_cushions.is_empty()
 	if not has_active:
 		if not _ripple_tile_ids.is_empty():
 			for id: int in _ripple_tile_ids.keys():
 				if _tiles.has(id):
-					_tiles[id].set_board_ripple(Vector2.ZERO, Vector2.ONE, false, 0.0)
+					_tiles[id].set_board_ripple(Vector2.ZERO, Vector2.ONE, false, 0.0, Vector2.ZERO)
+					_tiles[id].set_badge_pop(1.0, false)
 			_ripple_tile_ids.clear()
 		return
 	for idx in range(_board_ripples.size() - 1, -1, -1):
@@ -3790,48 +3940,73 @@ func _advance_impact_ripples(delta: float) -> void:
 	var u: float = 1.0 / maxf(0.1, Style.ui_scale(self))
 	for cell: Dictionary in game.cells:
 		var id: int = int(cell.id)
-		if not _tiles.has(id) or id == _source or game.is_fusing(id) or bool(cell.get("lifted", false)):
+		if not _tiles.has(id) or game.is_fusing(id) or (id == _source and _dragging) or bool(cell.get("lifted", false)):
 			continue
 		var pos := Vector2(float(cell.column), float(cell.row))
 		var offset := Vector2.ZERO
 		var squeeze: float = 0.0
 		var tilt: float = 0.0
+		var shear := Vector2.ZERO
 		for ripple: Dictionary in _board_ripples:
 			if id == int(ripple.excluded):
 				continue
 			var diff: Vector2 = pos - Vector2(ripple.origin)
 			var dist: float = absf(diff.x) + absf(diff.y)
-			var max_dist: float = 2.15 if float(ripple.strength) >= 0.8 else 1.55
+			var max_dist: float = 2.25 if float(ripple.strength) >= 0.8 else 1.65
 			if dist < 0.5 or dist > max_dist:
 				continue
 			var local_t: float = float(ripple.elapsed) - (dist - 1.0) * 0.028
 			if local_t <= 0.0 or local_t >= BOARD_RIPPLE_SECONDS:
 				continue
 			var p: float = local_t / BOARD_RIPPLE_SECONDS
-			# Single clean cushion pulse on immediate neighbors (no multi-cycle ringing or
-			# dizzying rotation): plush local gel squish while words stay calm & legible.
-			var pulse: float = sin(p * PI) * (1.0 - p) * exp(-p * 1.4) / dist * float(ripple.strength)
+			# Pudding wave: initial outward push followed by a gentle elastic crown whip-back.
+			var pulse: float = sin(p * PI) * (1.0 - p) * exp(-p * 1.3) / dist * float(ripple.strength)
+			var whip: float = sin(p * TAU * 1.25) * (1.0 - p) * exp(-p * 2.2) / dist * float(ripple.strength)
 			var dir: Vector2 = diff.normalized()
-			offset += dir * pulse * 3.4 * u + Vector2(0.0, -pulse * 1.6 * u)
-			squeeze += pulse * 0.14
+			offset += dir * pulse * 3.6 * u + Vector2(0.0, -pulse * 1.7 * u)
+			squeeze += pulse * 0.15
+			shear.x += dir.x * whip * 0.048
+			shear.y += pulse * 0.08
 		if _tile_aftershocks.has(id):
 			var info: Dictionary = _tile_aftershocks[id]
 			var ap: float = clampf(float(info.elapsed) / MERGE_AFTERSHOCK_SECONDS, 0.0, 1.0)
-			var aw: float = exp(-ap * 4.8) * cos(ap * TAU * 1.65) * float(info.amp)
+			var aw: float = exp(-ap * 4.4) * cos(ap * TAU * 1.75) * float(info.amp)
 			squeeze += aw
-			tilt += float(info.sign) * aw * 0.42
+			tilt += float(info.sign) * aw * 0.44
+			shear.x += float(info.sign) * exp(-ap * 4.2) * sin(ap * TAU * 1.75) * float(info.amp) * 0.34
+			if bool(info.get("upgrade", false)):
+				var bp: float = clampf(float(info.elapsed) / 0.24, 0.0, 1.0)
+				var b_scale: float = 1.0 + exp(-bp * 5.2) * cos(bp * TAU * 1.5) * 0.42
+				_tiles[id].set_badge_pop(b_scale, false)
 		if _contact_pop_pulse.has(id):
 			var cp: float = clampf(float(_contact_pop_pulse[id]) / 0.16, 0.0, 1.0)
-			var cw: float = sin(cp * PI) * (1.0 - cp * 0.4) * 0.12
+			var cw: float = sin(cp * PI) * (1.0 - cp * 0.4) * 0.13
 			squeeze += cw
-		if offset.length_squared() > 0.01 or absf(squeeze) > 0.002 or absf(tilt) > 0.001:
+			shear.y += cw * 0.45
+		if _tile_pickup_pulses.has(id):
+			# Nintendo suction-cup pick-up: brief 45ms squish-load, then bouncy stretch lift!
+			var pp: float = clampf(float(_tile_pickup_pulses[id]) / PICKUP_POP_SECONDS, 0.0, 1.0)
+			var pw: float = sin(pp * PI * 2.0) * (1.0 - pp) * exp(-pp * 1.6) * 0.13
+			squeeze += pw
+			shear.y += pw * 0.40
+		if _tile_column_cushions.has(id):
+			var cinfo: Dictionary = _tile_column_cushions[id]
+			var ct: float = float(cinfo.elapsed) - float(cinfo.delay)
+			if ct > 0.0 and ct < COLUMN_CUSHION_SECONDS:
+				var cp: float = ct / COLUMN_CUSHION_SECONDS
+				var cw: float = sin(cp * PI * 1.35) * (1.0 - cp) * exp(-cp * 1.5) * float(cinfo.amp)
+				squeeze += cw
+				shear.x += float(cinfo.sign) * sin(cp * TAU * 1.1) * (1.0 - cp) * float(cinfo.amp) * 0.28
+				shear.y += cw * 0.55
+		if offset.length_squared() > 0.01 or absf(squeeze) > 0.002 or absf(tilt) > 0.001 or shear.length_squared() > 0.00001:
 			var sx: float = clampf(1.0 + squeeze, 0.78, 1.28)
 			var sy: float = clampf(1.0 / sx, 0.78, 1.26)
-			_tiles[id].set_board_ripple(offset, Vector2(sx, sy), false, clampf(tilt, -0.14, 0.14))
+			_tiles[id].set_board_ripple(offset, Vector2(sx, sy), false, clampf(tilt, -0.14, 0.14), shear)
 			next_active[id] = true
 	for id: int in _ripple_tile_ids.keys():
 		if not next_active.has(id) and _tiles.has(id):
-			_tiles[id].set_board_ripple(Vector2.ZERO, Vector2.ONE, false, 0.0)
+			_tiles[id].set_board_ripple(Vector2.ZERO, Vector2.ONE, false, 0.0, Vector2.ZERO)
+			_tiles[id].set_badge_pop(1.0, false)
 	_ripple_tile_ids = next_active
 
 

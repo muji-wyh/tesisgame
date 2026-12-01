@@ -12,11 +12,14 @@ const WARM_PER_FRAME: int = 2
 const UNUSED_SECONDS: float = 2.0
 const POOL_NAME := "JellyIdleBodyAtlas"
 const PARAMETERS: Array[StringName] = [&"shape_sdf", &"surface_size", &"bend", &"beat",
+	&"wobble_shear", &"glaze_shift", &"merge_tier", &"pressure_glow",
 	&"preview_pressure", &"preview_sway", &"preview_pull", &"rim_color", &"rim_strength",
 	&"rim_width", &"rim_uv", &"contact_direction", &"contact_strength", &"contact_match",
 	&"palette_hue", &"completion_strength", &"completion_glint"]
 const DEFAULT_PARAMETERS: Dictionary = {&"surface_size": Vector2(100.0, 100.0),
-	&"bend": 0.0, &"beat": 0.0, &"preview_pressure": 0.0, &"preview_sway": 0.0,
+	&"bend": 0.0, &"beat": 0.0, &"wobble_shear": Vector2.ZERO, &"glaze_shift": 0.0,
+	&"merge_tier": 0.0, &"pressure_glow": 0.0,
+	&"preview_pressure": 0.0, &"preview_sway": 0.0,
 	&"preview_pull": 0.0, &"rim_color": Color(0.21, 0.49, 0.44, 1.0),
 	&"rim_strength": 0.0, &"rim_width": 1.0, &"rim_uv": 0.025,
 	&"contact_direction": Vector2.ZERO, &"contact_strength": 0.0, &"contact_match": false,

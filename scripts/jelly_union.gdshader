@@ -14,6 +14,8 @@ uniform float neck = 10.0;
 uniform float flow = 0.0;
 uniform float mixing = 0.0;
 uniform float charge = 0.0;
+uniform float swirl_amount = 0.0;
+uniform float merge_tier = 0.0;
 uniform float impact_flash = 0.0;
 uniform vec3 impact_tint : source_color = vec3(1.0, 0.995, 0.95);
 uniform float opacity = 1.0;
@@ -24,11 +26,7 @@ uniform vec2 contact_direction = vec2(0.0);
 uniform float contact_strength = 0.0;
 
 vec3 palette(vec3 paint, float hue_value) {
-	if (hue_value < 0.0) { return paint; }
-	float high = max(max(paint.r, paint.g), paint.b);
-	float low = min(min(paint.r, paint.g), paint.b);
-	vec3 hue = clamp(abs(fract(vec3(hue_value) + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
-	return mix(vec3(low), vec3(high), hue);
+	return jelly_candy_palette(paint, hue_value);
 }
 
 vec2 body_uv(vec2 point, vec4 body) {
@@ -37,7 +35,7 @@ vec2 body_uv(vec2 point, vec4 body) {
 	vec2 stretch = vec2(1.0) + (abs(contact_direction) * 2.0 - vec2(1.0)) * contact_strength * (matching ? 0.08 : -0.10);
 	vec2 uv = (point - body.xy - pull) / (body.zw * stretch) + vec2(0.5);
 	// A traveling pressure ripple bends the painted contour and highlights.
-	uv.x += sin(uv.y * 6.28318 + flow * 5.0) * sin(flow * 3.14159) * 0.014;
+	uv.x += sin(uv.y * 6.28318 + flow * 6.2) * sin(flow * 3.14159) * 0.018;
 	return uv;
 }
 
@@ -67,25 +65,35 @@ void fragment() {
 	vec3 b = texture(material_b, clamp(body_uv(point, body_b), vec2(0.0), vec2(1.0))).rgb;
 	a = palette(a, palette_hue_a);
 	b = palette(b, palette_hue_b);
-	// Paint flows across the connected neck and settles into the destination
-	// skin, so the finished body does not retain a hard two-color seam.
-	vec3 paint = mix(b, a, field.y * (1.0 - mixing));
 	float unit = min(body_b.z, body_b.w);
+	vec2 mid = mix(body_a.xy, body_b.xy, 0.5);
+	vec2 local = (point - mid) / max(body_b.zw, vec2(1.0));
+	// Nintendo syrup swirl marble mixing across the liquid bridge before settling cleanly.
+	float r = length(local);
+	float theta = atan(local.y, local.x);
+	float ribbon = sin(theta * 2.0 + r * 7.5 - flow * 12.5) * 0.5 + 0.5;
+	float swirl_mask = smoothstep(0.0, 0.45, swirl_amount) * (1.0 - smoothstep(0.55, 1.0, mixing));
+	float mix_weight = clamp(field.y * (1.0 - mixing) + (ribbon - 0.5) * swirl_mask * 0.48, 0.0, 1.0);
+	vec3 paint = mix(b, a, mix_weight);
 	float epsilon = max(0.8, unit * 0.012);
 	vec2 normal = vec2(
 		union_distance(point + vec2(epsilon, 0.0)).x - union_distance(point - vec2(epsilon, 0.0)).x,
 		union_distance(point + vec2(0.0, epsilon)).x - union_distance(point - vec2(0.0, epsilon)).x
 	) / (epsilon * 2.0);
-	paint = jelly_light(paint, -field.x / max(unit, 1.0), normal);
+	float depth_norm = -field.x / max(unit, 1.0);
+	paint = jelly_light_ex(paint, depth_norm, normal, local, sin(flow * 6.28318) * 0.45, merge_tier, charge * 0.28);
+	// Luminous syrup-bridge highlight right along the stretched neck seam.
+	float neck_bridge = 4.0 * field.y * (1.0 - field.y);
+	float bridge_glow = neck_bridge * smoothstep(0.02, 0.16, neck / max(unit, 1.0)) * (1.0 - mixing);
+	paint = mix(paint, vec3(1.0, 0.992, 0.92), bridge_glow * 0.34);
 	float edge = 1.0 - smoothstep(0.0, unit * 0.105, -field.x);
 	if (contact_kind > 0) {
 		vec3 rim = contact_kind == 2 ? vec3(0.14, 0.52, 0.42) : vec3(1.0, 0.957, 0.831);
 		paint = mix(paint, rim, edge * (contact_kind == 2 ? 0.85 : 0.6));
 	}
-	vec2 local = (point - mix(body_a.xy, body_b.xy, 0.5)) / body_b.zw;
-	float sheen = exp(-pow((local.x + 0.23 - flow * 0.12) / 0.07, 2.0)
+	float sheen = exp(-pow((local.x + 0.23 - flow * 0.14) / 0.075, 2.0)
 		- pow((local.y + 0.18) / 0.18, 2.0));
-	paint = mix(paint, vec3(1.0, 0.995, 0.94), sheen * charge * 0.34);
+	paint = mix(paint, vec3(1.0, 0.995, 0.94), sheen * charge * 0.42);
 	paint += vec3(0.06, 0.10, 0.07) * charge * (1.0 - edge);
 	if (impact_flash > 0.0) {
 		float f = clamp(impact_flash, 0.0, 1.0);

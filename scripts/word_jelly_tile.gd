@@ -178,6 +178,16 @@ static func _completion_light_material() -> ShaderMaterial:
 	return _shared_light_material
 
 
+func set_badge_pop(pop_scale: float, reduced: bool = false) -> void:
+	if _level_badge == null or not _level_badge.visible:
+		return
+	var next_s: float = 1.0 if reduced else clampf(pop_scale, 0.4, 1.75)
+	_level_badge.pivot_offset = _level_badge.size * 0.5
+	var target := Vector2.ONE * next_s
+	if not _level_badge.scale.is_equal_approx(target):
+		_level_badge.scale = target
+
+
 func set_ambient_animation(enabled: bool) -> void:
 	if _ambient_animation == enabled:
 		return
@@ -283,6 +293,7 @@ func set_merged_presentation(elapsed: float, reduced: bool = false) -> void:
 	if not completion_hint:
 		_set_surface_parameter(&"completion_strength", 0.35 if active else 0.0)
 		_set_surface_parameter(&"completion_glint", -2.0 if still or not active else -0.3 + fposmod(elapsed + tile_id * 0.13, 4.2) * 0.40)
+	_set_surface_parameter(&"merge_tier", float(merge_level) if active else 0.0)
 	_request_merged_core()
 
 func set_completion_hint(active: bool, elapsed: float, reduced: bool, animated: bool = true) -> void:
@@ -374,6 +385,12 @@ func _sync_picture_shadow() -> void:
 func set_palette(index: int, hue: float) -> void:
 	palette_index = index
 	_set_surface_parameter(&"palette_hue", hue)
+	# Real translucent jellies cast a softly tinted caustic shadow onto the well floor.
+	if hue >= 0.0:
+		var gel_tint := Color.from_hsv(fposmod(hue, 1.0), 0.52, 0.72)
+		set_shadow_tint(gel_tint.lerp(Color(0.55, 0.60, 0.66), 0.32))
+	else:
+		set_shadow_tint(Color.WHITE)
 
 func configure(cell: Dictionary, surface: Texture2D, picture: Texture2D, chest: Texture2D, accent: Color, show_both: bool = false) -> void:
 	_invalidate_merged_core()

@@ -294,11 +294,104 @@ func test_backdrop_glow_and_boss_shockwave() -> void:
 	await process_frame
 
 
+func test_nintendo_jelly_craft() -> void:
+	var view := Jelly.new()
+	root.add_child(view)
+	view.set_process(false)
+	view.size = Vector2(1000, 720)
+	check(view.configure(words, 3, Data.theme("spring"), data.chests, false, 42),
+		"Word Jelly configures for Nintendo jelly craft test")
+	view.game.spawn_interval = 10000.0
+	view.game.cells.clear()
+	var cat: Dictionary = words[0]
+	var lv7: Dictionary = view.game._new_word_root(cat)
+	view.game._set_merged_word(lv7, cat, 7, true)
+	lv7.column = 1
+	lv7.row = 7
+	lv7.age = 100.0
+	lv7.settling = false
+	var base_tile: Dictionary = view.game._new_word_root(cat)
+	base_tile.column = 3
+	base_tile.row = 7
+	base_tile.age = 100.0
+	base_tile.settling = false
+	view.game.cells.append_array([lv7, base_tile])
+	view._sync_tiles()
+	view._layout()
+
+	# 1. Candy optics: merged tier uniform & colored translucent contact shadow
+	var lv7_node = view._tiles[int(lv7.id)]
+	check(is_equal_approx(float(lv7_node._gel.get_shader_parameter("merge_tier")), 7.0),
+		"Merged Lv7 tile passes its merge_tier to the Nintendo candy optics shader")
+	check(not lv7_node._shadow_tint.is_equal_approx(Color.WHITE),
+		"Translucent jelly casts a palette-tinted caustic contact shadow")
+
+	# 2. Pick-up pop & velocity-driven drag jiggle shear
+	var p_start: Vector2 = lv7_node.get_global_rect().get_center()
+	check(view._press(-1, p_start), "Pointer picks up Lv7 tile")
+	check(view._tile_pickup_pulses.has(int(lv7.id)), "Pressing a jelly triggers suction-cup pick-up pop")
+	view._move(p_start + Vector2(65.0, -10.0))
+	view._process(0.016)
+	var shear_v: Vector2 = lv7_node._wobble_shear
+	check(not shear_v.is_zero_approx() and absf(lv7_node._surface.rotation) > 0.001,
+		"Dragging a jelly produces velocity-driven crown shear and playful tilt (shear=%s rot=%.3f)" % [str(shear_v), lv7_node._surface.rotation])
+	view.cancel_input()
+	_advance_view(view, 0.35)
+	check(lv7_node._wobble_shear.is_zero_approx() and is_zero_approx(lv7_node._surface.rotation),
+		"Drag jiggle shear and tilt settle cleanly back to neutral after release")
+
+	# 3. Arrival landing triggers bend/beat + column cushion on settled tile underneath
+	var falling_tile: Dictionary = view.game._new_word_root(cat)
+	falling_tile.column = 3
+	falling_tile.row = 6
+	falling_tile.arrival = true
+	falling_tile.falling_rows = 5
+	falling_tile.arrival_delay = 0.0
+	falling_tile.age = 0.0
+	falling_tile.settling = true
+	view.game.cells.append(falling_tile)
+	view._sync_tiles()
+	var contact_t: float = Model.arrival_contact_at(falling_tile)
+	_advance_view(view, contact_t + 0.03)
+	var base_node = view._tiles[int(base_tile.id)]
+	check(view._tile_column_cushions.has(int(base_tile.id)) or not base_node._ripple_stretch.is_equal_approx(Vector2.ONE),
+		"A falling jelly landing on a column cushions the settled jelly directly beneath it")
+	var falling_node = view._tiles[int(falling_tile.id)]
+	check(float(falling_node._gel.get_shader_parameter("bend")) > 0.0,
+		"Arrival landing actively drives shader pudding bend deformation")
+	_advance_view(view, 0.5)
+	check(base_node._wobble_shear.is_zero_approx() and base_node._ripple_stretch.is_equal_approx(Vector2.ONE),
+		"Column cushion decays back to exact idle cache eligibility")
+
+	# 4. Collection pop drives pressure_glow + broken bubble-film arcs, candy stars, and rising bubbles
+	check(view.game.collect(int(lv7.id)), "Lv7 tile starts collection pop")
+	var pop_at: float = Model.collection_pop_seconds(7)
+	_advance_view(view, pop_at - 0.03)
+	var fusion_vis: Dictionary = view._fusion_visuals.values()[0]
+	check(float(fusion_vis.merged._pressure_glow) > 0.3,
+		"Pre-pop collection swells internal candy pressure_glow (got=%.2f)" % float(fusion_vis.merged._pressure_glow))
+	_advance_view(view, 0.05)
+	check(not view._collection_effects._splatters.is_empty(), "Pop spawns multi-layer Nintendo splatter")
+	var splat: Dictionary = view._collection_effects._splatters.back()
+	check(splat.get("stars", []).size() >= 4 and splat.get("bubbles", []).size() >= 3 and int(splat.get("film_segments", 0)) >= 6,
+		"Collection pop includes broken bubble-film arcs, chubby candy stars/confetti, and rising bubbles")
+
+	# 5. Reduced motion cleanly zeroes shear, pressure_glow, and column cushions
+	view.set_reduced_motion(true)
+	view._trigger_column_cushion(3, 6, 1.0)
+	check(view._tile_column_cushions.is_empty() and lv7_node._wobble_shear.is_zero_approx(),
+		"Reduced motion strictly suppresses column cushions and pudding shear")
+
+	view.free()
+	await process_frame
+
+
 func _run() -> void:
 	root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
 	root.size = Vector2i(1000, 760)
 	_prepare_words()
 	await test_merge_impact_and_board_ripple()
+	await test_nintendo_jelly_craft()
 	await test_boss_combat_impact_vfx()
 	await test_layered_audio_cues()
 	await test_backdrop_glow_and_boss_shockwave()

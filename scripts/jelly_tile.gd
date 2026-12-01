@@ -42,6 +42,10 @@ var _board_recoil := Vector2.ZERO
 var _visual_lift_y: float = 0.0
 var _impact_flash: float = 0.0
 var _impact_tint := Color(1.0, 0.995, 0.94)
+var _wobble_shear := Vector2.ZERO
+var _glaze_shift: float = 0.0
+var _pressure_glow: float = 0.0
+var _shadow_tint := Color.WHITE
 var _content_offset := Vector2.ZERO
 var _contact_outline := PackedVector2Array()
 var _surface_parameters: Dictionary = {}
@@ -218,10 +222,39 @@ func _set_surface_parameter(parameter: StringName, value: Variant) -> void:
 	# the rim directly, so their feedback parameters stay outside this cache.
 	if _surface_parameters.has(parameter) and _surface_parameters[parameter] == value:
 		return
-	var transient: bool = parameter in [&"bend", &"beat", &"preview_pressure", &"preview_sway", &"preview_pull", &"contact_strength", &"impact_flash", &"impact_tint"]
+	var transient: bool = parameter in [&"bend", &"beat", &"wobble_shear", &"glaze_shift", &"pressure_glow", &"preview_pressure", &"preview_sway", &"preview_pull", &"contact_strength", &"impact_flash", &"impact_tint"]
 	_invalidate_idle_cache(not transient)
 	_surface_parameters[parameter] = value
 	_gel.set_shader_parameter(parameter, value)
+
+func set_wobble_shear(shear: Vector2, glaze: float = 0.0, reduced: bool = false) -> void:
+	var next_shear: Vector2 = Vector2.ZERO if reduced else Vector2(clampf(shear.x, -0.075, 0.075), clampf(shear.y, -0.14, 0.14))
+	var next_glaze: float = 0.0 if reduced else clampf(glaze, -1.0, 1.0)
+	if _wobble_shear.is_equal_approx(next_shear) and is_equal_approx(_glaze_shift, next_glaze):
+		return
+	_wobble_shear = next_shear
+	_glaze_shift = next_glaze
+	if not next_shear.is_zero_approx() or not is_zero_approx(next_glaze):
+		_invalidate_idle_cache(false)
+	_set_surface_parameter(&"wobble_shear", next_shear)
+	_set_surface_parameter(&"glaze_shift", next_glaze)
+
+func set_pressure_glow(strength: float, reduced: bool = false) -> void:
+	var next: float = 0.0 if reduced else clampf(strength, 0.0, 1.0)
+	if is_equal_approx(_pressure_glow, next):
+		return
+	_pressure_glow = next
+	if next > 0.001:
+		_invalidate_idle_cache(false)
+	_set_surface_parameter(&"pressure_glow", next)
+
+func set_shadow_tint(tint: Color) -> void:
+	var next := Color(tint.r, tint.g, tint.b, 1.0)
+	if _shadow_tint.is_equal_approx(next):
+		return
+	_shadow_tint = next
+	var alpha: float = _shadow.modulate.a
+	_shadow.modulate = Color(next.r, next.g, next.b, alpha)
 
 func set_impact_flash(strength: float, reduced: bool = false, tint: Color = Color(1.0, 0.995, 0.94)) -> void:
 	var next: float = 0.0 if reduced else clampf(strength, 0.0, 1.0)
@@ -234,11 +267,12 @@ func set_impact_flash(strength: float, reduced: bool = false, tint: Color = Colo
 	_set_surface_parameter(&"impact_flash", next)
 	_set_surface_parameter(&"impact_tint", Vector3(tint.r, tint.g, tint.b))
 
-func set_board_ripple(offset: Vector2, stretch: Vector2 = Vector2.ONE, reduced: bool = false, tilt: float = 0.0) -> void:
+func set_board_ripple(offset: Vector2, stretch: Vector2 = Vector2.ONE, reduced: bool = false, tilt: float = 0.0, shear: Vector2 = Vector2.ZERO) -> void:
 	var next_offset: Vector2 = Vector2.ZERO if reduced else offset
 	var next_stretch: Vector2 = Vector2.ONE if reduced else stretch
 	var next_rot: float = 0.0 if reduced else tilt
-	if _ripple_offset.is_equal_approx(next_offset) and _ripple_stretch.is_equal_approx(next_stretch) and is_equal_approx(_ripple_rotation, next_rot):
+	var next_shear: Vector2 = Vector2.ZERO if reduced else Vector2(clampf(shear.x, -0.075, 0.075), clampf(shear.y, -0.14, 0.14))
+	if _ripple_offset.is_equal_approx(next_offset) and _ripple_stretch.is_equal_approx(next_stretch) and is_equal_approx(_ripple_rotation, next_rot) and _wobble_shear.is_equal_approx(next_shear):
 		return
 	_ripple_offset = next_offset
 	_ripple_stretch = next_stretch
@@ -250,7 +284,8 @@ func set_board_ripple(offset: Vector2, stretch: Vector2 = Vector2.ONE, reduced: 
 		_surface.position = _ripple_offset
 		_surface.scale = _base_stretch * _ripple_stretch
 		_surface.rotation = _ripple_rotation
-	if not _ripple_offset.is_zero_approx() or not _ripple_stretch.is_equal_approx(Vector2.ONE) or not is_zero_approx(_ripple_rotation):
+	set_wobble_shear(next_shear, next_shear.x * 8.0, reduced)
+	if not _ripple_offset.is_zero_approx() or not _ripple_stretch.is_equal_approx(Vector2.ONE) or not is_zero_approx(_ripple_rotation) or not next_shear.is_zero_approx():
 		_invalidate_idle_cache(false)
 
 func deform(amount: float, beat: float, stretch: Vector2 = Vector2.ONE) -> void:
@@ -341,8 +376,9 @@ func _update_support(lift: float, compression: float, visible_shadow: bool, drop
 		_shadow.size = extent
 	if _shadow.position != origin:
 		_shadow.position = origin
-	if _shadow.modulate.a != alpha:
-		_shadow.modulate.a = alpha
+	var next_mod := Color(_shadow_tint.r, _shadow_tint.g, _shadow_tint.b, alpha)
+	if _shadow.modulate != next_mod:
+		_shadow.modulate = next_mod
 
 func _layout() -> void:
 	if _visual == null:
@@ -443,11 +479,11 @@ func _idle_cache_eligible() -> bool:
 		or _projection or _mark != 0 or _contact_kind != "none" \
 		or (_motion_cache_requested and not _surface.scale.is_equal_approx(Vector2.ONE)):
 		return false
-	for parameter: StringName in [&"bend", &"preview_pressure", &"preview_sway", &"preview_pull", &"contact_strength", &"impact_flash"]:
+	for parameter: StringName in [&"bend", &"glaze_shift", &"pressure_glow", &"preview_pressure", &"preview_sway", &"preview_pull", &"contact_strength", &"impact_flash"]:
 		var value: Variant = _gel.get_shader_parameter(parameter)
 		if value != null and not is_zero_approx(float(value)):
 			return false
-	if not _ripple_offset.is_zero_approx() or not _ripple_stretch.is_equal_approx(Vector2.ONE) or not is_zero_approx(_ripple_rotation):
+	if not _wobble_shear.is_zero_approx() or not _ripple_offset.is_zero_approx() or not _ripple_stretch.is_equal_approx(Vector2.ONE) or not is_zero_approx(_ripple_rotation):
 		return false
 	var completion_value: Variant = _gel.get_shader_parameter("completion_strength")
 	var completion: float = 0.0 if completion_value == null else float(completion_value)

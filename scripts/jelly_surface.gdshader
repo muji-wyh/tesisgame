@@ -8,6 +8,10 @@ uniform vec2 surface_size = vec2(100.0);
 
 uniform float bend = 0.0;
 uniform float beat = 0.0;
+uniform vec2 wobble_shear = vec2(0.0);
+uniform float glaze_shift = 0.0;
+uniform float merge_tier = 0.0;
+uniform float pressure_glow = 0.0;
 uniform float preview_pressure = 0.0;
 uniform float preview_sway = 0.0;
 uniform float preview_pull = 0.0;
@@ -26,12 +30,7 @@ uniform vec3 impact_tint : source_color = vec3(1.0, 0.995, 0.94);
 varying vec4 gel_modulate;
 
 vec3 palette(vec3 paint) {
-	if (palette_hue < 0.0) { return paint; }
-	float high = max(max(paint.r, paint.g), paint.b);
-	float low = min(min(paint.r, paint.g), paint.b);
-	vec3 hue = clamp(abs(fract(vec3(palette_hue) + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
-	// Retain every acquired highlight, shaded contour and alpha edge.
-	return mix(vec3(low), vec3(high), hue);
+	return jelly_candy_palette(paint, palette_hue);
 }
 
 float skin_depth(vec2 at) {
@@ -54,10 +53,21 @@ void fragment() {
 	float glow = smoothstep(0.35, 0.7, completion_strength);
 	vec2 skin_uv = (UV - vec2(0.5)) * (1.0 + glow * 0.32) + vec2(0.5);
 	vec2 sample_uv = skin_uv;
+	// Foot-planted top-heavy pudding shear: base stays anchored while the crown whips elastically.
+	if (wobble_shear.x != 0.0 || wobble_shear.y != 0.0) {
+		float h = clamp((0.890625 - skin_uv.y) / 0.784375, 0.0, 1.0);
+		float h2 = h * h;
+		sample_uv.x -= wobble_shear.x * h2;
+		// Subtle volume-preserving waist counter-bulge during vertical bounce ripple.
+		float waist = sin(h * 3.14159265);
+		sample_uv.x = 0.5 + (sample_uv.x - 0.5) / (1.0 + wobble_shear.y * waist * 0.55);
+		sample_uv.y += wobble_shear.y * waist * 0.024;
+	}
 	// Uniform zero-strength effects leave the acquired paint unchanged.
 	if (bend != 0.0) {
-		sample_uv.x += sin(skin_uv.y * 3.14159265) * sin(beat + skin_uv.y * 3.14159265) * bend;
-		sample_uv.y += sin(skin_uv.x * 3.14159265) * cos(beat + skin_uv.x * 3.14159265) * bend * 0.55;
+		float h_b = clamp((0.890625 - skin_uv.y) / 0.784375, 0.0, 1.0);
+		sample_uv.x += sin(h_b * 3.14159265) * sin(beat + h_b * 3.14159265) * bend * (0.45 + 0.75 * h_b);
+		sample_uv.y += sin(skin_uv.x * 3.14159265) * cos(beat + skin_uv.x * 3.14159265) * bend * 0.50;
 	}
 	if (preview_pressure != 0.0 || preview_sway != 0.0 || preview_pull != 0.0) {
 		// The crown resists while gravity stretches the acquired lower lobe.
@@ -71,12 +81,17 @@ void fragment() {
 	}
 	vec2 local = skin_uv - vec2(0.5);
 	if (contact_strength != 0.0) {
-		float pressure = exp(-pow(dot(local, vec2(-contact_direction.y, contact_direction.x)) * 4.0, 2.0));
-		sample_uv -= contact_direction * pressure * contact_strength * (contact_match ? 0.025 : -0.02);
+		float perp = dot(local, vec2(-contact_direction.y, contact_direction.x));
+		float along = dot(local, contact_direction);
+		float pressure = exp(-pow(perp * 3.6, 2.0));
+		// On valid match, form a soft liquid-meniscus kiss bulge toward the partner edge.
+		float kiss_face = contact_match ? smoothstep(-0.08, 0.36, along) : 1.0;
+		sample_uv -= contact_direction * pressure * kiss_face * contact_strength * (contact_match ? 0.044 : -0.024);
 	}
 	vec4 gel = texture(TEXTURE, clamp(sample_uv, vec2(0.0), vec2(1.0)));
 	gel.rgb = palette(gel.rgb);
-	gel.rgb = jelly_source_light(gel.rgb, shape_sdf, sample_uv, surface_size);
+	float live_glaze = glaze_shift + wobble_shear.x * 4.2 + sin(beat) * bend * 4.0;
+	gel.rgb = jelly_source_light_ex(gel.rgb, shape_sdf, sample_uv, surface_size, live_glaze, merge_tier, pressure_glow);
 	if (completion_strength != 0.0) {
 		// A soft sweep lights the acquired paint without moving the learning label.
 		float sweep = 1.0 - smoothstep(0.02, 0.18, abs(sample_uv.x * 0.7 + sample_uv.y * 0.3 - completion_glint));
@@ -108,8 +123,10 @@ void fragment() {
 			* (crown * 0.95 + shoulder * 0.62) * glow * 0.42;
 	}
 	if (contact_strength != 0.0) {
-		float gleam = exp(-pow((local.x + 0.22) * 13.0, 2.0) - pow((local.y + 0.14) * 5.0, 2.0));
-		gel.rgb = mix(gel.rgb, vec3(1.0, 0.995, 0.95), gleam * contact_strength * 0.28);
+		// Gather a glossy highlight bead toward the contacting seam on match.
+		vec2 gleam_center = contact_match ? (contact_direction * 0.22) : vec2(-0.22, -0.14);
+		float gleam = exp(-pow((local.x - gleam_center.x) * 11.0, 2.0) - pow((local.y - gleam_center.y) * 5.5, 2.0));
+		gel.rgb = mix(gel.rgb, vec3(1.0, 0.995, 0.94), gleam * contact_strength * (contact_match ? 0.42 : 0.28));
 	}
 	if (rim_strength > 0.0) {
 		// Both edges follow the acquired artwork and deform with its gel surface.
