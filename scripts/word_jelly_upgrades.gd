@@ -187,7 +187,7 @@ func _init() -> void:
 		_retry_press_armed = bool(_state.get("retry", false)) and not _buy.disabled
 		_prestige_press_armed = _can_prestige() and not _retry_press_armed and not _buy.disabled
 		_upgrade_press_armed = _can_charge() and not _retry_press_armed and not _prestige_press_armed and not _buy.disabled)
-	_buy.mouse_exited.connect(stop_charging)
+	_buy.mouse_exited.connect(cancel_press)
 	_buy.pressed.connect(func() -> void:
 		var retry_armed: bool = _retry_press_armed
 		var prestige_armed: bool = _prestige_press_armed
@@ -335,7 +335,7 @@ func configure(state: Dictionary) -> void:
 	_refresh()
 
 func close() -> void:
-	stop_charging()
+	cancel_press()
 	hide()
 
 func is_offer() -> bool:
@@ -344,7 +344,7 @@ func is_offer() -> bool:
 func select_level(level: int) -> void:
 	if not _active or _offering or not is_visible_in_tree() or bool(_state.get("busy", false)) or level < 1 or level > 9:
 		return
-	stop_charging()
+	cancel_press()
 	_pending_milestone = false
 	_payoff = 0.0
 	_pulse = 0.0
@@ -359,7 +359,7 @@ func select_level(level: int) -> void:
 func select_upgrade(kind: String) -> void:
 	if not _active or _offering or not is_visible_in_tree() or bool(_state.get("busy", false)) or not _category_buttons.has(kind) or kind == _kind:
 		return
-	stop_charging()
+	cancel_press()
 	_pending_milestone = false
 	_kind = kind
 	_payoff = 0.0
@@ -505,12 +505,16 @@ func stop_charging() -> void:
 	var was_charging: bool = _charging
 	_charging = false
 	_charge_wait = 0.0
-	_retry_press_armed = false
-	_prestige_press_armed = false
-	_upgrade_press_armed = false
 	if was_charging:
 		charging_changed.emit(false)
 		changed.emit()
+
+
+func cancel_press() -> void:
+	_retry_press_armed = false
+	_prestige_press_armed = false
+	_upgrade_press_armed = false
+	stop_charging()
 
 
 func retry_saving() -> void:
@@ -529,7 +533,7 @@ func _input(event: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
-		stop_charging()
+		cancel_press()
 
 func _refresh() -> void:
 	var owned: int = _owned_level()
@@ -613,7 +617,7 @@ func _refresh() -> void:
 func set_active(value: bool) -> void:
 	_active = value
 	if not value:
-		stop_charging()
+		cancel_press()
 		_settle_showcase()
 	_refresh()
 

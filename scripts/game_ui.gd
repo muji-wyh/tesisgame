@@ -393,7 +393,10 @@ func _ready() -> void:
 	model.changed.connect(_refresh)
 	model.word_attempted.connect(_match_growth_answer)
 	resized.connect(_layout)
-	resized.connect(_cancel_upgrade_charging)
+	resized.connect(func() -> void:
+		_cancel_upgrade_charging()
+		if _campaign != null and is_instance_valid(_campaign.upgrades):
+			_campaign.upgrades.cancel_press())
 	get_viewport().size_changed.connect(_layout)
 	get_viewport().gui_focus_changed.connect(_on_upgrade_focus_changed)
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
@@ -5282,6 +5285,8 @@ func _on_joy_connection_changed(_device: int, connected: bool) -> void:
 
 func _stop_controller_actions() -> void:
 	_cancel_upgrade_charging()
+	if _campaign != null and is_instance_valid(_campaign.upgrades):
+		_campaign.upgrades.cancel_press()
 	_controller_stick = Vector2.ZERO
 	_controller_dpad = Vector2.ZERO
 	_controller_last_direction = Vector2.ZERO
@@ -5847,6 +5852,8 @@ func _on_pointer_released(pointer: int) -> void:
 
 func _on_input_canceled(_arguments: Array = []) -> void:
 	_cancel_upgrade_charging()
+	if _campaign != null and is_instance_valid(_campaign.upgrades):
+		_campaign.upgrades.cancel_press()
 	if is_instance_valid(_jelly_pause_button):
 		_jelly_pause_button.cancel_pull(true)
 	if is_instance_valid(_finish_confirmation):

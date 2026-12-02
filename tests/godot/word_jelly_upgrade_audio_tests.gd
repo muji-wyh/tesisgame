@@ -126,14 +126,13 @@ func _run() -> void:
 	app._campaign.open_upgrades()
 	var page = app._campaign.upgrades
 	check(page.visible and page._active, "Open the actual upgrade page through the campaign map")
-	for reason: String in ["host_cancel", "window_release", "resize", "controller_cancel"]:
+	for reason: String in ["host_cancel", "resize", "controller_cancel"]:
 		await touch(page, true)
 		check(not page.snapshot().charging and app.coin_wallet.balance == 100,
 			"Pressing down on %s never spends before release or starts a hold loop" % reason)
 		app._advance_ui(0.05)
 		match reason:
 			"host_cancel": app._on_input_canceled()
-			"window_release": app._on_pointer_released(7)
 			"resize":
 				root.size += Vector2i(1, 0)
 				await process_frame
@@ -152,7 +151,10 @@ func _run() -> void:
 		await process_frame
 	app.audio.set_muted(false)
 	app.audio.interact(app.model.theme_id, false)
+	# Web shell window capture listener fires _on_pointer_released right BEFORE canvas mouseup/touchend!
+	# Normal clicks/taps MUST survive that capture callback and still execute the direct upgrade.
 	await touch(page, true)
+	app._on_pointer_released(7)
 	await touch(page, false)
 	var first_debit_voice: AudioStreamPlayer
 	var first_debit_request := 0
@@ -175,6 +177,17 @@ func _run() -> void:
 	check(app.coin_wallet.credit_amount("fixture:upgrade-navigation", 800).ok,
 		"Fund keyboard and gamepad controls through an isolated receipt")
 	page.configure(app._campaign._upgrade_state())
+	# Also verify Star charm direct click with Web capture pointer-release ordering.
+	page.select_upgrade("star_charm")
+	await process_frame
+	var before_charm: int = app.coin_wallet.balance
+	await touch(page, true)
+	app._on_pointer_released(7)
+	await touch(page, false)
+	check(app._campaign.store.star_charm_level() == 2 and app.coin_wallet.balance == before_charm - 50,
+		"Clicking Star charm Upgrade Lv2 works even when Web window capture fires _on_pointer_released before release")
+	page.select_upgrade("jelly")
+	await process_frame
 	for source: String in ["key", "joy"]:
 		page._buy.grab_focus()
 		var before: int = app.coin_wallet.balance
