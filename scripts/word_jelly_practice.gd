@@ -557,7 +557,7 @@ func _layout() -> void:
 		row.gain_label.size = Vector2(fraction_width, 14.0 / s)
 		row.gain_label.add_theme_font_size_override("font_size", ceili(11.0 / s))
 		row.complete_badge.add_theme_stylebox_override("panel",
-			Style.box(Style.GOOD, Color.TRANSPARENT, ceili((7.0 if _compact else 14.0) / s), 0))
+			Style.tactile_pill(Color("#258a62"), Color("#185c41"), 7.0 if _compact else 14.0, s, 2.2 if _compact else 3.0, false, Color("#154531")))
 		row.complete_badge.position = row.picture.position + row.picture.size - Vector2.ONE * 14.0 / s if _compact \
 			else Vector2(width - 34.0 / s, (height - 28.0 / s) * 0.5)
 		row.complete_badge.size = Vector2.ONE * (14.0 if _compact else 28.0) / s
@@ -587,11 +587,13 @@ func _draw() -> void:
 		var ratio: float = clampf(float(_state.get("seconds_remaining", 0.0)) \
 			/ maxf(0.001, float(_state.get("seconds_total", 90.0))), 0.0, 1.0)
 		var clock_bounds := Rect2(Vector2.ZERO, Vector2(timer_width() / _scale, size.y))
-		draw_style_box(Style.box(Color("#fbf5e8"), Color("#ddd3bc"), 10, 1), clock_bounds)
-		var fill := Rect2(Vector2(6.0 / _scale, size.y - 3.0 / _scale),
-			Vector2((timer_width() - 12.0) * ratio / _scale, 2.0 / _scale))
+		var clock_box: StyleBoxFlat = Style.tactile_pill(Color("#fffaf0"), Color("#cbb78d"), 11.0, _scale, 3.0, false, Color("#40311a"))
+		draw_style_box(clock_box, clock_bounds)
+		var fill_color: Color = Color("#e05e42") if ratio <= 0.25 else Color("#f0a938") if ratio <= 0.50 else Color("#2ca384")
+		var fill := Rect2(Vector2(6.0 / _scale, size.y - 5.5 / _scale),
+			Vector2((timer_width() - 12.0) * ratio / _scale, 3.2 / _scale))
 		if fill.has_area():
-			draw_style_box(Style.box(Color("#78b9ae"), Color.TRANSPARENT, 1, 0), fill)
+			draw_style_box(Style.box(fill_color, Color.TRANSPARENT, maxi(1, ceili(1.5 / _scale)), 0), fill)
 		if _state.get("kind") == "main" and stage_timer != null:
 			stage_timer.draw_rating(self, Rect2(Vector2(6, 18) / _scale, Vector2(72, 24) / _scale), _scale, true)
 		return

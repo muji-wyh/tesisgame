@@ -65,15 +65,21 @@ func _draw() -> void:
 	var pulse: float = 0.0 if reduced_motion or not _ready else 0.5 + 0.5 * sin(_elapsed * 5.0)
 	if _ready and not disabled:
 		draw_texture_rect(GLOW, bounds.grow(8.0 * u), false, Color(_accent.lightened(0.35), 0.25 + 0.22 * pulse))
-	var bg: Color = _accent.lightened(0.84) if _ready and not disabled else Style.PAPER
-	var border: Color = _accent if _ready and not disabled else Style.EDGE
-	var box := Style.box(bg, border, radius, maxi(1, roundi((2.0 if _ready else 1.0) * u)))
-	box.border_width_bottom = ceili((3.0 if _ready and not button_pressed else 1.5) * u)
+	var bg: Color = _accent.lightened(0.80) if _ready and not disabled else Color("#fffdf6")
+	var border: Color = _accent.darkened(0.12) if _ready and not disabled else Color("#b6c6bd")
+	var bw: int = maxi(1, roundi((2.2 if _ready else 1.6) * u))
+	var box := Style.box(bg, border, radius, bw)
+	box.border_width_bottom = bw if button_pressed else ceili((4.0 if _ready else 3.0) * u)
+	box.shadow_color = Color(_accent.darkened(0.45) if _ready else Style.INK, 0.20 if _ready else 0.11)
+	box.shadow_size = ceili(4.0 * u)
+	box.shadow_offset = Vector2(0.0, 2.0 * u)
 	draw_style_box(box, bounds)
-	var fill_w: float = (size.x - 8.0 * u) * (_energy / 100.0)
+	var track_bg := Rect2(Vector2(5.0 * u, size.y - 7.5 * u), Vector2(maxf(1.0, size.x - 10.0 * u), 4.0 * u))
+	draw_style_box(Style.box(Color("#e4ebe5"), Color.TRANSPARENT, maxi(1, ceili(2.0 * u)), 0), track_bg)
+	var fill_w: float = (size.x - 10.0 * u) * (_energy / 100.0)
 	if fill_w > 1.0:
-		var track := Rect2(Vector2(4.0 * u, size.y - 7.0 * u), Vector2(fill_w, 4.0 * u))
-		var bar_style := Style.box(_accent if _ready else _accent.lightened(0.25), Color.TRANSPARENT, maxi(1, ceili(2.0 * u)), 0)
+		var track := Rect2(Vector2(5.0 * u, size.y - 7.5 * u), Vector2(fill_w, 4.0 * u))
+		var bar_style := Style.box(_accent if _ready else _accent.lightened(0.18), Color.TRANSPARENT, maxi(1, ceili(2.0 * u)), 0)
 		draw_style_box(bar_style, track)
 	var icon_edge: float = minf(20.0 * u, size.y * 0.58)
 	var icon_pos := Vector2(8.0 * u, (size.y - icon_edge) * 0.5 - 1.5 * u)

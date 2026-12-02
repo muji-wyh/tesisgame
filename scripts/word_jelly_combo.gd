@@ -301,9 +301,13 @@ func _layout() -> void:
 			Vector2(maxf(1.0, amount_region.size.x - coin_edge - 2.0 / _ui_scale), amount_region.size.y)),
 			26.0 / _ui_scale)
 	var outline: int = maxi(1, roundi(2.0 / _ui_scale))
-	for label: Label in [_rank_label, _count_label]:
-		label.add_theme_color_override("font_outline_color", Color("#fffdf2"))
-		label.add_theme_constant_override("outline_size", outline)
+	_rank_label.add_theme_constant_override("outline_size", 0)
+	_rank_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.34))
+	_rank_label.add_theme_constant_override("shadow_offset_x", 0)
+	_rank_label.add_theme_constant_override("shadow_offset_y", maxi(1, roundi(1.8 / _ui_scale)))
+	_rank_label.add_theme_constant_override("shadow_outline_size", 0)
+	_count_label.add_theme_color_override("font_outline_color", Color("#fffdf2"))
+	_count_label.add_theme_constant_override("outline_size", outline)
 	_refresh()
 
 
@@ -322,9 +326,9 @@ func _refresh() -> void:
 	visible = _count > 0 and size.x > 0.0 and size.y > 0.0
 	_content.scale = Vector2.ONE * _pop_scale()
 	var tint: Color = COLORS[_tier]
-	_rank_label.add_theme_color_override("font_color", tint.darkened(0.21))
-	_count_label.add_theme_color_override("font_color", Style.INK)
-	_caption.add_theme_color_override("font_color", tint.darkened(0.35))
+	_rank_label.add_theme_color_override("font_color", Color.WHITE)
+	_count_label.add_theme_color_override("font_color", tint.darkened(0.42).lerp(Style.INK, 0.55))
+	_caption.add_theme_color_override("font_color", tint.darkened(0.38))
 	_bonus_label.add_theme_color_override("font_color", Color("#7c4305"))
 	_bonus_caption.add_theme_color_override("font_color", Color("#865413"))
 	var reward_visible: bool = _reward_visible()
@@ -366,33 +370,52 @@ func _stamp(texture: Texture2D, point: Vector2, extent: Vector2, tint: Color, an
 func _draw() -> void:
 	if not visible or _body.size.x <= 0.0:
 		return
+	var u: float = 1.0 / _ui_scale
 	var tint: Color = COLORS[_tier]
 	var flare: float = 0.0 if reduced_motion else 1.0 - smoothstep(0.035, POP_SECONDS, _pop_elapsed)
 	var origin: Vector2 = _body.position + _rank_region.get_center()
-	_stamp(GLOW, origin, Vector2(_body.size.y * 2.5, size.y * 1.25),
-		Color(tint, 0.16 + flare * (0.35 + _tier * 0.055)))
-	var panel := Style.box(Style.PAPER.lerp(tint.lightened(0.88), 0.20),
-		tint.lightened(0.40), maxi(2, roundi(11.0 / _ui_scale)), maxi(1, roundi(1.2 / _ui_scale)))
-	panel.shadow_color = Color(tint.darkened(0.5), 0.14)
-	panel.shadow_size = maxi(1, roundi(2.0 / _ui_scale))
+	_stamp(GLOW, origin, Vector2(_body.size.y * 2.6, size.y * 1.32),
+		Color(tint, 0.20 + flare * (0.38 + _tier * 0.055)))
+	var bw: int = maxi(1, roundi(1.8 * u))
+	var panel := Style.box(Color("#fffdf6").lerp(tint.lightened(0.88), 0.28),
+		tint.darkened(0.16), maxi(2, roundi(14.0 * u)), bw)
+	panel.border_width_bottom = maxi(bw + 1, ceili(4.0 * u))
+	panel.shadow_color = Color(tint.darkened(0.58), 0.24)
+	panel.shadow_size = maxi(2, roundi(4.5 * u))
+	panel.shadow_offset = Vector2(0.0, 2.5 * u)
 	draw_style_box(panel, _body)
+	# Vivid solid Nintendo arcade shield behind the Rank letter (D..SSS) so tier pops instantly!
+	var rank_plate := Rect2(_body.position + _rank_region.position + Vector2(2.0, 2.0) * u,
+		(_rank_region.size - Vector2(4.0, 5.0) * u).max(Vector2.ONE))
+	var plate_style := Style.box(tint, tint.darkened(0.26), maxi(2, roundi(10.0 * u)), maxi(1, roundi(1.4 * u)))
+	plate_style.border_width_bottom = maxi(2, roundi(3.0 * u))
+	draw_style_box(plate_style, rank_plate)
+	var shield_gloss_h: float = maxf(1.5 * u, rank_plate.size.y * 0.26)
+	var shield_gloss := Style.box(Color(1.0, 1.0, 1.0, 0.28), Color.TRANSPARENT, ceili(shield_gloss_h * 0.5), 0)
+	draw_style_box(shield_gloss, Rect2(rank_plate.position + Vector2(3.0 * u, 2.0 * u),
+		Vector2(maxf(1.0, rank_plate.size.x - 6.0 * u), shield_gloss_h)))
+	var gloss_h: float = maxf(1.5 * u, _body.size.y * 0.14)
+	var gloss := Style.box(Color(1.0, 1.0, 1.0, 0.44), Color.TRANSPARENT, ceili(gloss_h * 0.5), 0)
+	draw_style_box(gloss, Rect2(_body.position + Vector2(rank_plate.end.x - _body.position.x + 4.0 * u, 2.0 * u),
+		Vector2(maxf(1.0, _body.size.x - (rank_plate.end.x - _body.position.x) - 10.0 * u), gloss_h)))
 	if _reward_visible() and _reward_region.has_area():
-		var reward_box := Style.box(Color("#fff0bb"), Color("#efba50"),
-			maxi(2, roundi(5.0 / _ui_scale)), maxi(1, roundi(1.0 / _ui_scale)))
+		var reward_box := Style.box(Color("#ffefae"), Color("#d49328"),
+			maxi(2, roundi(7.0 * u)), maxi(1, roundi(1.4 * u)))
+		reward_box.border_width_bottom = maxi(1, roundi(2.4 * u))
 		draw_style_box(reward_box, Rect2(_body.position + _reward_region.position, _reward_region.size))
 	if flare <= 0.001:
-		_stamp(SPARKLE, Vector2(_body.end.x - 4.0 / _ui_scale, _body.position.y + 4.0 / _ui_scale),
-			Vector2.ONE * (5.0 + _tier * 0.8) / _ui_scale, Color(tint, 0.70))
+		_stamp(SPARKLE, Vector2(_body.end.x - 4.0 * u, _body.position.y + 4.0 * u),
+			Vector2.ONE * (5.5 + _tier * 0.85) * u, Color(tint, 0.78))
 		return
 	var progress: float = clampf(_pop_elapsed / POP_SECONDS, 0.0, 1.0)
-	_stamp(RAYS, origin, Vector2.ONE * _body.size.y * (1.15 + progress * 0.55),
-		Color(tint, flare * 0.76), progress * 0.16)
+	_stamp(RAYS, origin, Vector2.ONE * _body.size.y * (1.22 + progress * 0.58),
+		Color(tint, flare * 0.82), progress * 0.16)
 	var count: int = 6 + _tier * 2
 	for index in range(count):
 		var angle: float = TAU * float(index) / float(count) - PI * 0.5
 		var reach := Vector2(_body.size.x * (0.34 + progress * 0.12), _body.size.y * 0.43)
 		var center: Vector2 = _body.get_center() + Vector2(cos(angle), sin(angle)) * reach
-		var edge: float = (6.0 + _tier * 0.7 + float(index % 3)) / _ui_scale
+		var edge: float = (6.0 + _tier * 0.7 + float(index % 3)) * u
 		var color: Color = tint.lerp(Color("#ffd967"), 0.40 if index % 3 == 0 else 0.0)
 		_stamp(SPARKLE, center, Vector2(edge * (1.2 + progress), edge * 0.52), Color(color, flare * 0.96), angle)
 

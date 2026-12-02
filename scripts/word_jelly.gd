@@ -3620,12 +3620,18 @@ func _layout() -> void:
 	var action_area: Rect2 = collect_button.get_rect()
 	for kind: String in tool_kinds:
 		action_area = action_area.merge(powerup_buttons[kind].get_rect())
-	_action_panel.position = action_area.position - Vector2.ONE * 4.0 / s
-	_action_panel.size = action_area.size + Vector2.ONE * 8.0 / s
-	_action_surface.bg_color = Style.PAPER
-	_action_surface.border_color = Style.EDGE
-	_action_surface.set_border_width_all(maxi(1, roundi(1.0 / s)))
-	_action_surface.set_corner_radius_all(maxi(1, roundi(16.0 / s)))
+	_action_panel.position = action_area.position - Vector2.ONE * 6.0 / s
+	_action_panel.size = action_area.size + Vector2.ONE * 12.0 / s
+	_action_surface.bg_color = Color("#fffdf7", 0.72)
+	_action_surface.border_color = Color("#cfdcd3", 0.85)
+	var tray_bw: int = maxi(1, roundi(1.4 / s))
+	_action_surface.set_border_width_all(tray_bw)
+	_action_surface.border_width_bottom = maxi(tray_bw + 1, ceili(2.5 / s))
+	_action_surface.set_corner_radius_all(maxi(2, roundi(19.0 / s)))
+	_action_surface.corner_detail = 12
+	_action_surface.shadow_color = Color("#243b35", 0.08)
+	_action_surface.shadow_size = ceili(6.0 / s)
+	_action_surface.shadow_offset = Vector2(0.0, 2.5 / s)
 	# Use existing header/footer/rail space, preserving the board's cell size.
 	var combo_bounds := Rect2(Vector2.ZERO, Vector2(196.0, 72.0) / s)
 	if local_finish or local_chest:
@@ -3713,8 +3719,9 @@ func _layout() -> void:
 		boss_dock = Rect2(Vector2(hud_x + footer_width + hud_gap, _board.end.y + edge),
 			Vector2(footer_boss_width, maxf(1.0, footer_height - edge)))
 	_boss_view.layout_battle(boss_dock, _board, s, _preview_rect)
-	_action_divider.size = Vector2(hud_width if side_hud else footer_width, 1.0 / s)
-	_action_divider.position = Vector2(hud_x, collect_button.get_rect().end.y + (divider_gap - _action_divider.size.y) * 0.5)
+	_action_divider.color = Color("#d1c2a7", 0.72)
+	_action_divider.size = Vector2((hud_width if side_hud else footer_width) - 12.0 / s, maxf(1.5 / s, 1.0 / s))
+	_action_divider.position = Vector2(hud_x + 6.0 / s, collect_button.get_rect().end.y + (divider_gap - _action_divider.size.y) * 0.5)
 	if _powerup_effects != null:
 		_powerup_effects.size = size
 	if _read_panel != null:

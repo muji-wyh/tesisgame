@@ -491,8 +491,11 @@ func _draw() -> void:
 	if size.x <= 0.0 or size.y <= 0.0:
 		return
 	var unit: float = 1.0 / _ui_scale
-	var accent: Color = Style.GOOD if _targeting else Style.EDGE
-	var fill: Color = Style.SOFT if _targeting else Style.SURFACE
+	var accent: Color = Style.GOOD if _targeting else Color("#b9c8bf")
+	var fill: Color = Style.SOFT if _targeting else Color("#fffdf8")
+	if _goal.is_empty() and _kind == "auto_merge" and not _targeting:
+		accent = Color("#c8b6d9") if _affordable else Color("#c1c8c3")
+		fill = Color("#fffdf8")
 	var pose: Dictionary = _pose()
 	var ink: Color = Style.INK
 	var celebrating: bool = _feedback_active and _feedback_success and not _paused
@@ -500,41 +503,54 @@ func _draw() -> void:
 	var mastered: bool = not _goal.is_empty() and bool(_goal.mastered)
 	if funds:
 		fill = Style.SURFACE.lerp(Color("#ffedcf"), 0.65 + float(pose.light) * 0.35)
-		accent = Color("#d28a43")
-		ink = Color("#925026")
+		accent = Color("#c7782c")
+		ink = Color("#8c481e")
 	elif mastered:
-		fill = Color("#f5fbef")
-		accent = Color("#edc45f").lerp(Color("#c5d9b0"), _goal_complete_progress)
+		fill = Color("#f2faea")
+		accent = Color("#e0a738").lerp(Color("#7eb57a"), _goal_complete_progress)
 		ink = Style.GOOD
 	elif disabled and not celebrating:
-		fill = Color("#f0f1eb")
-		accent = Color("#b5bbb0")
+		fill = Color("#f0f2ec")
+		accent = Color("#b8bfb4")
 		ink = Color("#64736b")
 	elif not _affordable and not celebrating:
-		accent = accent.lerp(Color("#b9b7af"), 0.28)
+		accent = accent.lerp(Color("#b5b3aa"), 0.25)
 	elif is_hovered():
-		fill = fill.lightened(0.28)
+		fill = Color("#ffffff")
+		accent = accent.darkened(0.14)
 	if not _goal.is_empty() and _targeting and not disabled and not funds:
-		fill = Color("#e6f5e8")
+		fill = Color("#e4f6e8")
 		accent = Style.GOOD
+	var pressed_now: bool = is_pressed() and not disabled
+	var bw: int = maxi(1, roundi((2.2 if funds or _targeting else 1.6) * unit))
+	var lip: int = bw if pressed_now else maxi(bw + 1, ceili((3.6 if _goal.is_empty() else 3.2) * unit))
 	_panel.bg_color = fill
 	_panel.border_color = accent
-	_panel.set_border_width_all(maxi(1, roundi((2.0 if funds or _targeting else 1.0) * unit)))
-	_panel.set_corner_radius_all(maxi(1, roundi(13.0 * unit)))
-	_panel.shadow_color = Color("#577777", 0.14)
-	_panel.shadow_size = roundi(3.0 * unit)
-	_panel.shadow_offset = Vector2(0.0, (1.0 if is_pressed() else 2.0) * unit)
+	_panel.set_border_width_all(bw)
+	_panel.border_width_bottom = lip
+	_panel.set_corner_radius_all(maxi(2, roundi(14.0 * unit)))
+	_panel.corner_detail = 12
+	_panel.shadow_color = Color("#2f4a45", 0.08 if pressed_now else 0.15)
+	_panel.shadow_size = roundi((2.0 if pressed_now else 4.5) * unit)
+	_panel.shadow_offset = Vector2(0.0, (1.0 if pressed_now else 2.5) * unit)
 	if has_focus() and not disabled and not funds:
 		_panel.border_color = Style.GOOD
-		_panel.set_border_width_all(maxi(1, roundi(2.0 * unit)))
-	draw_style_box(_panel, Rect2(Vector2.ONE * unit, size - Vector2.ONE * 2.0 * unit))
+		_panel.set_border_width_all(maxi(2, roundi(2.2 * unit)))
+		_panel.border_width_bottom = lip
+	var card_rect := Rect2(Vector2.ONE * unit, size - Vector2.ONE * 2.0 * unit)
+	draw_style_box(_panel, card_rect)
 	if not _goal.is_empty() and not mastered:
 		var ratio: float = clampf(float(_goal.current) / maxf(1.0, float(_goal.required)), 0.0, 1.0)
-		_progress_surface.bg_color = Color("#c1e1c5", 0.50)
-		_progress_surface.set_corner_radius_all(maxi(1, roundi(12.0 * unit)))
+		_progress_surface.bg_color = Color("#89dc9f", 0.58)
+		_progress_surface.set_corner_radius_all(maxi(2, roundi(12.0 * unit)))
 		if ratio > 0.0:
-			draw_style_box(_progress_surface, Rect2(Vector2.ONE * 2.0 * unit,
-				Vector2(maxf(0.0, size.x - 4.0 * unit) * ratio, maxf(0.0, size.y - 4.0 * unit))))
+			draw_style_box(_progress_surface, Rect2(Vector2(2.5 * unit, 2.5 * unit),
+				Vector2(maxf(0.0, size.x - 5.0 * unit) * ratio, maxf(0.0, size.y - 6.0 * unit))))
+	if not disabled and not pressed_now:
+		var gloss_h: float = maxf(2.0 * unit, minf(card_rect.size.y * 0.20, 7.5 * unit))
+		var gloss_alpha: float = 0.52 if _goal.is_empty() else 0.34
+		var gloss := Style.box(Color(1.0, 1.0, 1.0, gloss_alpha), Color.TRANSPARENT, ceili(gloss_h * 0.5), 0)
+		draw_style_box(gloss, Rect2(card_rect.position + Vector2(6.0 * unit, 2.2 * unit), Vector2(maxf(1.0, card_rect.size.x - 12.0 * unit), gloss_h)))
 	_title.add_theme_color_override("font_color", ink)
 	var price_color := Color("#675335") if _affordable else Color("#80644d")
 	if _feedback_active and not _feedback_success and not _paused:
@@ -572,22 +588,31 @@ func _draw() -> void:
 		draw_texture_rect_region(texture, Rect2(-extent * 0.5, extent), region, tint)
 	draw_set_transform(Vector2.ZERO)
 	if _capacity_label.visible:
-		_capacity_badge.bg_color = Color("#706080") if disabled and not celebrating else Color("#745496")
-		_capacity_badge.set_corner_radius_all(maxi(1, roundi(8.0 * unit)))
+		_capacity_badge.bg_color = Color("#746585") if disabled and not celebrating else Color("#734aa6")
+		_capacity_badge.border_color = Color("#4f2f78")
+		_capacity_badge.set_border_width_all(maxi(1, roundi(1.2 * unit)))
+		_capacity_badge.border_width_bottom = maxi(2, roundi(2.5 * unit))
+		_capacity_badge.set_corner_radius_all(maxi(2, roundi(10.0 * unit)))
 		draw_style_box(_capacity_badge, _capacity_rect)
+		var cap_gloss_h: float = maxf(1.5 * unit, _capacity_rect.size.y * 0.28)
+		draw_style_box(Style.box(Color(1.0, 1.0, 1.0, 0.22), Color.TRANSPARENT, ceili(cap_gloss_h * 0.5), 0),
+			Rect2(_capacity_rect.position + Vector2(3.0 * unit, 1.8 * unit), Vector2(maxf(1.0, _capacity_rect.size.x - 6.0 * unit), cap_gloss_h)))
 		if _capacity_rect.size.x > 30.0 * unit:
 			draw_texture_rect(GEL, Rect2(_capacity_rect.position + Vector2(4, 5) * unit,
 				Vector2.ONE * 16.0 * unit), false)
 	var coin_size: Vector2 = _coin_rect.size * float(pose.coin_scale)
 	var coin_center: Vector2 = _coin_rect.get_center() + Vector2(pose.price_offset)
 	if not mastered:
-		if not _goal.is_empty() and _price_pill.has_area():
+		if _price_pill.has_area():
 			var pill := StyleBoxFlat.new()
-			pill.bg_color = Color("#fff4d8") if _affordable and not disabled else Color("#f1ede3")
-			pill.border_color = Color("#e0bc68") if _affordable and not disabled else Color("#cfc9bc")
-			pill.set_border_width_all(maxi(1, roundi(unit)))
-			pill.set_corner_radius_all(maxi(1, roundi(8.0 * unit)))
-			draw_style_box(pill, _price_pill.grow_individual(3.0 * unit, 0.0, 2.0 * unit, 0.0))
+			pill.bg_color = Color("#fff4cf") if _affordable and not disabled else Color("#f1ede3")
+			pill.border_color = Color("#cfa14a") if _affordable and not disabled else Color("#cbc5b8")
+			pill.set_border_width_all(maxi(1, roundi(1.2 * unit)))
+			pill.border_width_bottom = maxi(1, roundi(2.0 * unit))
+			pill.set_corner_radius_all(maxi(2, roundi(9.0 * unit)))
+			var grow_l: float = (4.0 if _goal.is_empty() else 3.0) * unit
+			var grow_r: float = (4.0 if _goal.is_empty() else 2.0) * unit
+			draw_style_box(pill, _price_pill.grow_individual(grow_l, 0.5 * unit, grow_r, 0.5 * unit))
 		draw_texture_rect(COIN, Rect2(coin_center - coin_size * 0.5, coin_size), false,
 			Color(1.0, 1.0, 1.0, 0.75 if disabled and not celebrating and not funds else 1.0))
 	if not _goal.is_empty() and celebrating and _spent_coins > 0 and not _goal_geometry.is_empty():

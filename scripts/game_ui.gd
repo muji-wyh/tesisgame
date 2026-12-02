@@ -4281,13 +4281,13 @@ func _fit_mode_buttons() -> void:
 	_header_duck_slot.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	var accent: Color = _active_palette.get("accent", Style.GOOD)
 	var heading_focus: int = _mode_heading_button.focus_mode
-	Style.quiet_button(_mode_heading_button, accent, 0)
+	Style.square_icon_button(_mode_heading_button, accent)
 	_mode_heading_button.focus_mode = heading_focus
 	_mode_heading_button.custom_minimum_size = Vector2.ZERO
 	for state: String in ["normal", "hover", "pressed", "disabled", "focus"]:
 		var surface := _mode_heading_button.get_theme_stylebox(state) as StyleBoxFlat
-		surface.set_content_margin_all(6.0 / css_scale)
-		surface.set_corner_radius_all(ceili(12.0 / css_scale))
+		if surface != null:
+			surface.set_content_margin_all(6.0 / css_scale)
 	_mode_heading_button.set("accessibility_name", "Home. Return home to choose a game")
 	_mode_heading.text = _game_heading_text()
 	_mode_heading.add_theme_font_size_override("font_size", ceili((20 if size.x * css_scale >= 680 else 16) / css_scale))

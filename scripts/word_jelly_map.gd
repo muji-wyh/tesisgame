@@ -111,6 +111,7 @@ var _heading: Label
 var _subtitle: Label
 var _wallet: Label
 var _wallet_icon: TextureRect
+var _wallet_pill := Panel.new()
 var _merged_level_badge := LevelBadge.new()
 var _upgrades := Button.new()
 var _upgrade_label: Label
@@ -169,6 +170,9 @@ func _init() -> void:
 	_heading = _label(self, "Jelly Journey", 30)
 	_heading.add_theme_font_override("font", Style.DISPLAY_FONT)
 	_subtitle = _label(self, "99 little adventures. Collect words, earn stars.", 14)
+	_wallet_pill.name = "MapWalletPill"
+	_wallet_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_wallet_pill)
 	_wallet = _label(self, "", 16)
 	_wallet_icon = _image(self, COIN)
 	_upgrades.name = "JellyUpgrades"
@@ -776,12 +780,12 @@ func _layout() -> void:
 	_header_plate.position = Vector2(0.0, 0.0)
 	_header_plate.size = Vector2(size.x, header_bottom - 2.0 / s)
 	var hdr_box := StyleBoxFlat.new()
-	hdr_box.bg_color = Color("#fbf8f0", 0.78)
-	hdr_box.border_color = Color("#d8d0bc", 0.55)
-	hdr_box.border_width_bottom = maxi(1, roundi(1.2 / s))
-	hdr_box.shadow_color = Color("#263e38", 0.08)
-	hdr_box.shadow_size = ceili(8.0 / s)
-	hdr_box.shadow_offset = Vector2(0.0, 2.0 / s)
+	hdr_box.bg_color = Color("#fffaf0", 0.92)
+	hdr_box.border_color = Color("#cbb284", 0.90)
+	hdr_box.border_width_bottom = maxi(2, ceili(3.5 / s))
+	hdr_box.shadow_color = Color("#1e312c", 0.14)
+	hdr_box.shadow_size = ceili(10.0 / s)
+	hdr_box.shadow_offset = Vector2(0.0, 3.0 / s)
 	_header_plate.add_theme_stylebox_override("panel", hdr_box)
 	Style.square_icon_button(_home, Style.GOOD)
 	_home.position = Vector2(left, top + 4.0 / s)
@@ -804,12 +808,19 @@ func _layout() -> void:
 	_challenge.size = Vector2(ceilf(challenge_width), ceilf(44.0 / s))
 	_upgrades.position = Vector2(_challenge.position.x - upgrade_width - (8.0 if narrow else 12.0) / s, actions_y)
 	_upgrades.size = Vector2(ceilf(upgrade_width), ceilf(44.0 / s))
-	Style.action_button(_upgrades, Style.GOOD)
+	Style.action_button(_upgrades, Color("#b57a20") if bool(_state.get("upgrade_affordable", false)) else Style.GOOD)
 	_upgrades.custom_minimum_size = Vector2.ZERO
 	var affordable: bool = not _upgrades.disabled and bool(_state.get("upgrade_affordable", false))
-	_upgrades.add_theme_stylebox_override("normal",
-		Style.box(Color("#fff8dc") if affordable else Color("#edfff1"),
-			Color("#d8a642") if affordable else Color("#a8c9ae"), ceili(12.0 / s), maxi(1, roundi((2.0 if affordable else 1.0) / s))))
+	if affordable:
+		_upgrades.add_theme_stylebox_override("normal", Style.gold_button_box(s, false, false))
+		_upgrades.add_theme_stylebox_override("hover", Style.gold_button_box(s, true, false))
+		_upgrades.add_theme_stylebox_override("pressed", Style.gold_button_box(s, false, true))
+		_upgrade_label.add_theme_color_override("font_color", Color("#563812"))
+	else:
+		_upgrades.add_theme_stylebox_override("normal", Style.tactile_pill(Color("#f2fbf4"), Color("#8eb99a"), 14.0, s, 4.0, false))
+		_upgrades.add_theme_stylebox_override("hover", Style.tactile_pill(Color("#ffffff"), Color("#5d9973"), 14.0, s, 4.2, false))
+		_upgrades.add_theme_stylebox_override("pressed", Style.tactile_pill(Color("#dcf2e3"), Color("#3e7c5a"), 14.0, s, 4.0, true))
+		_upgrade_label.add_theme_color_override("font_color", Style.INK)
 	_merged_level_badge.set_level(int(_state.get("merged_level", 1)))
 	_merged_level_badge.tooltip_text = ""
 	_merged_level_badge.layout_badge(Rect2(Vector2(7, 8) / s, Vector2(96, 28) / s), s)
@@ -824,13 +835,19 @@ func _layout() -> void:
 	_wallet.add_theme_font_size_override("font_size", wallet_pixels)
 	var wallet_ink: float = _wallet.get_theme_font("font").get_string_size(_wallet.text,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, wallet_pixels).x
-	var wallet_end: float = left + width if narrow else _upgrades.position.x - 20.0 / s
+	var wallet_end: float = (left + width - 9.0 / s) if narrow else (_upgrades.position.x - 16.0 / s)
 	_wallet.position = Vector2(wallet_end - wallet_ink, top + 6.0 / s)
 	_wallet.size = Vector2(wallet_ink, 44.0 / s)
+	_wallet.add_theme_color_override("font_color", Color("#563812"))
 	_wallet_icon.size = Vector2.ONE * 22.0 / s
 	_wallet_icon.position = Vector2(_wallet.position.x - 28.0 / s, _wallet.position.y + 11.0 / s)
+	var pill_left: float = _wallet_icon.position.x - 9.0 / s
+	var pill_right: float = wallet_end + 9.0 / s
+	_wallet_pill.position = Vector2(pill_left, top + 10.0 / s)
+	_wallet_pill.size = Vector2(maxf(44.0 / s, pill_right - pill_left), 36.0 / s)
+	_wallet_pill.add_theme_stylebox_override("panel", Style.tactile_pill(Color("#fff4ce"), Color("#c98c24"), 18.0, s, 3.4, false, Color("#6e440c")))
 	_heading.position = Vector2(_home.get_rect().end.x + 12.0 / s, top)
-	var title_end: float = _wallet_icon.position.x - (12.0 if narrow else 28.0) / s
+	var title_end: float = _wallet_pill.position.x - (10.0 if narrow else 18.0) / s
 	var title_width: float = maxf(1.0, title_end - _heading.position.x)
 	var heading_pixels: int = ceili((22.0 if narrow else 28.0) / s)
 	var heading_font: Font = _heading.get_theme_font("font")
@@ -1007,15 +1024,16 @@ func _layout() -> void:
 		item.rating.position = Vector2(8, 78) / s
 		item.rating.size = Vector2(82, 24) / s
 		item.rating.add_theme_stylebox_override("panel",
-			Style.box(Color("#eaffec") if number == highest + 1 else Color("#fff8e6"),
-				Color("#8eb898") if number == highest + 1 else Color("#dfcba2"),
-				ceili(12.0 / s), maxi(1, roundi(1.0 / s))))
+			Style.tactile_pill(Color("#258a62") if number == highest + 1 else Color("#fffaf0"),
+				Color("#175c40") if number == highest + 1 else Color("#d2b782"),
+				12.0, s, 3.0 if number == highest + 1 else 2.2, false, Color("#154531") if number == highest + 1 else Color("#5e431c")))
 		item.next.position = Vector2(24, 83) / s
 		item.next.size = Vector2.ONE * 14.0 / s
+		item.next.modulate = Color.WHITE if number == highest + 1 else Style.GOOD
 		item.next_label.position = Vector2(43, 78) / s
 		item.next_label.size = Vector2(37, 24) / s
 		item.next_label.add_theme_font_size_override("font_size", ceili(12.0 / s))
-		item.next_label.add_theme_color_override("font_color", Style.GOOD)
+		item.next_label.add_theme_color_override("font_color", Color.WHITE if number == highest + 1 else Style.GOOD)
 		item.lock_glow.position = Vector2(56, 43) / s
 		item.lock_glow.size = Vector2.ONE * 36.0 / s
 		item.padlock.position = Vector2(65, 52) / s
@@ -1066,7 +1084,11 @@ func _layout() -> void:
 	Style.action_button(_frontier_pill, Style.GOOD)
 	_frontier_pill.custom_minimum_size = Vector2.ZERO
 	_frontier_pill.add_theme_stylebox_override("normal",
-		Style.box(Color("#fff9e8"), Color("#8cb89b"), ceili(18.0 / s), maxi(1, roundi(1.5 / s))))
+		Style.tactile_pill(Color("#fffaf0"), Color("#6d9f80"), 18.0, s, 4.0, false))
+	_frontier_pill.add_theme_stylebox_override("hover",
+		Style.tactile_pill(Color("#ffffff"), Style.GOOD, 18.0, s, 4.2, false))
+	_frontier_pill.add_theme_stylebox_override("pressed",
+		Style.tactile_pill(Color("#e5f4ea"), Style.GOOD, 18.0, s, 4.0, true))
 	_frontier_pill.add_theme_font_size_override("font_size", ceili(13.0 / s))
 	_frontier_pill.size = Vector2(minf(132.0 / s, width * 0.45), 36.0 / s)
 	_frontier_pill.position = Vector2(left + (width - _frontier_pill.size.x) * 0.5,
@@ -1083,12 +1105,14 @@ func _layout() -> void:
 			stance_badge, " %d rewards ready to claim." % claims if claims > 0 else ""]
 		Style.action_button(_rpg_pill, Color("#b57622") if claims > 0 else Style.GOOD, claims > 0)
 		if claims > 0:
-			_rpg_pill.add_theme_stylebox_override("normal", Style.gold_button_box(s, false))
-			_rpg_pill.add_theme_stylebox_override("hover", Style.gold_button_box(s, true))
+			_rpg_pill.add_theme_stylebox_override("normal", Style.gold_button_box(s, false, false))
+			_rpg_pill.add_theme_stylebox_override("hover", Style.gold_button_box(s, true, false))
+			_rpg_pill.add_theme_stylebox_override("pressed", Style.gold_button_box(s, false, true))
 			_rpg_pill.add_theme_color_override("font_color", Color("#563812"))
+			_rpg_pill.add_theme_constant_override("outline_size", 0)
 		_rpg_pill.custom_minimum_size = Vector2.ZERO
-		_rpg_pill.add_theme_font_size_override("font_size", ceili(12.0 / s))
-		_rpg_pill.size = Vector2(minf(124.0 / s, width * 0.36), 36.0 / s)
+		_rpg_pill.add_theme_font_size_override("font_size", ceili(12.5 / s))
+		_rpg_pill.size = Vector2(minf(132.0 / s, width * 0.38), 38.0 / s)
 		_rpg_pill.position = Vector2(left + width - _rpg_pill.size.x - 4.0 / s,
 			_scroll.get_rect().end.y - _rpg_pill.size.y - 10.0 / s)
 	_cache_journey_route()

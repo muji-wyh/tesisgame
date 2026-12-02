@@ -694,13 +694,24 @@ func fit(available: Vector2, factor: float) -> void:
 	_style_theme_choices()
 	if is_ancestor_of(learning):
 		learning.fit(_factor, wide)
-	Style.quiet_button(_vocabulary_context, Style.GOOD)
+	Style.action_button(_vocabulary_context, Style.GOOD, false)
+	for state: String in ["normal", "hover", "pressed", "disabled"]:
+		var surf: StyleBoxFlat = _vocabulary_context.get_theme_stylebox(state) as StyleBoxFlat
+		if surf != null:
+			surf.set_corner_radius_all(ceili(18.0 / _factor))
+			surf.bg_color = Color("#fffdf8") if state == "normal" else Color("#ffffff") if state == "hover" else Color("#ebf6ee")
+			surf.border_color = Color("#d2c4a8") if state == "normal" else Style.GOOD if state == "pressed" else Color("#8ab299")
+			surf.border_width_bottom = ceili((2.0 if state == "pressed" else 3.8) / _factor)
+			surf.shadow_color = Color("#243d35", 0.08 if state == "pressed" else 0.10)
+			surf.shadow_size = ceili((2.0 if state == "pressed" else 5.0) / _factor)
+			surf.shadow_offset = Vector2(0, (1.0 if state == "pressed" else 2.5) / _factor)
 	for side: String in ["left", "right"]:
-		_vocabulary_margin.add_theme_constant_override("margin_" + side, ceili(14.0 / _factor))
+		_vocabulary_margin.add_theme_constant_override("margin_" + side, ceili(16.0 / _factor))
 	for side: String in ["top", "bottom"]:
 		_vocabulary_margin.add_theme_constant_override("margin_" + side, ceili(10.0 / _factor))
 	_vocabulary_title.add_theme_font_size_override("font_size", ceili(15.0 / _factor))
 	_vocabulary_action.add_theme_font_size_override("font_size", ceili(13.0 / _factor))
+	_vocabulary_action.add_theme_font_override("font", Style.HEADING_FONT)
 	_vocabulary_detail.add_theme_font_size_override("font_size", ceili(13.0 / _factor))
 	_vocabulary_context.custom_minimum_size.y = maxf(68.0 / _factor, _vocabulary_margin.get_combined_minimum_size().y)
 	_home_status_box.add_theme_constant_override("separation", ceili(6.0 / _factor))
@@ -749,22 +760,31 @@ func _style_footer() -> void:
 
 
 func _style_tile(tile: Dictionary) -> void:
-	var radius: int = ceili(20.0 / _factor)
+	var radius: int = ceili(22.0 / _factor)
 	var featured: bool = str(tile.entry.id) == "word_jelly"
 	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		var pressed: bool = state in ["pressed", "hover_pressed"]
+		var hovered: bool = state == "hover"
 		var tint: Color = tile.entry.tint
 		var disabled: bool = state == "disabled"
-		var border_tint: Color = Style.GOOD if pressed else Color("#cfab65") if featured else tint.darkened(0.15)
-		var fill_tint: Color = tint.lightened(0.28 if featured else 0.32) if state == "normal" else tint.lightened(0.08)
-		var surface := Style.box(fill_tint, border_tint, radius, maxi(1, roundi((1.5 if featured else 1.0) / _factor)))
+		# Crisp Switch-style sunlit cartridge bevels: bright saturated fills, clean tint-matched rims
+		# (avoiding bruised muddy dark outlines), and a radiant honey-gold hero rim for flagship Jelly Words.
+		var soft_rim: Color = Color.from_hsv(tint.h, minf(0.46, tint.s + 0.24), 0.78)
+		var border_tint: Color = Style.GOOD if pressed else Color("#d9a23b") if featured else (soft_rim.darkened(0.08) if hovered else soft_rim)
+		var fill_tint: Color = Color("#fffdf9").lerp(tint, 0.72 if featured else 0.62)
+		if hovered:
+			fill_tint = Color("#ffffff").lerp(tint, 0.45)
+		elif pressed:
+			fill_tint = tint.lerp(Color("#ffffff"), 0.14)
+		var bw: int = maxi(1, roundi((2.2 if featured else 1.6) / _factor))
+		var surface := Style.box(fill_tint, border_tint, radius, bw)
 		if disabled:
 			surface.bg_color = Style.PAPER.lerp(tint, 0.28)
 			surface.border_color = Style.EDGE
-		surface.border_width_bottom = ceili((1.0 if disabled else 2.0 if pressed else 4.0 if featured else 3.0) / _factor)
-		surface.shadow_color = Color(Color("#8c6b2d") if featured else tint.darkened(0.55), 0.08 if pressed else 0.16 if featured else 0.11)
-		surface.shadow_size = 0 if disabled else ceili((2.0 if pressed else 6.0 if featured else 4.0) / _factor)
-		surface.shadow_offset = Vector2(0, (1.0 if pressed else 3.0 if featured else 2.0) / _factor)
+		surface.border_width_bottom = bw if disabled or pressed else ceili((5.6 if featured else 4.2) / _factor)
+		surface.shadow_color = Color(Color("#9e6b1b") if featured else Color("#243e38"), 0.08 if pressed else 0.18 if featured else 0.10)
+		surface.shadow_size = 0 if disabled else ceili((2.0 if pressed else 8.0 if featured else 5.5) / _factor)
+		surface.shadow_offset = Vector2(0, (1.0 if pressed else 3.8 if featured else 2.6) / _factor)
 		tile.button.add_theme_stylebox_override(state, surface)
 	# Programmatic focus restores navigation after Home. Show its outline only
 	# after keyboard/controller input, rather than leaving a dark pointer border.
@@ -806,8 +826,11 @@ func _layout_hero() -> void:
 	_hero.custom_minimum_size = Vector2(0, hero_height)
 	_journey.position = Vector2(left, 0)
 	_journey.size = Vector2(group_width, hero_height)
-	var surface := Style.card_box(Color("#f8f5ea"), Color("#e0dfd1"), ceili(24.0 / _factor), maxi(1, roundi(1.0 / _factor)), 1.0, _factor)
-	surface.border_width_bottom = ceili(2.5 / _factor)
+	var surface := Style.card_box(Color("#fffdf6"), Color("#d6c096"), ceili(24.0 / _factor), maxi(1, roundi(1.8 / _factor)), 1.25, _factor)
+	surface.border_width_bottom = ceili(4.4 / _factor)
+	surface.shadow_color = Color("#243d35", 0.11)
+	surface.shadow_size = ceili(10.0 / _factor)
+	surface.shadow_offset = Vector2(0.0, 4.0 / _factor)
 	surface.set_content_margin_all(0)
 	_journey.add_theme_stylebox_override("panel", surface)
 	var art_side: float = (168.0 if generous else 136.0) / _factor if wide else clampf(css_width * 0.28, 84.0, 112.0) / _factor

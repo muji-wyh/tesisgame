@@ -306,12 +306,22 @@ func present_stage_clear(seconds: float) -> void:
 func configure_layout(badge: Rect2, board: Rect2, ui_scale: float) -> void:
 	_scale = maxf(0.1, ui_scale)
 	_badge = badge
+	var u: float = 1.0 / _scale
+	var bw: int = maxi(1, roundi(1.8 * u))
 	for surface: StyleBoxFlat in [_surface_style, _surface_shadow]:
-		surface.set_corner_radius_all(ceili(16.0 / _scale))
-	_surface_style.set_border_width_all(maxi(1, roundi(1.0 / _scale)))
+		surface.set_corner_radius_all(ceili(17.0 * u))
+		surface.corner_detail = 12
+	_surface_style.bg_color = Color("#fffbf0")
+	_surface_style.border_color = Color("#c8ae7b")
+	_surface_style.set_border_width_all(bw)
+	_surface_style.border_width_bottom = maxi(bw + 1, ceili(3.8 * u))
+	_surface_shadow.bg_color = Color(0.16, 0.25, 0.23, 0.16)
 	for ribbon: StyleBoxFlat in [_track_style, _fill_style]:
-		ribbon.set_corner_radius_all(maxi(1, ceili(3.0 / _scale)))
-	_label.add_theme_font_size_override("font_size", ceili(14.0 / _scale))
+		ribbon.set_corner_radius_all(maxi(2, ceili(3.5 * u)))
+	_track_style.bg_color = Color("#e3d8be")
+	_track_style.border_color = Color("#c9ba9a")
+	_track_style.set_border_width_all(maxi(1, roundi(0.8 * u)))
+	_label.add_theme_font_size_override("font_size", ceili(14.0 * u))
 	_update_label()
 	_card.size = Vector2(minf(board.size.x - 16.0 / _scale, 320.0 / _scale), 128.0 / _scale)
 	_card.position = board.get_center() - _card.size * 0.5
@@ -492,13 +502,13 @@ func _update_label() -> void:
 		_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		if _state.get("kind") == "challenge":
 			var rate: float = float(_state.get("pressure", {}).get("clock_rate", 1.0))
-			_fill_style.bg_color = Color("#c95a3d") if _timer_ratio() <= 0.25 or rate >= 1.45 \
-				else Color("#dba15c") if _timer_ratio() <= 0.45 or rate >= 1.24 \
-				else Color("#8cb9cf") if rate > 1.01 or _timer_ratio() <= 0.65 \
-				else Color("#7bbcaf")
+			_fill_style.bg_color = Color("#d85238") if _timer_ratio() <= 0.25 or rate >= 1.45 \
+				else Color("#e59d3c") if _timer_ratio() <= 0.45 or rate >= 1.24 \
+				else Color("#5caed1") if rate > 1.01 or _timer_ratio() <= 0.65 \
+				else Color("#47b59a")
 		else:
-			_fill_style.bg_color = Color("#7bbcaf") if _timer_ratio() > 0.60 else Color("#8cb9cf") \
-				if _timer_ratio() > 0.30 else Color("#dba15c")
+			_fill_style.bg_color = Color("#46b599") if _timer_ratio() > 0.60 else Color("#5caed1") \
+				if _timer_ratio() > 0.30 else Color("#e69c3c")
 		return
 	_label.self_modulate.a = 1.0
 	_label.text = "Stage %d%s%d / %d mastered" % [_state.number, separator, _state.mastered, _state.total]
@@ -522,8 +532,12 @@ func _draw() -> void:
 	if _state.is_empty():
 		return
 	var bounds: Rect2 = _surface_bounds()
-	draw_style_box(_surface_shadow, Rect2(bounds.position + Vector2(0, 2) / _scale, bounds.size))
+	var u: float = 1.0 / _scale
+	draw_style_box(_surface_shadow, Rect2(bounds.position + Vector2(0, 3.0 * u), bounds.size))
 	draw_style_box(_surface_style, bounds)
+	var gloss_h: float = maxf(2.0 * u, bounds.size.y * 0.20)
+	var gloss := Style.box(Color(1.0, 1.0, 1.0, 0.56), Color.TRANSPARENT, ceili(gloss_h * 0.5), 0)
+	draw_style_box(gloss, Rect2(bounds.position + Vector2(12.0 * u, 2.2 * u), Vector2(maxf(1.0, bounds.size.x - 24.0 * u), gloss_h)))
 	if _state.get("kind") in ["main", "challenge"]:
 		if _label.visible:
 			var track: Rect2 = _timer_track()
@@ -531,6 +545,9 @@ func _draw() -> void:
 			var fill: Rect2 = _timer_fill()
 			if fill.has_area():
 				draw_style_box(_fill_style, fill)
+				var bar_hi := Rect2(fill.position + Vector2(1.0 * u, 0.8 * u), Vector2(maxf(0.0, fill.size.x - 2.0 * u), maxf(1.0, fill.size.y * 0.38)))
+				if bar_hi.has_area():
+					draw_rect(bar_hi, Color(1.0, 1.0, 1.0, 0.36))
 			if _state.get("kind") == "main":
 				for boundary in [0.30, 0.60]:
 					var point: Vector2 = track.position + Vector2(track.size.x * boundary, 0.0)

@@ -36,6 +36,7 @@ var _notice: Label
 var _active_tab: String = "build"
 var _data: Dictionary = {}
 var _reduced_motion: bool = false
+var _entrance: Tween = null
 
 
 func _init() -> void:
@@ -55,9 +56,14 @@ func _init() -> void:
 	_panel.add_child(_paper)
 	_paper.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_heading = Style.display_heading("Pip's Adventurer Pack", 26)
+	_heading.clip_text = true
+	_heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_panel.add_child(_heading)
 	_subline = Style.label("", 13)
-	_subline.add_theme_color_override("font_color", Style.MUTED)
+	_subline.add_theme_color_override("font_color", Color("#51665e"))
+	_subline.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_subline.clip_text = true
+	_subline.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_panel.add_child(_subline)
 	_close_button.name = "RpgClose"
 	_close_button.text = "Close"
@@ -82,7 +88,7 @@ func _init() -> void:
 	_notice.add_theme_color_override("font_color", Style.WRONG)
 	_panel.add_child(_notice)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	_panel.add_child(_scroll)
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(_body)
@@ -91,12 +97,27 @@ func _init() -> void:
 
 
 func open(payload: Dictionary, tab: String = "", reduced: bool = false) -> void:
+	if _entrance != null and _entrance.is_valid():
+		_entrance.kill()
 	_reduced_motion = reduced
 	if not tab.is_empty() and _tab_buttons.has(tab):
 		_active_tab = tab
 	configure(payload, reduced)
 	show()
 	_layout()
+	if not _reduced_motion:
+		_panel.pivot_offset = _panel.size * 0.5
+		_panel.scale = Vector2(0.93, 0.91)
+		_panel.modulate.a = 0.0
+		_shade.modulate.a = 0.0
+		_entrance = create_tween().set_parallel(true)
+		_entrance.tween_property(_panel, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_entrance.tween_property(_panel, "modulate:a", 1.0, 0.14)
+		_entrance.tween_property(_shade, "modulate:a", 1.0, 0.16)
+	else:
+		_panel.scale = Vector2.ONE
+		_panel.modulate.a = 1.0
+		_shade.modulate.a = 1.0
 	_close_button.grab_focus.call_deferred()
 
 
@@ -119,6 +140,11 @@ func configure(payload: Dictionary, reduced: bool = false) -> void:
 
 
 func close() -> void:
+	if _entrance != null and _entrance.is_valid():
+		_entrance.kill()
+	_panel.scale = Vector2.ONE
+	_panel.modulate.a = 1.0
+	_shade.modulate.a = 1.0
 	if not visible:
 		return
 	hide()
@@ -179,27 +205,45 @@ func _build_character_tab(s: float) -> void:
 	stats_box.add_child(header)
 	var stat_grid := GridContainer.new()
 	stat_grid.columns = 2
-	stat_grid.add_theme_constant_override("h_separation", ceili(10.0 / s))
-	stat_grid.add_theme_constant_override("v_separation", ceili(6.0 / s))
+	stat_grid.add_theme_constant_override("h_separation", ceili(8.0 / s))
+	stat_grid.add_theme_constant_override("v_separation", ceili(8.0 / s))
 	stats_box.add_child(stat_grid)
 	var stat_rows: Array = [
-		["WIT %d" % int(stats.wit), "Boss +%d%% dmg" % roundi(float(profile.get("boss_damage_bonus", 0.0)) * 100.0), Color("#366c57")],
-		["SPARK %d" % int(stats.spark), "Skill %d%% charge rate" % roundi(float(profile.get("skill_charge_scale", 1.0)) * 100.0), Color("#6d4da6")],
-		["TEMPO %d" % int(stats.tempo), "Combo +%.1fs · Rescue +%.1fs" % [float(profile.get("combo_window_bonus", 0.0)), float(profile.get("danger_bonus", 0.0))], Color("#247b96")],
-		["FORTUNE %d" % int(stats.fortune), "Treasure +%d%% · Coins +%d%%" % [roundi(float(profile.get("fragment_bonus", 0.0)) * 100.0), roundi(float(profile.get("clear_coin_bonus", 0.0)) * 100.0)], Color("#a36b20")]
+		["WIT", str(int(stats.wit)), "Boss +%d%% dmg" % roundi(float(profile.get("boss_damage_bonus", 0.0)) * 100.0), Color("#25805d"), Color("#eaf7f1"), Color("#99cfb7")],
+		["SPARK", str(int(stats.spark)), "Skill %d%% charge" % roundi(float(profile.get("skill_charge_scale", 1.0)) * 100.0), Color("#6a46ab"), Color("#f2ecfa"), Color("#bfa8e3")],
+		["TEMPO", str(int(stats.tempo)), "Combo +%.1fs · Rescue +%.1fs" % [float(profile.get("combo_window_bonus", 0.0)), float(profile.get("danger_bonus", 0.0))], Color("#1f7796"), Color("#e8f5fa"), Color("#93c9db")],
+		["FORTUNE", str(int(stats.fortune)), "Treasure +%d%% · Coins +%d%%" % [roundi(float(profile.get("fragment_bonus", 0.0)) * 100.0), roundi(float(profile.get("clear_coin_bonus", 0.0)) * 100.0)], Color("#a86a17"), Color("#fff5e0"), Color("#e0ba6c")]
 	]
 	for item: Array in stat_rows:
+		var tile := PanelContainer.new()
+		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var tile_box: StyleBoxFlat = Style.card_box(item[4], item[5], ceili(13.0 / s), maxi(1, roundi(1.4 / s)), 0.75, s)
+		tile_box.border_width_bottom = maxi(2, ceili(3.0 / s))
+		tile_box.content_margin_left = 10.0 / s
+		tile_box.content_margin_right = 10.0 / s
+		tile_box.content_margin_top = 7.0 / s
+		tile_box.content_margin_bottom = 7.0 / s
+		tile.add_theme_stylebox_override("panel", tile_box)
 		var cell := VBoxContainer.new()
-		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var title := Style.label(str(item[0]), ceili(14.0 / s))
-		title.add_theme_font_override("font", Style.HEADING_FONT)
-		title.add_theme_color_override("font_color", item[2])
-		var detail := Style.label(str(item[1]), ceili(11.5 / s))
-		detail.add_theme_color_override("font_color", Style.MUTED)
+		cell.add_theme_constant_override("separation", ceili(2.0 / s))
+		var top_row := HBoxContainer.new()
+		top_row.add_theme_constant_override("separation", ceili(6.0 / s))
+		var badge := Style.label(str(item[0]), ceili(11.5 / s))
+		badge.add_theme_font_override("font", Style.HEADING_FONT)
+		badge.add_theme_color_override("font_color", item[3])
+		badge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var value := Style.label(str(item[1]), ceili(17.0 / s))
+		value.add_theme_font_override("font", Style.DISPLAY_FONT)
+		value.add_theme_color_override("font_color", item[3].darkened(0.18))
+		top_row.add_child(badge)
+		top_row.add_child(value)
+		var detail := Style.label(str(item[2]), ceili(11.0 / s))
+		detail.add_theme_color_override("font_color", Color("#4e615a"))
 		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		cell.add_child(title)
+		cell.add_child(top_row)
 		cell.add_child(detail)
-		stat_grid.add_child(cell)
+		tile.add_child(cell)
+		stat_grid.add_child(tile)
 
 	var current_stance: String = str(profile.get("stance", "scholar"))
 	var stance_heading := Style.label("Choose Adventure Stance & Active Skill (press E in battle)", ceili(14.0 / s))
@@ -208,19 +252,31 @@ func _build_character_tab(s: float) -> void:
 	for stance: Dictionary in RpgCatalog.STANCES:
 		var sid: String = str(stance.id)
 		var selected: bool = sid == current_stance
-		var card := _card(stance.tint if selected else Style.SURFACE, stance.accent if selected else Style.EDGE, s)
+		var card := _card(stance.tint if selected else Style.SURFACE, stance.accent if selected else Color("#cfd9d0"), s)
+		var card_box := card.get_theme_stylebox("panel") as StyleBoxFlat
+		if card_box != null:
+			card_box.border_width_left = ceili((5.5 if selected else 3.5) / s)
+			card_box.border_width_bottom = ceili((3.6 if selected else 2.6) / s)
+			card_box.border_color = stance.accent if selected else stance.accent.lerp(Color("#cfd9d0"), 0.45)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", ceili(10.0 / s))
 		card.add_child(row)
 		var stance_icon_path: String = str(stance.get("icon", ""))
 		if not stance_icon_path.is_empty() and ResourceLoader.exists(stance_icon_path):
+			var icon_frame := PanelContainer.new()
+			var frame_box := Style.box(Color.WHITE, stance.accent.lightened(0.35), ceili(12.0 / s), maxi(1, roundi(1.4 / s)))
+			frame_box.border_width_bottom = maxi(2, roundi(2.5 / s))
+			frame_box.set_content_margin_all(4.0 / s)
+			icon_frame.add_theme_stylebox_override("panel", frame_box)
+			icon_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			var stance_icon := TextureRect.new()
 			stance_icon.texture = load(stance_icon_path)
-			stance_icon.custom_minimum_size = Vector2.ONE * 42.0 / s
+			stance_icon.custom_minimum_size = Vector2.ONE * 38.0 / s
 			stance_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			stance_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			stance_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			row.add_child(stance_icon)
+			icon_frame.add_child(stance_icon)
+			row.add_child(icon_frame)
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info.add_theme_constant_override("separation", ceili(3.0 / s))
@@ -457,6 +513,17 @@ func _layout() -> void:
 	if size.x <= 0.0 or size.y <= 0.0:
 		return
 	var s: float = Style.ui_scale(self)
+	var vbar: VScrollBar = _scroll.get_v_scroll_bar()
+	var grabber := Style.box(Color("#b2c0b5", 0.72), Color.TRANSPARENT, maxi(2, ceili(4.0 / s)), 0)
+	var grabber_hi := Style.box(Color("#84a392", 0.92), Color.TRANSPARENT, maxi(2, ceili(4.0 / s)), 0)
+	var track := Style.box(Color("#e8e2d2", 0.36), Color.TRANSPARENT, maxi(2, ceili(4.0 / s)), 0)
+	track.content_margin_left = 3.0 / s
+	track.content_margin_right = 3.0 / s
+	vbar.add_theme_stylebox_override("grabber", grabber)
+	vbar.add_theme_stylebox_override("grabber_highlight", grabber_hi)
+	vbar.add_theme_stylebox_override("grabber_pressed", grabber_hi)
+	vbar.add_theme_stylebox_override("scroll", track)
+	vbar.custom_minimum_size.x = 7.0 / s
 	var pad: float = 16.0 / s
 	var panel_w: float = minf(680.0 / s, maxf(240.0 / s, size.x - 28.0 / s))
 	var panel_h: float = minf(640.0 / s, maxf(240.0 / s, size.y - 28.0 / s))
@@ -469,17 +536,26 @@ func _layout() -> void:
 	_heading.position = Vector2(pad, pad)
 	_heading.size = Vector2(maxf(1.0, _close_button.position.x - pad * 1.5), 34.0 / s)
 	_heading.add_theme_font_size_override("font_size", ceili((20.0 if panel_w * s < 440.0 else 25.0) / s))
-	_subline.position = Vector2(pad, pad + 34.0 / s)
-	_subline.size = Vector2(panel_w - pad * 2.0, 20.0 / s)
-	_subline.add_theme_font_size_override("font_size", ceili(12.5 / s))
-	_tabs_bar.position = Vector2(pad, pad + 60.0 / s)
+	_subline.position = Vector2(pad, pad + 35.0 / s)
+	_subline.size = Vector2(panel_w - pad * 2.0, 22.0 / s)
+	var sub_px: int = ceili((11.5 if panel_w * s < 420.0 else 13.0) / s)
+	var sub_font: Font = _subline.get_theme_font("font")
+	while sub_px > ceili(9.5 / s) and sub_font.get_string_size(_subline.text, HORIZONTAL_ALIGNMENT_LEFT, -1, sub_px).x > _subline.size.x:
+		sub_px -= 1
+	_subline.add_theme_font_size_override("font_size", sub_px)
+	_tabs_bar.position = Vector2(pad, pad + 62.0 / s)
 	_tabs_bar.size = Vector2(panel_w - pad * 2.0, 44.0 / s)
-	_tabs_bar.add_theme_constant_override("separation", ceili(6.0 / s))
+	_tabs_bar.add_theme_constant_override("separation", ceili((4.0 if panel_w * s < 420.0 else 8.0) / s))
 	for tab_id: String in _tab_buttons:
 		var btn: Button = _tab_buttons[tab_id]
 		Style.action_button(btn, Style.GOOD, tab_id == _active_tab)
 		btn.custom_minimum_size = Vector2(0, 44.0 / s)
-		btn.add_theme_font_size_override("font_size", ceili(13.0 / s))
+		btn.add_theme_font_size_override("font_size", ceili((11.5 if panel_w * s < 420.0 else 13.5) / s))
+		for state: String in ["normal", "hover", "pressed", "disabled", "focus"]:
+			var surf: StyleBox = btn.get_theme_stylebox(state)
+			if surf != null:
+				surf.content_margin_left = (6.0 if panel_w * s < 420.0 else 10.0) / s
+				surf.content_margin_right = (6.0 if panel_w * s < 420.0 else 10.0) / s
 	var top_y: float = _tabs_bar.position.y + _tabs_bar.size.y + 8.0 / s
 	if _notice.visible:
 		_notice.position = Vector2(pad, top_y)

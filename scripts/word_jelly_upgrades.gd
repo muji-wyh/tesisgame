@@ -80,6 +80,7 @@ var _back := Button.new()
 var _heading: Label
 var _wallet: Label
 var _wallet_icon := TextureRect.new()
+var _wallet_pill := Panel.new()
 var _wallet_roll := Control.new()
 var _wallet_right := 0.0
 var _categories := Control.new()
@@ -127,6 +128,9 @@ func _init() -> void:
 	_heading = _label(self, "Jelly Upgrades", 26)
 	_heading.add_theme_font_override("font", Style.DISPLAY_FONT)
 	_heading.clip_text = true
+	_wallet_pill.name = "UpgradeWalletPill"
+	_wallet_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_wallet_pill)
 	_wallet = _label(self, "", 20)
 	_wallet.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_texture(_wallet_icon, COIN, self)
@@ -602,7 +606,7 @@ func _refresh() -> void:
 	_offer_accept.disabled = busy
 	_offer_later.disabled = busy
 	_back.disabled = busy
-	for control: Control in [_sky, _back, _heading, _wallet, _wallet_icon, _categories, _stage, _footer, _effects]:
+	for control: Control in [_sky, _back, _heading, _wallet_pill, _wallet, _wallet_icon, _categories, _stage, _footer, _effects]:
 		control.visible = not _offering
 	_shade.visible = _offering
 	_offer.visible = _offering
@@ -663,6 +667,15 @@ func _layout_wallet() -> void:
 	_wallet.size = Vector2(width, 44 * u)
 	_wallet.pivot_offset = Vector2(width, _wallet.size.y * 0.5)
 	_wallet_icon.position = Vector2(_wallet.position.x - 6 * u - _wallet_icon.size.x, 22 * u)
+	var pill_left: float = _wallet_icon.position.x - 9.0 * u
+	var pill_right: float = minf(size.x - 4.0 * u, _wallet_right + 10.0 * u)
+	_wallet_pill.position = Vector2(pill_left, 15.0 * u)
+	_wallet_pill.size = Vector2(maxf(44.0 * u, pill_right - pill_left), 38.0 * u)
+	var pill_style := Style.tactile_pill(Color("#fff4ce"), Color("#c98c24"), 19.0, 1.0 / u, 3.6, false, Color("#6e440c"))
+	_wallet_pill.add_theme_stylebox_override("panel", pill_style)
+	_wallet.add_theme_color_override("font_color", Color("#563812"))
+	if _heading != null:
+		_heading.size.x = maxf(1.0, minf(size.x - _heading.position.x - 8.0 * u, _wallet_icon.position.x - _heading.position.x - 14.0 * u))
 	var row: float = ceilf(font.get_height(pixels))
 	_wallet_roll.position = _wallet.position + Vector2(0, (_wallet.size.y - row) * 0.5)
 	_wallet_roll.size = Vector2(maxf(width, roll_width), row)
@@ -877,11 +890,12 @@ func _layout() -> void:
 	_rail_unit = u
 	_layout_state = _presentation_layout_state()
 	_layout_count += 1
-	_rail_base_style = Style.box(Color("#6987ab"), Color("#c7dbed"), ceili(7 * u), ceili(u))
-	_rail_base_style.shadow_color = Color("#476480", 0.22)
-	_rail_base_style.shadow_size = ceili(u)
-	_rail_base_style.shadow_offset = Vector2(0, 2 * u)
-	_rail_fill_style = Style.box(GOLD, Color("#fff4c2"), ceili(7 * u), ceili(u))
+	_rail_base_style = Style.recessed_tray(Color("#607ea3"), Color("#b8d2ea"), 8.0, 1.0 / u)
+	_rail_base_style.shadow_color = Color("#3a5470", 0.24)
+	_rail_base_style.shadow_size = ceili(2.0 * u)
+	_rail_base_style.shadow_offset = Vector2(0, 2.0 * u)
+	_rail_fill_style = Style.box(Color("#ffd659"), Color("#fff4c4"), ceili(8 * u), maxi(1, ceili(1.2 * u)))
+	_rail_fill_style.border_width_bottom = maxi(2, ceili(2.5 * u))
 	var width: float = minf(size.x - 32.0 * u, 940.0 * u)
 	var left: float = (size.x - width) * 0.5
 	var short: bool = size.y < 620.0 * u
@@ -894,11 +908,11 @@ func _layout() -> void:
 	_wallet_icon.size = Vector2.ONE * 25 * u
 	_wallet_icon.pivot_offset = _wallet_icon.size * 0.5
 	_wallet.add_theme_font_size_override("font_size", ceili(20 * u))
-	_wallet_right = left + width
+	_wallet_right = left + width - 10.0 * u
 	_layout_wallet()
 	_heading.position = Vector2(left + 76 * u, 12 * u)
 	_heading.text = "Upgrades" if width < 340 * u else "Jelly Upgrades"
-	_heading.size = Vector2(maxf(1.0, width - 184 * u), 44 * u)
+	_heading.size = Vector2(maxf(1.0, minf(width - 184 * u, _wallet_icon.position.x - (left + 76 * u) - 14.0 * u)), 44 * u)
 	_heading.add_theme_font_size_override("font_size", ceili((18 if width < 500 * u else 26) * u))
 	_categories.size = Vector2(minf(width, 520 * u), 44 * u)
 	_categories.position = Vector2((size.x - _categories.size.x) * 0.5, 68 * u)
@@ -909,9 +923,19 @@ func _layout() -> void:
 	var category_index := 0
 	for kind: String in _category_buttons:
 		var category: Button = _category_buttons[kind]
-		Style.action_button(category, Style.GOOD)
-		var fill: Color = Color("#fff9e6") if kind == _kind else Color(Style.PAPER, 0.45)
-		category.add_theme_stylebox_override("normal", Style.box(fill, Color.TRANSPARENT, ceili(22 * u), 0))
+		var selected_kind: bool = kind == _kind
+		Style.action_button(category, Style.GOOD, false)
+		var norm: StyleBoxFlat = Style.tactile_pill(Color("#fffbf0") if selected_kind else Color("#ebf4fa", 0.88),
+			Color("#c4933b") if selected_kind else Color("#8fa9be"), 22.0, 1.0 / u, 4.2 if selected_kind else 3.0, false)
+		var hov: StyleBoxFlat = Style.tactile_pill(Color("#ffffff") if selected_kind else Color("#f7fbff", 0.96),
+			Color("#b07b22") if selected_kind else Color("#5e88a6"), 22.0, 1.0 / u, 4.4 if selected_kind else 3.2, false)
+		var prs: StyleBoxFlat = Style.tactile_pill(Color("#f7ebc8") if selected_kind else Color("#dae9f5"),
+			Color("#a36927") if selected_kind else Color("#4b7896"), 22.0, 1.0 / u, 4.0, true)
+		category.add_theme_stylebox_override("normal", norm)
+		category.add_theme_stylebox_override("hover", hov)
+		category.add_theme_stylebox_override("pressed", prs)
+		category.add_theme_color_override("font_color", Color("#4e3310") if selected_kind else Color("#2f4c5e"))
+		category.add_theme_color_override("font_hover_color", Color("#3b260b") if selected_kind else Style.INK)
 		category.custom_minimum_size = Vector2.ZERO
 		category.position = Vector2(category_index * (category_width + category_gap), 0)
 		category.size = Vector2(category_width, 44 * u)
@@ -1076,19 +1100,23 @@ func _style_charge_button(u: float) -> void:
 	_buy.custom_minimum_size = Vector2.ZERO
 	_buy.add_theme_font_size_override("font_size", ceili(19 * u))
 	_buy.add_theme_stylebox_override("focus", Style.box(Color.TRANSPARENT, Color("#fff1bd"), ceili(25 * u), ceili(3 * u)))
+	var bw: int = maxi(2, ceili(2.2 * u))
 	for mode: String in ["normal", "hover", "pressed", "disabled"]:
-		var fill: Color = Color("#ffdc72") if mode == "normal" else Color("#ffe79d") if mode == "hover" else Color("#f5c24d") if mode == "pressed" else Color("#cfceba")
-		var skin: StyleBoxFlat = Style.box(fill, Color("#aa752c") if mode != "disabled" else Color("#a7ac9a"), ceili(25 * u), ceili(2 * u))
-		skin.shadow_color = Color("#805932")
-		skin.shadow_size = ceili(u)
-		skin.shadow_offset = Vector2(0, 3 if mode == "pressed" else 7) * u
+		var fill: Color = Color("#ffde70") if mode == "normal" else Color("#ffea9e") if mode == "hover" else Color("#f2bc41") if mode == "pressed" else Color("#d8d8c8")
+		var skin: StyleBoxFlat = Style.box(fill, Color("#9e661c") if mode != "disabled" else Color("#a1a896"), ceili(24 * u), bw)
+		skin.border_width_bottom = bw if mode == "pressed" else ceili((4.0 if mode == "disabled" else 7.0) * u)
+		skin.shadow_color = Color("#5e3c14", 0.14 if mode == "pressed" else 0.28)
+		skin.shadow_size = ceili((3.0 if mode == "pressed" else 7.0) * u)
+		skin.shadow_offset = Vector2(0, (2.0 if mode == "pressed" else 5.0) * u)
+		skin.content_margin_top = (8.0 if mode == "pressed" else 4.0) * u
+		skin.content_margin_bottom = (4.0 if mode == "pressed" else 8.0) * u
 		_buy.add_theme_stylebox_override(mode, skin)
-		_buy.add_theme_color_override("font_" + ("color" if mode == "normal" else mode + "_color"), Color("#61451e"))
+		_buy.add_theme_color_override("font_" + ("color" if mode == "normal" else mode + "_color"), Color("#543610") if mode != "disabled" else Color("#666e64"))
 
 func _layout_offer(u: float) -> void:
 	_offer.size = Vector2(minf(440 * u, size.x - 28 * u), minf(398 * u, size.y - 24 * u))
 	_offer.position = (size - _offer.size) * 0.5
-	_offer.add_theme_stylebox_override("panel", Style.box(Style.PAPER, Style.GOOD.lightened(0.65), ceili(22 * u), 1))
+	_offer.add_theme_stylebox_override("panel", Style.parchment_panel(1.0 / u, 0.0, 0.0))
 	var inner: float = _offer.size.x - 32 * u
 	_offer_title.position = Vector2(16, 14) * u
 	_offer_title.size = Vector2(inner, 36 * u)
@@ -1107,6 +1135,25 @@ func _layout_offer(u: float) -> void:
 	Style.action_button(_offer_later, Style.GOOD)
 
 func _draw_stage() -> void:
+	var u: float = _rail_unit
+	# Grounded Nintendo showcase stage plaque behind hero + ability preview for crisp contrast over sunlit sky
+	var plaque_w: float = minf(_stage.size.x, 608.0 * u)
+	var plaque_y: float = maxf(0.0, _tier.position.y - 8.0 * u)
+	var plaque_bottom: float = _stage.size.y - 2.0 * u
+	if _description.visible:
+		plaque_bottom = minf(_stage.size.y - 2.0 * u, _description.position.y + _description.size.y + 10.0 * u)
+	var plaque := Rect2(Vector2((_stage.size.x - plaque_w) * 0.5, plaque_y),
+		Vector2(plaque_w, maxf(1.0, plaque_bottom - plaque_y)))
+	var plaque_box := Style.card_box(Color("#fffcf4", 0.90), Color("#d4bc8c", 0.94), ceili(26.0 * u), maxi(2, roundi(2.0 * u)), 1.5, 1.0 / u)
+	plaque_box.border_width_bottom = ceili(5.2 * u)
+	plaque_box.shadow_color = Color("#1e3d4f", 0.14)
+	plaque_box.shadow_size = ceili(12.0 * u)
+	plaque_box.shadow_offset = Vector2(0.0, 5.0 * u)
+	_stage.draw_style_box(plaque_box, plaque)
+	var top_sheen_h: float = minf(16.0 * u, plaque.size.y * 0.08)
+	if top_sheen_h > 1.0:
+		var sheen := Style.box(Color(1.0, 1.0, 1.0, 0.56), Color.TRANSPARENT, ceili(top_sheen_h * 0.5), 0)
+		_stage.draw_style_box(sheen, Rect2(plaque.position + Vector2(18.0 * u, 4.0 * u), Vector2(maxf(1.0, plaque.size.x - 36.0 * u), top_sheen_h)))
 	var center: Vector2 = _hero_base + Vector2.ONE * _hero_edge * 0.5
 	var charge: float = float(_funded()) / maxf(1.0, _price())
 	var breath: float = 1.0 if _reduced else 0.92 + sin(_elapsed * 7.0) * 0.08
@@ -1171,10 +1218,12 @@ func _draw_rail() -> void:
 	for level in range(1, 10):
 		var at: Vector2 = _rail_origin + Vector2((level - 1) * _rail_pitch, 0)
 		var reached: bool = level <= _owned_level()
-		_levels.draw_circle(at, 8 * u, GOLD_DARK if reached else Color("#638bb2"))
-		_levels.draw_circle(at, 5 * u, Color("#fff4c4") if reached else Color("#c8dcec"))
+		_levels.draw_circle(at + Vector2(0, 1.5 * u), 9.0 * u, Color("#243d59", 0.25))
+		_levels.draw_circle(at, 9.0 * u, GOLD_DARK if reached else Color("#537aa0"))
+		_levels.draw_circle(at, 6.0 * u, Color("#ffdc68") if reached else Color("#c2daee"))
+		_levels.draw_circle(at + Vector2(-1.6 * u, -1.8 * u), 2.2 * u, Color(1.0, 1.0, 1.0, 0.72))
 		if level == _selected:
-			_levels.draw_arc(at, 11 * u, 0, TAU, 24, Color("#fff0b4"), 2 * u, true)
+			_levels.draw_arc(at, 12.0 * u, 0, TAU, 28, Color("#fff3bd"), 2.6 * u, true)
 		if level == _owned_level() + 1:
 			_levels.draw_texture_rect(SPARKLE, Rect2(at - Vector2.ONE * 9 * u, Vector2.ONE * 18 * u), false,
 				Color(1, 0.95, 0.64, 0.35 + _charge_energy * 0.35))

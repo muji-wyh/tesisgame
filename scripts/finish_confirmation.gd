@@ -12,10 +12,14 @@ var keep_playing_button: Button
 var finish_button: Button
 var _shade: ColorRect
 var _panel: Panel
+var _paper: ColorRect
+var _paper_material: ShaderMaterial
+var _header_band: Panel
 var _heading: Label
 var _caption: Label
 var _palette: Dictionary = {}
 var _reduced_motion: bool = false
+var _entrance: Tween
 
 
 func _init() -> void:
@@ -25,15 +29,27 @@ func _init() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_shade = ColorRect.new()
 	_shade.name = "ModalShade"
-	_shade.color = Color(Style.INK, 0.52)
+	_shade.color = Color("#162622", 0.56)
 	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_shade)
 	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_panel = Panel.new()
 	_panel.name = "ConfirmationPanel"
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_panel.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 	add_child(_panel)
-	_heading = Style.label("Finish this round?", 24)
+	_paper = ColorRect.new()
+	_paper.name = "ConfirmationPaperGrain"
+	_paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_paper_material = Style.paper_material(Color("#fffaf0"), Color("#eef5e8"), 0.28, 0.015)
+	_paper.material = _paper_material
+	_panel.add_child(_paper)
+	_paper.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_header_band = Panel.new()
+	_header_band.name = "ConfirmationHeaderBand"
+	_header_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel.add_child(_header_band)
+	_heading = Style.display_heading("Finish this round?", 24)
 	_heading.name = "ConfirmationTitle"
 	_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_panel.add_child(_heading)
@@ -41,7 +57,7 @@ func _init() -> void:
 	_caption.name = "ConfirmationCaption"
 	_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_caption.add_theme_color_override("font_color", Style.MUTED)
+	_caption.add_theme_color_override("font_color", Color("#4e615a"))
 	_panel.add_child(_caption)
 	keep_playing_button = _make_button("KeepPlaying", "Keep playing")
 	keep_playing_button.pressed.connect(func() -> void: canceled.emit())
@@ -93,11 +109,31 @@ func set_labels(heading: String, caption: String, primary: String, secondary: St
 
 
 func open() -> void:
+	if _entrance != null and _entrance.is_valid():
+		_entrance.kill()
 	show()
 	_layout()
+	if _reduced_motion:
+		_panel.scale = Vector2.ONE
+		_panel.modulate.a = 1.0
+		_shade.modulate.a = 1.0
+		return
+	_panel.pivot_offset = _panel.size * 0.5
+	_panel.scale = Vector2(0.92, 0.90)
+	_panel.modulate.a = 0.0
+	_shade.modulate.a = 0.0
+	_entrance = create_tween().set_parallel(true)
+	_entrance.tween_property(_panel, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_entrance.tween_property(_panel, "modulate:a", 1.0, 0.14)
+	_entrance.tween_property(_shade, "modulate:a", 1.0, 0.16)
 
 
 func close() -> void:
+	if _entrance != null and _entrance.is_valid():
+		_entrance.kill()
+	_panel.scale = Vector2.ONE
+	_panel.modulate.a = 1.0
+	_shade.modulate.a = 1.0
 	cancel_input()
 	hide()
 
@@ -116,27 +152,34 @@ func _layout() -> void:
 		return
 	var s: float = Style.ui_scale(self)
 	var accent: Color = _palette.get("accent", Style.GOOD)
-	var surface := Style.box(Style.PAPER, accent.lightened(0.70), ceili(24 / s), maxi(1, roundi(1 / s)))
-	surface.shadow_color = Color(Style.INK, 0.22)
-	surface.shadow_size = ceili(18 / s)
-	surface.shadow_offset = Vector2(0, 6 / s)
-	_panel.add_theme_stylebox_override("panel", surface)
+	_panel.add_theme_stylebox_override("panel", Style.parchment_panel(s, 0.0, 0.0))
+	if _paper_material != null:
+		_paper_material.set_shader_parameter("top_wash", Color("#fffaf0").lerp(accent.lightened(0.84), 0.55))
 	Style.action_button(keep_playing_button, accent, true)
-	Style.action_button(finish_button, accent)
-	var panel_width: float = minf(400 / s, maxf(0, size.x - 32 / s))
+	Style.action_button(finish_button, Color("#c0674c"), false)
+	var panel_width: float = minf(408 / s, maxf(0, size.x - 32 / s))
 	var panel_height: float = 196 / s
 	_panel.size = Vector2(panel_width, panel_height)
 	_panel.position = (size - _panel.size) * 0.5
+	_panel.pivot_offset = _panel.size * 0.5
+	# Crisp Nintendo top accent ribbon instead of a heavy split form header band
+	var ribbon_h: float = 7.0 / s
+	_header_band.position = Vector2(2.0 / s, 2.0 / s)
+	_header_band.size = Vector2(maxf(1.0, panel_width - 4.0 / s), ribbon_h)
+	var band_box := Style.box(accent.lerp(Color("#f4c554"), 0.45), Color.TRANSPARENT, ceili(20.0 / s), 0)
+	band_box.corner_radius_bottom_left = 0
+	band_box.corner_radius_bottom_right = 0
+	_header_band.add_theme_stylebox_override("panel", band_box)
 	var inset: float = (20 if panel_width * s < 340 else 24) / s
 	var content_width: float = maxf(0, panel_width - 2 * inset)
-	_heading.add_theme_font_size_override("font_size", ceili(24 / s))
-	_heading.position = Vector2(inset, 20 / s)
+	_heading.add_theme_font_size_override("font_size", ceili(22 / s))
+	_heading.position = Vector2(inset, 24 / s)
 	_heading.size = Vector2(content_width, 34 / s)
-	_caption.add_theme_font_size_override("font_size", ceili(16 / s))
-	_caption.position = Vector2(inset, 58 / s)
+	_caption.add_theme_font_size_override("font_size", ceili(15 / s))
+	_caption.position = Vector2(inset, 64 / s)
 	_caption.size = Vector2(content_width, 44 / s)
 	var gap: float = 12 / s
-	var primary_width: float = (content_width - gap) * 0.57
+	var primary_width: float = (content_width - gap) * 0.58
 	keep_playing_button.position = Vector2(inset, 124 / s)
 	keep_playing_button.size = Vector2(primary_width, 48 / s)
 	finish_button.position = Vector2(inset + primary_width + gap, 124 / s)

@@ -59,6 +59,9 @@ static func box(fill: Color, border: Color, radius: int = 16, width: int = 2) ->
 	style.border_color = border
 	style.set_border_width_all(width)
 	style.set_corner_radius_all(radius)
+	style.corner_detail = 12
+	style.anti_aliasing = true
+	style.anti_aliasing_size = 1.0
 	style.content_margin_left = 10
 	style.content_margin_right = 10
 	style.content_margin_top = 4
@@ -69,10 +72,34 @@ static func box(fill: Color, border: Color, radius: int = 16, width: int = 2) ->
 static func card_box(fill: Color, border: Color, radius: int = 18, width: int = 1, elevation: float = 1.0, scale: float = 1.0) -> StyleBoxFlat:
 	var style := box(fill, border, radius, width)
 	var u: float = 1.0 / maxf(0.1, scale)
-	style.shadow_color = Color(INK, clampf(0.08 * elevation, 0.0, 0.24))
-	style.shadow_size = ceili(clampf(8.0 * elevation, 2.0, 22.0) * u)
-	style.shadow_offset = Vector2(0.0, clampf(3.0 * elevation, 1.0, 8.0) * u)
+	var lip: int = maxi(width + 1, ceili(clampf(2.4 * elevation, 2.0, 5.0) * u))
+	style.border_width_bottom = lip
+	style.shadow_color = Color(INK, clampf(0.10 * elevation, 0.0, 0.26))
+	style.shadow_size = ceili(clampf(7.0 * elevation, 2.0, 20.0) * u)
+	style.shadow_offset = Vector2(0.0, clampf(3.0 * elevation, 1.0, 7.0) * u)
 	style.anti_aliasing = true
+	return style
+
+
+static func tactile_pill(fill: Color, border: Color, radius: float, scale: float = 1.0, lip_px: float = 4.0, pressed: bool = false, shadow_tint: Color = INK) -> StyleBoxFlat:
+	var u: float = 1.0 / maxf(0.1, scale)
+	var r: int = maxi(2, ceili(radius * u))
+	var bw: int = maxi(1, roundi(1.8 * u))
+	var lip: int = bw if pressed else maxi(bw + 1, ceili(lip_px * u))
+	var style := box(fill, border, r, bw)
+	style.border_width_bottom = lip
+	style.shadow_color = Color(shadow_tint, 0.10 if pressed else 0.19)
+	style.shadow_size = ceili((2.0 if pressed else 5.5) * u)
+	style.shadow_offset = Vector2(0.0, (1.0 if pressed else 3.0) * u)
+	return style
+
+
+static func recessed_tray(fill: Color, border: Color, radius: float, scale: float = 1.0) -> StyleBoxFlat:
+	var u: float = 1.0 / maxf(0.1, scale)
+	var bw: int = maxi(1, roundi(1.5 * u))
+	var style := box(fill, border, maxi(2, ceili(radius * u)), bw)
+	style.border_width_top = maxi(bw + 1, ceili(2.8 * u))
+	style.border_width_bottom = bw
 	return style
 
 
@@ -92,11 +119,14 @@ static func nine_slice(texture: Texture2D, margin: float = 24.0, content_h: floa
 
 
 static func parchment_panel(scale: float = 1.0, pad_h: float = 16.0, pad_v: float = 14.0) -> StyleBoxFlat:
-	# Clean warm storybook parchment with subtle brass-oak trim & diffused shadow;
-	# scales cleanly across every viewport DPR without 9-slice corner clipping.
+	# Tactile Nintendo storybook plaque: warm cream body, crisp honey-gold bezel, grounded lip,
+	# and clean elevation — scales smoothly across every viewport DPR without heavy boxy walls.
 	var u: float = 1.0 / maxf(0.1, scale)
-	var style := card_box(Color("#fcf7ea"), Color("#cbb284"), ceili(22.0 * u), maxi(1, roundi(2.0 * u)), 1.6, scale)
-	style.border_width_bottom = ceili(4.0 * u)
+	var style := card_box(Color("#fffbf2"), Color("#c9a265"), ceili(24.0 * u), maxi(2, roundi(2.0 * u)), 1.6, scale)
+	style.border_width_bottom = ceili(4.8 * u)
+	style.shadow_color = Color("#1b2e29", 0.22)
+	style.shadow_size = ceili(14.0 * u)
+	style.shadow_offset = Vector2(0.0, 5.5 * u)
 	style.content_margin_left = pad_h * u
 	style.content_margin_right = pad_h * u
 	style.content_margin_top = pad_v * u
@@ -106,8 +136,8 @@ static func parchment_panel(scale: float = 1.0, pad_h: float = 16.0, pad_v: floa
 
 static func chapter_banner_box(scale: float = 1.0) -> StyleBoxFlat:
 	var u: float = 1.0 / maxf(0.1, scale)
-	var style := card_box(Color("#fff9ec"), Color("#cfa86a"), ceili(16.0 * u), maxi(1, roundi(1.8 * u)), 0.9, scale)
-	style.border_width_bottom = ceili(3.2 * u)
+	var style := card_box(Color("#fffbf0"), Color("#c79b57"), ceili(18.0 * u), maxi(2, roundi(2.2 * u)), 1.2, scale)
+	style.border_width_bottom = ceili(4.5 * u)
 	style.content_margin_left = 12.0 * u
 	style.content_margin_right = 12.0 * u
 	style.content_margin_top = 4.0 * u
@@ -126,19 +156,15 @@ static func well_frame_box() -> StyleBoxTexture:
 	return style
 
 
-static func gold_button_box(scale: float = 1.0, hovered: bool = false) -> StyleBoxFlat:
+static func gold_button_box(scale: float = 1.0, hovered: bool = false, pressed: bool = false) -> StyleBoxFlat:
 	var u: float = 1.0 / maxf(0.1, scale)
-	var fill := Color("#ffe588") if hovered else Color("#ffd868")
-	var edge := Color("#c6862a") if hovered else Color("#b87924")
-	var style := box(fill, edge, ceili(14.0 * u), maxi(1, roundi(1.5 * u)))
-	style.border_width_bottom = ceili(3.0 * u)
-	style.shadow_color = Color("#7a4f12", 0.18 if hovered else 0.14)
-	style.shadow_size = ceili(4.0 * u)
-	style.shadow_offset = Vector2(0.0, 2.0 * u)
-	style.content_margin_left = 10.0 * u
-	style.content_margin_right = 10.0 * u
-	style.content_margin_top = 4.0 * u
-	style.content_margin_bottom = 5.0 * u
+	var fill := Color("#f5c64f") if pressed else Color("#ffeb99") if hovered else Color("#ffdb6b")
+	var edge := Color("#9c6318") if pressed else Color("#b8751d") if hovered else Color("#a86919")
+	var style := tactile_pill(fill, edge, 15.0, scale, 4.2, pressed, Color("#6e440c"))
+	style.content_margin_left = 11.0 * u
+	style.content_margin_right = 11.0 * u
+	style.content_margin_top = (6.0 if pressed else 4.0) * u
+	style.content_margin_bottom = (4.0 if pressed else 6.0) * u
 	return style
 
 
@@ -185,32 +211,38 @@ static func quiet_button(control: Button, accent: Color, minimum_width: float = 
 static func action_button(control: Button, accent: Color, primary: bool = false) -> void:
 	button(control, accent, 0)
 	var scale: float = ui_scale(control)
-	var radius: int = ceili(12 / scale)
-	var border: int = maxi(1, roundi(1 / scale))
-	var lip: int = maxi(border + 1, ceili(3.0 / scale))
-	var fill: Color = accent.darkened(0.12) if primary else SURFACE
-	var edge: Color = accent.darkened(0.28) if primary else EDGE.darkened(0.06)
-	# Crisp, DPI-aware tactile vector pill with 3D bottom lip & soft diffused shadow.
-	# Never distorts or clips at compact heights (30-44 logical px) under high ui_scale.
+	var radius: int = ceili(15 / scale)
+	var border: int = maxi(1, roundi(1.8 / scale))
+	var lip: int = maxi(border + 2, ceili(4.4 / scale))
+	var fill: Color = accent.darkened(0.06).lerp(Color("#1f875e"), 0.28) if primary else Color("#fffdf8")
+	var edge: Color = fill.darkened(0.30) if primary else accent.lerp(Color("#9bb0a6"), 0.56)
+	# Crisp, DPI-aware Nintendo tactile keycap pill with chunky 3D bottom lip & grounded drop shadow.
+	# Collapses cleanly on press so the label physically clicks down into the cap without shifting layout rect.
 	var normal := box(fill, edge, radius, border)
 	normal.border_width_bottom = lip
-	normal.shadow_color = Color(accent.darkened(0.45) if primary else INK, 0.16 if primary else 0.09)
-	normal.shadow_size = ceili(4.0 / scale)
-	normal.shadow_offset = Vector2(0.0, 2.0 / scale)
-	var hover := box(accent.darkened(0.04) if primary else accent.lightened(0.92), accent.darkened(0.22) if primary else accent.lightened(0.32), radius, border)
-	hover.border_width_bottom = lip
-	hover.shadow_color = Color(accent.darkened(0.42) if primary else INK, 0.20 if primary else 0.12)
-	hover.shadow_size = ceili(5.0 / scale)
-	hover.shadow_offset = Vector2(0.0, 2.5 / scale)
-	var pressed := box(accent.darkened(0.22) if primary else accent.lightened(0.82), accent.darkened(0.26) if primary else accent, radius, border)
+	normal.shadow_color = Color(fill.darkened(0.45) if primary else INK, 0.24 if primary else 0.12)
+	normal.shadow_size = ceili(5.5 / scale)
+	normal.shadow_offset = Vector2(0.0, 2.5 / scale)
+	var hover := box(fill.lightened(0.11) if primary else Color("#ffffff"), fill.darkened(0.24) if primary else accent.lerp(Color("#6b8c7c"), 0.32), radius, border)
+	hover.border_width_bottom = maxi(lip, ceili(4.8 / scale))
+	hover.shadow_color = Color(fill.darkened(0.42) if primary else INK, 0.28 if primary else 0.16)
+	hover.shadow_size = ceili(6.5 / scale)
+	hover.shadow_offset = Vector2(0.0, 3.0 / scale)
+	var pressed := box(fill.darkened(0.14) if primary else accent.lightened(0.86), fill.darkened(0.36) if primary else accent.darkened(0.08), radius, border)
 	pressed.border_width_bottom = border
-	var disabled := box(SOFT, EDGE, radius, border)
+	pressed.shadow_color = Color(fill.darkened(0.45) if primary else INK, 0.10)
+	pressed.shadow_size = ceili(2.0 / scale)
+	pressed.shadow_offset = Vector2(0.0, 1.0 / scale)
+	var disabled := box(Color("#eef2ec"), Color("#cbd3ca"), radius, border)
+	disabled.border_width_bottom = maxi(border, ceili(2.0 / scale))
 	control.add_theme_stylebox_override("normal", normal)
 	control.add_theme_stylebox_override("hover", hover)
 	control.add_theme_stylebox_override("pressed", pressed)
 	control.add_theme_stylebox_override("disabled", disabled)
-	control.add_theme_stylebox_override("focus", box(Color.TRANSPARENT, accent, radius, maxi(2, roundi(2 / scale))))
-	var press_shift: float = maxf(1.0, float(lip - border))
+	var focus_box := box(Color.TRANSPARENT, Color("#f2b749") if primary else accent, radius + maxi(1, roundi(2.0 / scale)), maxi(2, roundi(2.5 / scale)))
+	focus_box.set_expand_margin_all(2.0 / scale)
+	control.add_theme_stylebox_override("focus", focus_box)
+	var press_shift: float = maxf(1.5, float(lip - border) * 0.72)
 	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
 		var surface: StyleBox = control.get_theme_stylebox(state)
 		surface.content_margin_left = 12 / scale
@@ -220,9 +252,19 @@ static func action_button(control: Button, accent: Color, primary: bool = false)
 	control.custom_minimum_size = Vector2(0, ceilf(48 / scale))
 	control.add_theme_font_size_override("font_size", ceili(15 / scale))
 	control.autowrap_mode = TextServer.AUTOWRAP_OFF
+	control.add_theme_constant_override("outline_size", 0)
 	if primary:
 		for state in ["font_color", "font_focus_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
 			control.add_theme_color_override(state, Color.WHITE)
+		control.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.24))
+		control.add_theme_constant_override("shadow_offset_x", 0)
+		control.add_theme_constant_override("shadow_offset_y", maxi(1, roundi(1.2 / scale)))
+		control.add_theme_constant_override("shadow_outline_size", 0)
+	else:
+		control.remove_theme_color_override("font_shadow_color")
+		control.remove_theme_constant_override("shadow_offset_x")
+		control.remove_theme_constant_override("shadow_offset_y")
+		control.remove_theme_constant_override("shadow_outline_size")
 
 
 static func ui_scale(control: Control) -> float:
@@ -255,13 +297,33 @@ static func square_icon_button(control: Button, accent: Color) -> void:
 	quiet_button(control, accent, 0)
 	control.focus_mode = focus
 	var scale: float = ui_scale(control)
+	var radius: int = maxi(2, roundi(14.0 / scale))
+	var border: int = maxi(1, roundi(1.6 / scale))
+	var lip: int = maxi(border + 1, ceili(3.2 / scale))
 	control.custom_minimum_size = Vector2.ONE * ceilf(44 / scale)
 	control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	control.size_flags_horizontal = Control.SIZE_SHRINK_END
 	control.add_theme_font_size_override("font_size", ceili(14 / scale))
-	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
-		var style := control.get_theme_stylebox(state) as StyleBoxFlat
-		style.set_corner_radius_all(maxi(1, roundi(12 / scale)))
+	var normal := box(Color("#fffdf6"), accent.lerp(Color("#9bb0a6"), 0.56), radius, border)
+	normal.border_width_bottom = lip
+	normal.shadow_color = Color(INK, 0.11)
+	normal.shadow_size = ceili(4.0 / scale)
+	normal.shadow_offset = Vector2(0.0, 2.0 / scale)
+	var hover := box(Color("#ffffff"), accent.lerp(Color("#6b8c7c"), 0.35), radius, border)
+	hover.border_width_bottom = lip
+	hover.shadow_color = Color(INK, 0.15)
+	hover.shadow_size = ceili(5.0 / scale)
+	hover.shadow_offset = Vector2(0.0, 2.5 / scale)
+	var pressed := box(accent.lightened(0.88), accent, radius, border)
+	pressed.border_width_bottom = border
+	var disabled := box(Color("#eef2ec"), Color("#cbd3ca"), radius, border)
+	var focus_box := box(Color.TRANSPARENT, accent, radius + maxi(1, roundi(2.0 / scale)), maxi(2, roundi(2.5 / scale)))
+	focus_box.set_expand_margin_all(2.0 / scale)
+	control.add_theme_stylebox_override("normal", normal)
+	control.add_theme_stylebox_override("hover", hover)
+	control.add_theme_stylebox_override("pressed", pressed)
+	control.add_theme_stylebox_override("disabled", disabled)
+	control.add_theme_stylebox_override("focus", focus_box)
 
 
 static func label(text: String, font_size: int = 24) -> Label:

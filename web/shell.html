@@ -77,7 +77,8 @@
       position: absolute; inset: 0; display: grid; place-items: center;
       padding: clamp(20px, 4vw, 48px); text-align: center;
       background:
-        radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--cp-accent-soft), transparent 45%), transparent 68%),
+        radial-gradient(110% 75% at 50% 0%, color-mix(in srgb, var(--cp-warning), transparent 82%), transparent 66%),
+        radial-gradient(120% 80% at 50% 100%, color-mix(in srgb, var(--cp-accent-soft), transparent 20%), transparent 70%),
         var(--cp-bg);
       overflow: auto;
       transition: background-color 650ms ease, opacity 340ms ease, transform 340ms ease;
@@ -93,8 +94,24 @@
       gap: 24px; width: min(100%, 440px); margin: auto; min-width: 0; }
     .loading-heading { grid-area: heading; }
     .loading-tagline { color: var(--cp-text-muted); font-size: 16px; line-height: 1.5; }
-    #enter-game { box-shadow: 0 4px 0 color-mix(in srgb, var(--cp-accent), black 20%); border-radius: 16px; }
-    #enter-game:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 2px 0 var(--cp-accent-hover); }
+    #enter-game {
+      position: relative; overflow: hidden;
+      border: 2px solid color-mix(in srgb, var(--cp-accent), black 26%);
+      border-bottom-width: 5px;
+      border-radius: 18px;
+      background: linear-gradient(180deg, color-mix(in srgb, var(--cp-accent), #ffffff 10%) 0%, var(--cp-accent) 100%);
+      box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.28), 0 6px 14px rgba(24, 48, 39, 0.22);
+      text-shadow: 0 1px 0 rgba(0, 0, 0, 0.22);
+    }
+    #enter-game:hover:not(:disabled) {
+      background: linear-gradient(180deg, color-mix(in srgb, var(--cp-accent), #ffffff 18%) 0%, color-mix(in srgb, var(--cp-accent), #ffffff 4%) 100%);
+      box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.36), 0 8px 18px rgba(24, 48, 39, 0.26);
+    }
+    #enter-game:active:not(:disabled) {
+      transform: translateY(3px);
+      border-bottom-width: 2px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 2px 5px rgba(24, 48, 39, 0.16);
+    }
     html[data-reduced-motion="true"] #enter-game:active:not(:disabled) { transform: none; }
     #loading-themes { grid-area: themes; min-width: 0; }
     .loading-theme-heading { display: flex; justify-content: space-between; align-items: center;
@@ -159,26 +176,40 @@
     .play-caption { margin-top: 0; display: flex; flex-wrap: wrap; align-items: center;
       justify-content: center; gap: 6px 8px; }
     .play-caption span { font-size: 14px; color: var(--cp-text-soft); }
-    .loading-download { grid-area: download; display: grid; gap: 10px; }
+    .loading-download {
+      grid-area: download; display: grid; gap: 12px;
+      padding: 18px 20px; border-radius: 22px;
+      background: var(--cp-surface);
+      border: 2px solid color-mix(in srgb, var(--cp-border), #c9ab72 45%);
+      border-bottom-width: 5px;
+      box-shadow: 0 8px 20px rgba(30, 50, 44, 0.08);
+    }
     .loading-line { display: flex; justify-content: space-between; gap: 12px;
       font-size: 14px; text-align: left; color: var(--cp-text-soft); }
     #message { color: var(--cp-text); font-weight: 800; }
     #loading-percent { font-variant-numeric: tabular-nums; font-weight: 800; color: var(--cp-accent); }
-    progress { appearance: none; width: 100%; height: 8px; border: 0; border-radius: 0.625rem;
-      overflow: hidden; background: var(--cp-border); color: var(--cp-accent); accent-color: var(--cp-accent);
-      box-shadow: inset 0 1px 2px rgba(24, 43, 39, 0.08); }
-    progress::-webkit-progress-bar { background: var(--cp-border); }
-    progress::-webkit-progress-value { background: linear-gradient(90deg, var(--cp-accent), color-mix(in srgb, var(--cp-accent), #ffffff 18%)); border-radius: 0.625rem; }
-    progress::-moz-progress-bar { background: linear-gradient(90deg, var(--cp-accent), color-mix(in srgb, var(--cp-accent), #ffffff 18%)); border-radius: 0.625rem; }
+    progress { appearance: none; width: 100%; height: 14px; border: 2px solid color-mix(in srgb, var(--cp-border), #9cb0a5 40%);
+      border-radius: 999px; overflow: hidden; background: var(--cp-surface-soft); color: var(--cp-accent); accent-color: var(--cp-accent);
+      box-shadow: inset 0 2px 3px rgba(24, 43, 39, 0.12); }
+    progress::-webkit-progress-bar { background: var(--cp-surface-soft); border-radius: 999px; }
+    progress::-webkit-progress-value {
+      background: linear-gradient(180deg, color-mix(in srgb, var(--cp-accent), #ffffff 22%) 0%, var(--cp-accent) 60%, color-mix(in srgb, var(--cp-accent), #000000 10%) 100%);
+      border-radius: 999px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    }
+    progress::-moz-progress-bar {
+      background: linear-gradient(180deg, color-mix(in srgb, var(--cp-accent), #ffffff 22%) 0%, var(--cp-accent) 60%, color-mix(in srgb, var(--cp-accent), #000000 10%) 100%);
+      border-radius: 999px;
+    }
     #loading-note { font-size: 13px; color: var(--cp-text-soft); }
     #download-status { font-size: 12px; color: var(--cp-text-soft); }
     .map-credits { color: var(--cp-text-soft); font-size: 12px; white-space: nowrap; }
     button { min-height: 48px; padding: 12px 24px; border: 0; border-radius: 0.625rem;
       background: var(--cp-accent); color: var(--cp-accent-fg); font: inherit; cursor: pointer; }
     button:focus-visible { outline: 3px solid var(--cp-accent); outline-offset: 4px; }
-    #retry:hover, #enter-game:hover:not(:disabled) { background: var(--cp-accent-hover); }
+    #retry:hover { background: var(--cp-accent-hover); }
     #enter-game, #retry { min-height: 52px; font-size: 16px; font-weight: 800; }
-    #enter-game:disabled { background: var(--cp-border); color: var(--cp-text-soft); box-shadow: none; cursor: default; }
+    #enter-game:disabled { background: var(--cp-border); border-color: color-mix(in srgb, var(--cp-border), black 12%); border-bottom-width: 3px; color: var(--cp-text-soft); box-shadow: none; text-shadow: none; cursor: default; }
     #speech-panel { position: absolute; z-index: 1; display: grid; min-width: 0;
       grid-template-columns: 80px minmax(0, 1fr); grid-template-rows: auto auto; align-content: center;
       gap: 4px 8px; padding: 6px 8px; overflow: hidden;
@@ -392,6 +423,7 @@
     @media (max-height: 420px) and (max-width: 500px) {
       #status { padding: 12px; }
       .loader-layout, .loading-download { gap: 4px; }
+      .loading-download { padding: 10px 12px; border-radius: 16px; }
       .loading-heading { margin-bottom: 0; }
       .loading-tagline { display: none; }
       h1 { font-size: 28px; }

@@ -255,22 +255,32 @@ func _draw() -> void:
 	var available: bool = ready and (not disabled or _active)
 	var press: float = 1.0 if is_pressed() and not disabled and not _locked else 0.0
 	var bounds := Rect2(Vector2.ONE * unit, size - Vector2.ONE * 2.0 * unit)
-	var radius: int = maxi(1, roundi(13.0 * unit))
-	var fill: Color = Style.GOOD if available else Style.SURFACE
+	var radius: int = maxi(2, roundi(14.0 * unit))
+	var bw: int = maxi(1, roundi(1.8 * unit))
+	var lip: int = bw if press > 0.0 else maxi(bw + 1, ceili((4.2 if available else 3.0) * unit))
+	var fill: Color = Color("#249468") if available else Color("#fffdf7")
 	if is_hovered() and not disabled and not _locked:
 		fill = fill.lightened(0.10)
+	if press > 0.0:
+		fill = fill.darkened(0.08)
 	_panel.bg_color = fill
-	_panel.border_color = Style.GOOD.darkened(0.10) if available else Style.EDGE
-	_panel.set_border_width_all(maxi(1, roundi(unit)))
+	_panel.border_color = Color("#166345") if available else Color("#bccbc2")
+	_panel.set_border_width_all(bw)
+	_panel.border_width_bottom = lip
 	_panel.set_corner_radius_all(radius)
-	_panel.shadow_color = Color("#577777", 0.14)
-	_panel.shadow_size = roundi(3.0 * unit)
-	_panel.shadow_offset = Vector2(0.0, (1.0 if press > 0.0 else 2.0) * unit)
+	_panel.corner_detail = 12
+	_panel.shadow_color = Color("#134b35" if available else "#3d5652", 0.10 if press > 0.0 else (0.26 if available else 0.11))
+	_panel.shadow_size = roundi((2.0 if press > 0.0 else 5.5) * unit)
+	_panel.shadow_offset = Vector2(0.0, (1.0 if press > 0.0 else 3.0) * unit)
 	draw_style_box(_panel, bounds)
+	if available and press <= 0.0:
+		var gloss_h: float = maxf(2.0 * unit, minf(bounds.size.y * 0.24, 10.5 * unit))
+		var gloss := Style.box(Color(1.0, 1.0, 1.0, 0.22), Color.TRANSPARENT, ceili(gloss_h * 0.5), 0)
+		draw_style_box(gloss, Rect2(bounds.position + Vector2(6.0 * unit, 2.5 * unit), Vector2(maxf(1.0, bounds.size.x - 12.0 * unit), gloss_h)))
 	if has_focus() and not disabled:
 		_focus.bg_color = Color.TRANSPARENT
-		_focus.border_color = Color("#308775")
-		_focus.set_border_width_all(maxi(2, roundi(2.0 * unit)))
+		_focus.border_color = Color("#f2b749") if available else Color("#308775")
+		_focus.set_border_width_all(maxi(2, roundi(2.2 * unit)))
 		_focus.set_corner_radius_all(radius + roundi(2.0 * unit))
 		draw_style_box(_focus, bounds.grow(2.0 * unit))
 	if _locked:
@@ -345,8 +355,10 @@ func _draw_caption(available: bool, unit: float) -> void:
 	_draw_text(content.detail, Color("#daebe0") if available else Style.MUTED, false)
 	if not str(content.count.text).is_empty():
 		if not _locked:
-			_count_badge.bg_color = Style.GOOD.darkened(0.18) if available else Style.SOFT
-			_count_badge.set_corner_radius_all(maxi(1, roundi(9.0 * unit)))
+			_count_badge.bg_color = Color("#1e5b42") if available else Color("#e6efe8")
+			_count_badge.border_color = Color("#5fd39f", 0.55) if available else Color("#c2d3c8")
+			_count_badge.set_border_width_all(maxi(1, roundi(1.2 * unit)))
+			_count_badge.set_corner_radius_all(maxi(2, roundi(10.0 * unit)))
 			draw_style_box(_count_badge, content.count.area)
 		_draw_text(content.count, ink, true)
 
