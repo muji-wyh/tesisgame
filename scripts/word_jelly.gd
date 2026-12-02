@@ -3236,7 +3236,8 @@ func set_stage_progress(state: Dictionary, celebrate: bool = false) -> void:
 		_refresh_goal_buttons()
 	if celebrate:
 		_apply_pause_reasons()
-	if was_visible != _stage_banner.visible or previous_rows != _practice_panel._rows.size():
+		_layout()
+	elif was_visible != _stage_banner.visible or previous_rows != _practice_panel._rows.size():
 		_layout()
 	if content_changed or celebrate or _paused or game.phase != "playing":
 		_sync_boss()

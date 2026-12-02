@@ -54,7 +54,55 @@ const SCENERY: Array[Texture2D] = [
 const HILLS = preload("res://assets/images/jelly-match/garden/hills.png")
 const FOLIAGE = preload("res://assets/images/jelly-match/garden/foliage.png")
 const TREE = preload("res://assets/images/jelly-match/garden/tree-long.png")
+const CLOUD = preload("res://assets/images/jelly-match/garden/cloud.png")
+const CLOUD_BANK = preload("res://assets/images/jelly-match/garden/cloud-bank.png")
+const MUSHROOM = preload("res://assets/images/jelly-match/environment/mushroom.png")
+const BUSH = preload("res://assets/images/jelly-match/environment/bush.png")
+const STAR_ICON = preload("res://assets/images/ui/jelly-goals/star.webp")
 const FADE = preload("res://scripts/scenic_art_fade.gdshader")
+# Eleven distinct storybook biomes (Ch1 Meadow .. Ch11 Castle Gardens): sky atmosphere,
+# lush rolling islands, winding water/meadow accents, floating motes, and chapter banner trims.
+const BIOMES: Array[Dictionary] = [
+	{"sky": Color("#dff3ff"), "hill": Color("#83d48c"), "hill_hi": Color("#b4eba3"), "cliff": Color("#b9966f"),
+		"meadow": Color("#75ca7e"), "accent": Color("#ffe278"), "water": Color("#6cc9df"), "banner_edge": Color("#7db36b"),
+		"banner_bg": Color("#f9fdf2"), "mote": Color("#fff59d"), "trail": Color("#f8eed6"), "trail_rim": Color("#cfb685"), "kind": "meadow"},
+	{"sky": Color("#d5f2e6"), "hill": Color("#62be88"), "hill_hi": Color("#96dfb1"), "cliff": Color("#9e8364"),
+		"meadow": Color("#59b47f"), "accent": Color("#a9f0c2"), "water": Color("#5bbcd0"), "banner_edge": Color("#539e72"),
+		"banner_bg": Color("#f3fcf6"), "mote": Color("#c8ffd4"), "trail": Color("#f7f1db"), "trail_rim": Color("#c2b386"), "kind": "grove"},
+	{"sky": Color("#d4e7f5"), "hill": Color("#4da37c"), "hill_hi": Color("#78c9a1"), "cliff": Color("#877a6e"),
+		"meadow": Color("#43926f"), "accent": Color("#d4f4a4"), "water": Color("#4da8c4"), "banner_edge": Color("#3f8567"),
+		"banner_bg": Color("#f1f9f5"), "mote": Color("#e0ffbf"), "trail": Color("#f4ecda"), "trail_rim": Color("#b3a080"), "kind": "pine"},
+	{"sky": Color("#e3f0f8"), "hill": Color("#75c782"), "hill_hi": Color("#a8e3a8"), "cliff": Color("#b68d68"),
+		"meadow": Color("#69bc78"), "accent": Color("#ffd07b"), "water": Color("#5cc4e8"), "banner_edge": Color("#c2894e"),
+		"banner_bg": Color("#fffaf0"), "mote": Color("#fff0a8"), "trail": Color("#fbf1dc"), "trail_rim": Color("#cca878"), "kind": "creek"},
+	{"sky": Color("#fce9d2"), "hill": Color("#df9b56"), "hill_hi": Color("#f5c278"), "cliff": Color("#a96b45"),
+		"meadow": Color("#d28b49"), "accent": Color("#ffde7a"), "water": Color("#e8a660"), "banner_edge": Color("#c46f2b"),
+		"banner_bg": Color("#fff7ec"), "mote": Color("#ffb65c"), "trail": Color("#fdf0d7"), "trail_rim": Color("#c98f55"), "kind": "autumn"},
+	{"sky": Color("#e4f0fb"), "hill": Color("#d9ecfb"), "hill_hi": Color("#f4fbff"), "cliff": Color("#8da9c4"),
+		"meadow": Color("#c9e2f5"), "accent": Color("#a6e4ff"), "water": Color("#7bc2e6"), "banner_edge": Color("#6d9ec7"),
+		"banner_bg": Color("#f4faff"), "mote": Color("#ffffff"), "trail": Color("#f7fbff"), "trail_rim": Color("#9db8d1"), "kind": "snow"},
+	{"sky": Color("#d4e3f7"), "hill": Color("#b8d7f0"), "hill_hi": Color("#e2f1fc"), "cliff": Color("#7592b0"),
+		"meadow": Color("#a2c6e4"), "accent": Color("#b2e9ff"), "water": Color("#66aede"), "banner_edge": Color("#5582ad"),
+		"banner_bg": Color("#eff7ff"), "mote": Color("#e3f6ff"), "trail": Color("#f2f8ff"), "trail_rim": Color("#8ba7c4"), "kind": "frost"},
+	{"sky": Color("#c8f1f5"), "hill": Color("#f4dc98"), "hill_hi": Color("#fff0be"), "cliff": Color("#cfab6a"),
+		"meadow": Color("#ecd186"), "accent": Color("#79edd8"), "water": Color("#38c5d9"), "banner_edge": Color("#2a9cb0"),
+		"banner_bg": Color("#f2fdfd"), "mote": Color("#fff7b2"), "trail": Color("#fff7e2"), "trail_rim": Color("#d8b872"), "kind": "lagoon"},
+	{"sky": Color("#fde2c4"), "hill": Color("#e39d66"), "hill_hi": Color("#f5c18e"), "cliff": Color("#b56c47"),
+		"meadow": Color("#d98f58"), "accent": Color("#ffd97d"), "water": Color("#cc7c4e"), "banner_edge": Color("#ba6738"),
+		"banner_bg": Color("#fff6ed"), "mote": Color("#ffe296"), "trail": Color("#fdebd4"), "trail_rim": Color("#c78556"), "kind": "desert"},
+	{"sky": Color("#d9d8f5"), "hill": Color("#8b94bd"), "hill_hi": Color("#b8c0e0"), "cliff": Color("#666e94"),
+		"meadow": Color("#7c86b0"), "accent": Color("#e0d6ff"), "water": Color("#6e84bd"), "banner_edge": Color("#6a6fa3"),
+		"banner_bg": Color("#f5f5ff"), "mote": Color("#ede8ff"), "trail": Color("#f4f2fc"), "trail_rim": Color("#9698bf"), "kind": "peaks"},
+	{"sky": Color("#ebd9fa"), "hill": Color("#78be94"), "hill_hi": Color("#aee3be"), "cliff": Color("#8f789c"),
+		"meadow": Color("#6bb288"), "accent": Color("#ffd86b"), "water": Color("#7a9fe0"), "banner_edge": Color("#a8742a"),
+		"banner_bg": Color("#fffaf0"), "mote": Color("#ffe480"), "trail": Color("#fdf3dc"), "trail_rim": Color("#c89e4e"), "kind": "castle"}
+]
+const STAGE_BADGE_HINTS: Dictionary = {
+	3: "Pirate Boss", 5: "Pirate Boss", 7: "Pirate Boss", 9: "Ch.1 Boss",
+	18: "Ch.2 Boss", 27: "Pirate Raid", 36: "Ch.4 Boss", 45: "Pirate Raid",
+	54: "Pirate Raid", 63: "Ch.7 Boss", 72: "Pirate Raid", 81: "Pirate Raid",
+	90: "Pirate Raid", 99: "Final Boss"
+}
 var _state: Dictionary = {}
 var _scroll := Scroll.new()
 var _content := Control.new()
@@ -90,6 +138,15 @@ var _route_points := PackedVector2Array()
 var _earned_points := PackedVector2Array()
 var _journey_curve := Curve2D.new()
 var _journey_camera_follow: bool = false
+var _header_plate := Panel.new()
+var _biome_backdrop := Control.new()
+var _ambient_overlay := Control.new()
+var _island_specs: Array[Dictionary] = []
+var _motes: Array[Dictionary] = []
+var _clouds: Array[Dictionary] = []
+var _decor_props: Array[TextureRect] = []
+var _chapter_rail := Control.new()
+var _chapter_dots: Array[Button] = []
 
 
 func _init() -> void:
@@ -102,6 +159,13 @@ func _init() -> void:
 	_sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_sky.modulate = Color(0.93, 0.98, 1.0, 1.0)
 	add_child(_sky)
+	_biome_backdrop.name = "BiomeAtmosphere"
+	_biome_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_biome_backdrop.draw.connect(_draw_atmosphere)
+	add_child(_biome_backdrop)
+	_header_plate.name = "MapHeaderPlate"
+	_header_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_header_plate)
 	_heading = _label(self, "Jelly Journey", 30)
 	_heading.add_theme_font_override("font", Style.DISPLAY_FONT)
 	_subtitle = _label(self, "99 little adventures. Collect words, earn stars.", 14)
@@ -128,7 +192,7 @@ func _init() -> void:
 	_challenge.text = "Challenge"
 	_challenge.icon = MEDAL
 	_challenge.expand_icon = true
-	_challenge.accessibility_name = "Survival Challenge. 90 seconds. Collect words for a chance of extra time."
+	_challenge.accessibility_name = "Survival Challenge. 75 seconds. Collect words for extra time."
 	add_child(_challenge)
 	_challenge.pressed.connect(func() -> void:
 		if not _challenge.disabled:
@@ -153,21 +217,27 @@ func _init() -> void:
 	for chapter in range(11):
 		var banner := Panel.new()
 		banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		banner.z_index = 2
 		_content.add_child(banner)
 		var title: Label = _label(banner, Catalog.CHAPTERS[chapter], 27)
 		title.add_theme_font_override("font", Style.DISPLAY_FONT)
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		var number: Label = _label(banner, "CHAPTER %02d" % (chapter + 1), 11)
 		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var star_icon: TextureRect = _image(banner, STAR_ICON)
 		var milestone := Button.new()
 		milestone.name = "ChapterMilestone%d" % (chapter + 1)
-		milestone.z_index = 2
+		milestone.z_index = 3
 		milestone.focus_mode = Control.FOCUS_NONE
 		milestone.pressed.connect(_claim_chapter_milestone.bind(chapter + 1))
 		_content.add_child(milestone)
 		milestone.hide()
 		var left: TextureRect = _image(_content, SCENERY[chapter])
 		var right: TextureRect = _image(_content, SCENERY[chapter])
+		var mid_left: TextureRect = _image(_content, SCENERY[chapter])
+		var mid_right: TextureRect = _image(_content, BUSH if chapter in [0, 1, 2, 3, 10] else SCENERY[chapter])
+		var accent_prop: TextureRect = _image(_content, MUSHROOM if chapter in [0, 1, 2, 3, 4] else SCENERY[chapter])
 		var hills: TextureRect = _image(_content, HILLS)
 		hills.stretch_mode = TextureRect.STRETCH_SCALE
 		hills.modulate = Color(0.65, 0.92, 0.84, 0.58)
@@ -177,11 +247,21 @@ func _init() -> void:
 		if chapter in [0, 9]:
 			left.material = fade
 			right.material = fade
+			mid_left.material = fade
 		var shrubs: TextureRect = _image(_content, FOLIAGE)
 		var grove: TextureRect = _image(_content, TREE)
-		_chapters.append({"banner": banner, "title": title, "number": number, "milestone": milestone,
-			"milestone_threshold": 0, "left": left, "right": right,
-			"hills": hills, "shrubs": shrubs, "grove": grove})
+		var cloud_a: TextureRect = _image(_content, CLOUD_BANK if chapter % 2 == 0 else CLOUD)
+		var cloud_b: TextureRect = _image(_content, CLOUD if chapter % 2 == 0 else CLOUD_BANK)
+		_chapters.append({"banner": banner, "title": title, "number": number, "star_icon": star_icon,
+			"milestone": milestone, "milestone_threshold": 0, "left": left, "right": right,
+			"mid_left": mid_left, "mid_right": mid_right, "accent_prop": accent_prop,
+			"hills": hills, "shrubs": shrubs, "grove": grove, "cloud_a": cloud_a, "cloud_b": cloud_b})
+	_ambient_overlay.name = "MapAmbientLife"
+	_ambient_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ambient_overlay.z_index = 3
+	_ambient_overlay.draw.connect(_draw_ambient_life)
+	_content.add_child(_ambient_overlay)
+	_seed_ambient_life()
 	for number in range(1, 100):
 		var button := Button.new()
 		button.name = "Stage%d" % number
@@ -272,6 +352,20 @@ func _init() -> void:
 		if _active and not _rpg_pill.disabled:
 			rpg_requested.emit())
 	_rpg_pill.hide()
+	_chapter_rail.name = "ChapterQuickRail"
+	_chapter_rail.z_index = 4
+	_chapter_rail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_chapter_rail)
+	for ch_idx in range(11):
+		var dot := Button.new()
+		dot.name = "ChapterJump%d" % (ch_idx + 1)
+		dot.focus_mode = Control.FOCUS_NONE
+		dot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		dot.tooltip_text = "Ch.%d %s" % [ch_idx + 1, Catalog.CHAPTERS[ch_idx]]
+		dot.accessibility_name = "Jump to Chapter %d %s" % [ch_idx + 1, Catalog.CHAPTERS[ch_idx]]
+		dot.pressed.connect(func() -> void: show_chapter(ch_idx + 1))
+		_chapter_rail.add_child(dot)
+		_chapter_dots.append(dot)
 	resized.connect(_layout)
 	visibility_changed.connect(func() -> void:
 		if not is_visible_in_tree():
@@ -672,10 +766,23 @@ func _layout() -> void:
 	var s: float = Style.ui_scale(self)
 	_scale = s
 	_sky.size = size
+	_biome_backdrop.size = size
+	_biome_backdrop.position = Vector2.ZERO
 	var narrow: bool = size.x * s < 760.0
 	var width: float = minf(size.x - 24.0 / s, 1000.0 / s)
 	var left: float = (size.x - width) * 0.5
 	var top: float = 14.0 / s
+	var header_bottom: float = top + (112.0 if narrow else 72.0) / s
+	_header_plate.position = Vector2(0.0, 0.0)
+	_header_plate.size = Vector2(size.x, header_bottom - 2.0 / s)
+	var hdr_box := StyleBoxFlat.new()
+	hdr_box.bg_color = Color("#fbf8f0", 0.78)
+	hdr_box.border_color = Color("#d8d0bc", 0.55)
+	hdr_box.border_width_bottom = maxi(1, roundi(1.2 / s))
+	hdr_box.shadow_color = Color("#263e38", 0.08)
+	hdr_box.shadow_size = ceili(8.0 / s)
+	hdr_box.shadow_offset = Vector2(0.0, 2.0 / s)
+	_header_plate.add_theme_stylebox_override("panel", hdr_box)
 	Style.square_icon_button(_home, Style.GOOD)
 	_home.position = Vector2(left, top + 4.0 / s)
 	_home.size = Vector2.ONE * ceilf(44.0 / s)
@@ -744,7 +851,6 @@ func _layout() -> void:
 			else "99 adventures complete"
 	_subtitle.add_theme_font_size_override("font_size", ceili((12.0 if narrow else 13.0) / s))
 	_subtitle.add_theme_color_override("font_color", Color("#35554c"))
-	var header_bottom: float = top + (112.0 if narrow else 72.0) / s
 	var status_height: float = 76.0 / s if _status.visible else 0.0
 	_status.position = Vector2(left, header_bottom)
 	_status.size = Vector2(width - (84.0 / s if _retry.visible else 0.0), status_height)
@@ -760,21 +866,40 @@ func _layout() -> void:
 	var amplitude: float = minf(width * 0.27, 240.0 / s)
 	for index in range(_chapters.size()):
 		var section: Dictionary = _chapters[index]
+		var biome: Dictionary = BIOMES[index]
 		var y: float = summit_space + (_chapters.size() - 1 - index) * chapter_height
 		var banner_width: float = minf(width - 16.0 / s, 340.0 / s)
 		section.banner.position = Vector2((width - banner_width) * 0.5,
-			y + chapter_height - 74.0 / s)
-		section.banner.size = Vector2(banner_width, 44.0 / s)
-		section.banner.add_theme_stylebox_override("panel", Style.chapter_banner_box(s))
+			y + chapter_height - 76.0 / s)
+		section.banner.size = Vector2(banner_width, 52.0 / s)
+		section.banner.clip_contents = false
+		var banner_style: StyleBoxFlat = Style.chapter_banner_box(s)
+		banner_style.bg_color = biome.banner_bg
+		banner_style.border_color = biome.banner_edge
+		banner_style.content_margin_top = 0.0
+		banner_style.content_margin_bottom = 0.0
+		section.banner.add_theme_stylebox_override("panel", banner_style)
 		var chapter_title_width: float = banner_width - 24.0 / s
 		var chapter_stars: int = _chapter_earned_stars(index + 1)
-		section.number.text = "CH %02d · %d-%d · %d/27 ★" % [
+		var num_px: int = ceili(11.0 / s)
+		section.number.text = "CH %02d · %d-%d · %d/27" % [
 			index + 1, index * STAGES_PER_CHAPTER + 1, (index + 1) * STAGES_PER_CHAPTER, chapter_stars]
-		section.number.position = Vector2(12, 25) / s
-		section.number.size = Vector2(chapter_title_width, 18.0 / s)
-		section.number.add_theme_font_size_override("font_size", ceili(11.0 / s))
-		section.title.position = Vector2(12, 1) / s
+		section.number.add_theme_color_override("font_color", biome.banner_edge.darkened(0.28))
+		section.number.add_theme_font_size_override("font_size", num_px)
+		section.number.position = Vector2(12.0 / s, 27.0 / s)
+		section.number.size = Vector2(chapter_title_width - 16.0 / s, 18.0 / s)
+		var num_font: Font = section.number.get_theme_font("font")
+		var num_w: float = num_font.get_string_size(section.number.text, HORIZONTAL_ALIGNMENT_LEFT, -1, num_px).x
+		var star_sz: float = 13.0 / s
+		var star_icon: TextureRect = section.star_icon
+		star_icon.size = Vector2.ONE * star_sz
+		star_icon.position = Vector2(section.number.position.x + (section.number.size.x + num_w) * 0.5 + 3.0 / s,
+			section.number.position.y + (section.number.size.y - star_sz) * 0.5)
+		star_icon.modulate = Color("#f6bd34") if chapter_stars > 0 else Color("#9e9a8a", 0.55)
+		section.title.position = Vector2(12.0 / s, 3.0 / s)
 		section.title.size = Vector2(chapter_title_width, 24.0 / s)
+		section.title.add_theme_color_override("font_color", Style.INK)
+		# Keep horizontal scenery cleanly clear of the stage buttons on narrow phones while rich on desktop.
 		var milestone: Button = section.milestone
 		Style.action_button(milestone, Color("#a36927"))
 		milestone.custom_minimum_size = Vector2.ZERO
@@ -797,24 +922,57 @@ func _layout() -> void:
 		while pixels > 1 and title_font.get_string_size(section.title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x > chapter_title_width:
 			pixels -= 1
 		section.title.add_theme_font_size_override("font_size", pixels)
-		# Keep chapter scenery grounded softly along the horizon bands rather than floating randomly in mid-sky.
-		var scenery_width: float = minf(width * 0.42, 300.0 / s)
-		section.hills.position = Vector2(0, y + chapter_height - 290.0 / s)
-		section.hills.size = Vector2(width, 280.0 / s)
-		section.hills.modulate = Color(0.92, 0.97, 0.94, 0.62)
-		section.left.position = Vector2(10.0 / s, y + chapter_height - 310.0 / s)
-		section.left.size = Vector2(scenery_width, 250.0 / s)
-		section.left.modulate.a = 0.88
-		section.right.position = Vector2(width - scenery_width - 10.0 / s, y + 320.0 / s)
-		section.right.size = Vector2(scenery_width, 260.0 / s)
-		section.right.modulate.a = 0.88
-		section.shrubs.position = Vector2(16.0 / s, y + chapter_height - 135.0 / s)
-		section.shrubs.size = Vector2(width * 0.34, 84.0 / s)
-		section.shrubs.modulate.a = 0.88
-		section.grove.position = Vector2(width - minf(width * 0.28, 195.0 / s) - 10.0 / s, y + chapter_height - 280.0 / s)
+		# Rich layered biome scenery: horizon hills, left/right landmarks, mid-slope flora, and drifting clouds.
+		var scenery_width: float = minf(width * 0.36, 265.0 / s)
+		var mid_width: float = minf(width * 0.27, 200.0 / s)
+		var prop_width: float = minf(width * 0.14, 104.0 / s)
+		section.hills.position = Vector2(0, y + chapter_height - 320.0 / s)
+		section.hills.size = Vector2(width, 300.0 / s)
+		section.hills.modulate = biome.hill.lerp(Color.WHITE, 0.22)
+		section.hills.modulate.a = 0.56
+		# Bottom-left landmark anchored cleanly along the left valley margin
+		section.left.position = Vector2(6.0 / s, y + chapter_height - 345.0 / s)
+		section.left.size = Vector2(scenery_width, 235.0 / s)
+		section.left.modulate = Color.WHITE.lerp(biome.sky, 0.08)
+		section.left.modulate.a = 0.96
+		# Upper-right landmark perched on upper-right valley overlook
+		section.right.position = Vector2(width - scenery_width - 6.0 / s, y + 235.0 / s)
+		section.right.size = Vector2(scenery_width, 240.0 / s)
+		section.right.modulate = Color.WHITE.lerp(biome.sky, 0.06)
+		section.right.modulate.a = 0.96
+		# Mid-left secondary biome landmark (fills the upper-left valley cleanly without crowding the path)
+		section.mid_left.position = Vector2(10.0 / s, y + 175.0 / s)
+		section.mid_left.size = Vector2(mid_width, 185.0 / s)
+		section.mid_left.modulate = Color.WHITE.lerp(biome.sky, 0.10)
+		section.mid_left.modulate.a = 0.92
+		# Mid-right secondary shrub / companion flora
+		section.mid_right.position = Vector2(width - mid_width * 0.85 - 10.0 / s, y + 570.0 / s)
+		section.mid_right.size = Vector2(mid_width * 0.82, 148.0 / s)
+		section.mid_right.modulate = Color.WHITE.lerp(biome.hill_hi, 0.12)
+		section.mid_right.modulate.a = 0.94
+		# Story accent prop tucked into outer margin so it never collides with stage medallions
+		var accent_left: bool = index % 2 == 0
+		section.accent_prop.position = Vector2(18.0 / s if accent_left else width - prop_width - 18.0 / s,
+			y + (535.0 if accent_left else 785.0) / s)
+		section.accent_prop.size = Vector2(prop_width, prop_width * 0.88)
+		section.accent_prop.modulate = Color(1.0, 1.0, 1.0, 0.94)
+		section.shrubs.position = Vector2(18.0 / s, y + chapter_height - 146.0 / s)
+		section.shrubs.size = Vector2(minf(width * 0.34, 240.0 / s), 86.0 / s)
+		section.shrubs.modulate = Color.WHITE.lerp(biome.hill_hi, 0.18)
+		section.shrubs.modulate.a = 0.92
+		section.grove.position = Vector2(width - minf(width * 0.28, 195.0 / s) - 10.0 / s, y + chapter_height - 295.0 / s)
 		section.grove.size = Vector2(minf(width * 0.28, 195.0 / s), 220.0 / s)
-		section.grove.modulate = Color(0.95, 0.99, 0.97, 0.82)
-		for key: String in ["left", "right", "grove", "shrubs"]:
+		section.grove.modulate = Color.WHITE.lerp(biome.hill_hi, 0.15)
+		section.grove.modulate.a = 0.88
+		# Soft sunlit clouds tucked at opposite sides of each chapter
+		var cloud_w: float = minf(width * 0.34, 240.0 / s)
+		section.cloud_a.position = Vector2(width * 0.04, y + 56.0 / s)
+		section.cloud_a.size = Vector2(cloud_w, cloud_w * 0.48)
+		section.cloud_a.modulate = Color(1.0, 1.0, 1.0, 0.46)
+		section.cloud_b.position = Vector2(width - cloud_w * 0.92 - width * 0.03, y + 730.0 / s)
+		section.cloud_b.size = Vector2(cloud_w * 0.88, cloud_w * 0.42)
+		section.cloud_b.modulate = Color(1.0, 1.0, 1.0, 0.40)
+		for key: String in ["left", "right", "mid_left", "mid_right", "accent_prop", "grove", "shrubs"]:
 			section[key].pivot_offset = Vector2(section[key].size.x * 0.5, section[key].size.y)
 	for item: Dictionary in _nodes:
 		var number: int = int(item.number)
@@ -874,6 +1032,12 @@ func _layout() -> void:
 			item.boss.position = Vector2(button.get_rect().end.x + 8.0 / s + frame_margin if on_right \
 				else button.position.x - 8.0 / s - frame_margin - boss_size,
 				button.position.y + 8.0 / s - boss_size * 0.5)
+		elif item.boss.visible and number % STAGES_PER_CHAPTER == 0 and number < 99:
+			# Place chapter-end Pirate beside its stage medallion so Pirate's hat never touches the next chapter's banner!
+			var side_right: bool = (number / STAGES_PER_CHAPTER) % 2 == 1
+			var bx: float = button.get_rect().end.x + 6.0 / s if side_right else button.position.x - boss_size - 6.0 / s
+			item.boss.position = Vector2(clampf(bx, 4.0 / s, width - boss_size - 4.0 / s),
+				button.position.y + (node_size.y - boss_size) * 0.25)
 		item.boss.size = Vector2.ONE * boss_size
 		item.boss_aura.position = item.boss.position - Vector2.ONE * 16.0 / s
 		item.boss_aura.size = item.boss.size + Vector2.ONE * 32.0 / s
@@ -885,6 +1049,9 @@ func _layout() -> void:
 			star.size = Vector2.ONE * 22.0 / s
 	_content.custom_minimum_size = Vector2(0.0, summit_space + chapter_height * _chapters.size())
 	_content.size.x = width
+	_ambient_overlay.position = Vector2.ZERO
+	_ambient_overlay.size = Vector2(width, _content.custom_minimum_size.y)
+	_layout_chapter_rail(left, width, s)
 	var curve := Curve2D.new()
 	var earned := Curve2D.new()
 	for item: Dictionary in _nodes:
@@ -928,7 +1095,9 @@ func _layout() -> void:
 	_position_guide()
 	_refresh_locks()
 	_refresh_viewport()
+	_biome_backdrop.queue_redraw()
 	_content.queue_redraw()
+	_ambient_overlay.queue_redraw()
 	_queue_changed()
 
 
@@ -945,6 +1114,7 @@ func _process(delta: float) -> void:
 		_frame_journey()
 	_sync_guide()
 	_pose_scenery()
+	_ambient_overlay.queue_redraw()
 	if unlocking:
 		_content.queue_redraw()
 		_queue_changed()
@@ -1080,6 +1250,10 @@ func _refresh_viewport() -> void:
 	_pose_scenery()
 	_sync_guide()
 	_sync_frontier_pill()
+	_sync_chapter_rail()
+	_biome_backdrop.queue_redraw()
+	_content.queue_redraw()
+	_ambient_overlay.queue_redraw()
 
 
 func _pose_nodes(delta: float = 0.0) -> void:
@@ -1123,9 +1297,11 @@ func _pose_scenery() -> void:
 			or section_y + 1160.0 / _scale < _scroll.scroll_vertical):
 			continue
 		var wind: float = 0.0 if _reduced_motion else sin(_effect_elapsed * 0.95 + index * 0.7)
-		for key: String in ["grove", "shrubs", "left", "right"]:
-			var flexible: bool = key in ["grove", "shrubs"] or index in [1, 2, 4, 5, 6, 7]
-			section[key].rotation = wind * (0.008 if key == "shrubs" else 0.012) if flexible else 0.0
+		var wind2: float = 0.0 if _reduced_motion else sin(_effect_elapsed * 0.72 + index * 1.4 + 1.1)
+		for key: String in ["grove", "shrubs", "left", "right", "mid_left", "mid_right", "accent_prop"]:
+			var flexible: bool = key in ["grove", "shrubs", "mid_right", "accent_prop"] or index in [1, 2, 4, 5, 6, 7]
+			var sway: float = wind2 if key in ["mid_left", "mid_right", "accent_prop"] else wind
+			section[key].rotation = sway * (0.009 if key == "shrubs" else 0.014 if key == "accent_prop" else 0.012) if flexible else 0.0
 
 
 func _notification(what: int) -> void:
@@ -1157,25 +1333,275 @@ func _refresh_locks(visible_only: bool = false) -> void:
 			* (1.0 if locked else 1.0 - p)
 
 
+func _seed_ambient_life() -> void:
+	_motes.clear()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261202
+	for chapter in range(11):
+		for idx in range(7):
+			_motes.append({
+				"chapter": chapter,
+				"x_ratio": rng.randf_range(0.06, 0.94),
+				"y_ratio": rng.randf_range(0.08, 0.90),
+				"radius": rng.randf_range(2.6, 5.2),
+				"speed": rng.randf_range(0.45, 1.05),
+				"phase": rng.randf_range(0.0, TAU),
+				"drift_x": rng.randf_range(12.0, 28.0),
+				"drift_y": rng.randf_range(8.0, 20.0),
+				"sparkle": idx % 3 == 0
+			})
+
+
+func _layout_chapter_rail(left: float, width: float, s: float) -> void:
+	var show_rail: bool = size.x * s >= 440.0 and not _chapter_dots.is_empty()
+	_chapter_rail.visible = show_rail
+	if not show_rail:
+		return
+	var rail_w: float = 20.0 / s
+	var dot_h: float = 14.0 / s
+	var gap: float = 6.0 / s
+	var count: int = _chapter_dots.size()
+	var total_h: float = float(count) * dot_h + float(count - 1) * gap
+	var rail_x: float = minf(size.x - rail_w - 6.0 / s, left + width + 10.0 / s)
+	if rail_x + rail_w > size.x - 4.0 / s:
+		rail_x = size.x - rail_w - 6.0 / s
+	var rail_y: float = _scroll.position.y + maxf(10.0 / s, (_scroll.size.y - total_h) * 0.44)
+	_chapter_rail.position = Vector2(rail_x, rail_y)
+	_chapter_rail.size = Vector2(rail_w, total_h)
+	for i in range(count):
+		var dot: Button = _chapter_dots[i]
+		# Top dot = Ch.11 (Castle Gardens), Bottom dot = Ch.1 (Meadow), matching upward climb!
+		var row: int = count - 1 - i
+		dot.position = Vector2(3.0 / s, float(row) * (dot_h + gap))
+		dot.size = Vector2(14.0 / s, dot_h)
+		dot.custom_minimum_size = Vector2.ZERO
+	_sync_chapter_rail()
+
+
+func _sync_chapter_rail() -> void:
+	if not _chapter_rail.visible or _chapter_dots.is_empty():
+		return
+	var s: float = maxf(0.1, _scale)
+	var highest: int = clampi(int(_state.get("highest_cleared", 0)), 0, 99)
+	var frontier_ch: int = mini(highest, 98) / STAGES_PER_CHAPTER
+	var blocked: bool = bool(_state.get("loading", false)) or not str(_state.get("error", "")).is_empty()
+	for i in range(_chapter_dots.size()):
+		var dot: Button = _chapter_dots[i]
+		var biome: Dictionary = BIOMES[i]
+		var active: bool = i == _chapter_index
+		var reached: bool = i <= frontier_ch
+		dot.disabled = blocked
+		var fill: Color = biome.banner_edge if active else (biome.hill if reached else Color("#b6c4cf", 0.62))
+		var edge: Color = Color("#fffdf5") if active else Color("#ffffff", 0.72 if reached else 0.35)
+		var pill := StyleBoxFlat.new()
+		pill.bg_color = fill
+		pill.border_color = edge
+		pill.set_border_width_all(maxi(1, roundi((2.2 if active else 1.2) / s)))
+		pill.set_corner_radius_all(ceili(8.0 / s))
+		pill.shadow_color = Color("#263e38", 0.22 if active else 0.08)
+		pill.shadow_size = ceili((4.0 if active else 2.0) / s)
+		pill.shadow_offset = Vector2(0.0, 1.0 / s)
+		dot.add_theme_stylebox_override("normal", pill)
+		var hover_pill: StyleBoxFlat = pill.duplicate()
+		hover_pill.bg_color = fill.lightened(0.18)
+		dot.add_theme_stylebox_override("hover", hover_pill)
+		dot.add_theme_stylebox_override("pressed", hover_pill)
+		dot.add_theme_stylebox_override("disabled", pill)
+		dot.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		dot.text = ""
+		dot.add_theme_font_override("font", Style.HEADING_FONT)
+		dot.add_theme_font_size_override("font_size", ceili(14.0 / s))
+		dot.add_theme_color_override("font_color", Color.WHITE)
+		dot.add_theme_color_override("font_hover_color", Color.WHITE)
+
+
+func _draw_atmosphere() -> void:
+	if _chapters.is_empty() or _biome_backdrop.size.x <= 0.0 or _biome_backdrop.size.y <= 0.0:
+		return
+	var s: float = maxf(0.1, _scale)
+	var chapter_height: float = 1160.0 / s
+	var summit_space: float = 132.0 / s
+	var center_y: float = _scroll.scroll_vertical + _scroll.size.y * 0.5
+	var raw: float = clampf(float(_chapters.size() - 1) - (center_y - summit_space) / maxf(1.0, chapter_height),
+		0.0, float(_chapters.size() - 1))
+	var lo: int = clampi(floori(raw), 0, _chapters.size() - 1)
+	var hi: int = clampi(lo + 1, 0, _chapters.size() - 1)
+	var blend: float = clampf(raw - float(lo), 0.0, 1.0)
+	var sky_tint: Color = BIOMES[lo].sky.lerp(BIOMES[hi].sky, blend)
+	var accent_tint: Color = BIOMES[lo].accent.lerp(BIOMES[hi].accent, blend)
+	var rect := Rect2(Vector2.ZERO, _biome_backdrop.size)
+	# Soft vertical biome sky veil so Meadow feels sunlit spring, Amber Orchard glows warm honey,
+	# Snowfields turn crisp alpine blue, Palm Lagoon shimmers turquoise, and Castle Gardens glow royal dusk!
+	_biome_backdrop.draw_rect(rect, Color(sky_tint.r, sky_tint.g, sky_tint.b, 0.34))
+	var lower := Rect2(Vector2(0.0, rect.size.y * 0.45), Vector2(rect.size.x, rect.size.y * 0.55))
+	_biome_backdrop.draw_rect(lower, Color(accent_tint.r, accent_tint.g, accent_tint.b, 0.10))
+	var sun_center := Vector2(rect.size.x * 0.82, rect.size.y * 0.22)
+	var sun_r: float = minf(rect.size.x, rect.size.y) * 0.44
+	_biome_backdrop.draw_texture_rect(GLOW, Rect2(sun_center - Vector2.ONE * sun_r, Vector2.ONE * sun_r * 2.0),
+		false, Color(accent_tint.r, accent_tint.g, accent_tint.b, 0.22))
+
+
+func _draw_ellipse_poly(canvas: CanvasItem, center: Vector2, radii: Vector2, color: Color, segments: int = 24) -> void:
+	if radii.x <= 0.5 or radii.y <= 0.5:
+		return
+	var pts := PackedVector2Array()
+	pts.resize(segments)
+	for i in range(segments):
+		var a: float = TAU * float(i) / float(segments)
+		pts[i] = center + Vector2(cos(a) * radii.x, sin(a) * radii.y)
+	canvas.draw_colored_polygon(pts, color)
+
+
+func _draw_island_terrace(center: Vector2, radii: Vector2, biome: Dictionary, s: float) -> void:
+	# Soft storybook sky shadow, warm earthy cliff underside, rich grass turf, and bright sunlit crest.
+	_draw_ellipse_poly(_content, center + Vector2(0.0, radii.y * 0.62), radii * Vector2(1.04, 0.86),
+		Color("#2a4a5e", 0.14), 22)
+	_draw_ellipse_poly(_content, center + Vector2(0.0, radii.y * 0.34), radii * Vector2(0.96, 0.92),
+		biome.cliff, 22)
+	_draw_ellipse_poly(_content, center + Vector2(0.0, radii.y * 0.16), radii * Vector2(0.98, 0.86),
+		biome.cliff.lightened(0.16), 22)
+	_draw_ellipse_poly(_content, center, radii, biome.hill, 24)
+	_draw_ellipse_poly(_content, center + Vector2(-radii.x * 0.08, -radii.y * 0.12),
+		radii * Vector2(0.84, 0.68), biome.hill_hi, 22)
+	# Subtle meadow rim wildflowers / snow pebbles along the edge of the terrace
+	var dot_color: Color = Color("#ffffff", 0.72) if biome.kind in ["snow", "frost"] else biome.accent
+	for i in range(3):
+		var offset := Vector2(lerpf(-0.55, 0.55, float(i) * 0.5) * radii.x, (0.28 - float(i % 2) * 0.18) * radii.y)
+		_content.draw_circle(center + offset, 2.8 / s, dot_color)
+
+
+func _draw_biome_terrains() -> void:
+	if _chapters.is_empty():
+		return
+	var s: float = maxf(0.1, _scale)
+	var w: float = _content.size.x
+	var chapter_height: float = 1160.0 / s
+	var summit_space: float = 132.0 / s
+	var view_top: float = float(_scroll.scroll_vertical) - 240.0 / s
+	var view_bot: float = float(_scroll.scroll_vertical) + _scroll.size.y + 240.0 / s
+	for index in range(_chapters.size()):
+		var y: float = summit_space + (_chapters.size() - 1 - index) * chapter_height
+		if y + chapter_height < view_top or y > view_bot:
+			continue
+		var biome: Dictionary = BIOMES[index]
+		# 1. Soft biome atmospheric veil & layered distant mountain/meadow silhouettes
+		var band_rect := Rect2(Vector2(0.0, y), Vector2(w, chapter_height))
+		_content.draw_rect(band_rect, Color(biome.sky.r, biome.sky.g, biome.sky.b, 0.14))
+		# Soft organic valley hills framing the lower & mid slopes of each biome
+		_draw_ellipse_poly(_content, Vector2(w * 0.22, y + chapter_height * 0.88),
+			Vector2(w * 0.46, 145.0 / s), Color(biome.hill.r, biome.hill.g, biome.hill.b, 0.30), 28)
+		_draw_ellipse_poly(_content, Vector2(w * 0.78, y + chapter_height * 0.85),
+			Vector2(w * 0.48, 160.0 / s), Color(biome.meadow.r, biome.meadow.g, biome.meadow.b, 0.28), 28)
+		_draw_ellipse_poly(_content, Vector2(w * 0.14, y + chapter_height * 0.34),
+			Vector2(w * 0.30, 96.0 / s), Color(biome.hill_hi.r, biome.hill_hi.g, biome.hill_hi.b, 0.20), 24)
+		_draw_ellipse_poly(_content, Vector2(w * 0.86, y + chapter_height * 0.42),
+			Vector2(w * 0.32, 108.0 / s), Color(biome.hill.r, biome.hill.g, biome.hill.b, 0.22), 24)
+		# Gentle biome creek / lagoon / snowdrift / sun-ridge ribbon across the valley
+		var stream_y: float = y + chapter_height * 0.54
+		var stream := PackedVector2Array()
+		for step in range(15):
+			var t: float = float(step) / 14.0
+			var sx: float = lerpf(w * 0.03, w * 0.97, t)
+			var sy: float = stream_y + sin(t * TAU + float(index) * 1.1) * (36.0 / s)
+			stream.append(Vector2(sx, sy))
+		if biome.kind in ["creek", "lagoon", "meadow", "grove", "castle"]:
+			_content.draw_polyline(stream, Color(biome.water.r, biome.water.g, biome.water.b, 0.25), 34.0 / s, true)
+			_content.draw_polyline(stream, Color(biome.water.lightened(0.48).r, biome.water.lightened(0.48).g, biome.water.lightened(0.48).b, 0.36), 10.0 / s, true)
+		else:
+			_content.draw_polyline(stream, Color(biome.hill_hi.r, biome.hill_hi.g, biome.hill_hi.b, 0.26), 28.0 / s, true)
+		# Crisp biome border ribbon between chapters so every land feels like a distinct storybook world!
+		var border_y: float = y + chapter_height - 2.0 / s
+		_content.draw_line(Vector2(w * 0.08, border_y), Vector2(w * 0.92, border_y),
+			Color(biome.banner_edge.r, biome.banner_edge.g, biome.banner_edge.b, 0.22), 2.0 / s, true)
+		# 2. Soft sky-shadow halos under 3D sculpted island landmarks & cozy turf terraces under 2D flora
+		var section: Dictionary = _chapters[index]
+		for prop_key: String in ["left", "right", "mid_left"]:
+			var prop: TextureRect = section[prop_key]
+			var foot := Vector2(prop.position.x + prop.size.x * 0.5, prop.get_rect().end.y - 18.0 / s)
+			var shadow_r := Vector2(prop.size.x * 0.34, 15.0 / s)
+			_draw_ellipse_poly(_content, foot, shadow_r, Color("#24455a", 0.14), 20)
+		var mid_r_base := Vector2(section.mid_right.position.x + section.mid_right.size.x * 0.5, section.mid_right.get_rect().end.y - 10.0 / s)
+		if index in [0, 1, 2, 3, 10]:
+			_draw_island_terrace(mid_r_base, Vector2(minf(w * 0.11, 78.0 / s), 20.0 / s), biome, s)
+		else:
+			_draw_ellipse_poly(_content, mid_r_base, Vector2(section.mid_right.size.x * 0.32, 12.0 / s), Color("#24455a", 0.14), 18)
+		var accent_base := Vector2(section.accent_prop.position.x + section.accent_prop.size.x * 0.5, section.accent_prop.get_rect().end.y - 6.0 / s)
+		if index in [0, 1, 2, 3, 4]:
+			_draw_island_terrace(accent_base, Vector2(minf(w * 0.08, 52.0 / s), 15.0 / s), biome, s)
+		else:
+			_draw_ellipse_poly(_content, accent_base, Vector2(section.accent_prop.size.x * 0.32, 10.0 / s), Color("#24455a", 0.14), 16)
+		# 3. Cozy grass/stone stepping pads directly beneath each of the 9 stage medallions in this chapter!
+		var first_stage: int = index * STAGES_PER_CHAPTER
+		var last_stage: int = mini(_nodes.size(), first_stage + STAGES_PER_CHAPTER)
+		for st_idx in range(first_stage, last_stage):
+			var st_center: Vector2 = _nodes[st_idx].button.get_rect().get_center()
+			var is_boss: bool = bool(_nodes[st_idx].get("boss_marker", st_idx == 98))
+			var pad_r := Vector2((66.0 if is_boss else 54.0) / s, (26.0 if is_boss else 21.0) / s)
+			var pad_center := st_center + Vector2(0.0, 12.0 / s)
+			_draw_ellipse_poly(_content, pad_center + Vector2(0.0, 5.0 / s), pad_r, Color("#243f38", 0.14), 18)
+			_draw_ellipse_poly(_content, pad_center + Vector2(0.0, 2.5 / s), pad_r * Vector2(0.98, 0.94), biome.cliff, 18)
+			_draw_ellipse_poly(_content, pad_center, pad_r * Vector2(0.95, 0.86),
+				Color("#9d79c4") if is_boss else biome.hill, 18)
+			_draw_ellipse_poly(_content, pad_center - Vector2(0.0, 2.0 / s), pad_r * Vector2(0.76, 0.62),
+				Color("#caa8eb") if is_boss else biome.hill_hi, 16)
+
+
+func _draw_ambient_life() -> void:
+	if _chapters.is_empty() or _motes.is_empty():
+		return
+	var s: float = maxf(0.1, _scale)
+	var w: float = _content.size.x
+	var chapter_height: float = 1160.0 / s
+	var summit_space: float = 132.0 / s
+	var view_top: float = float(_scroll.scroll_vertical) - 80.0 / s
+	var view_bot: float = float(_scroll.scroll_vertical) + _scroll.size.y + 80.0 / s
+	var t: float = 0.0 if _reduced_motion else _effect_elapsed
+	for mote: Dictionary in _motes:
+		var ch: int = int(mote.chapter)
+		var base_y: float = summit_space + (_chapters.size() - 1 - ch) * chapter_height + float(mote.y_ratio) * chapter_height
+		if base_y < view_top or base_y > view_bot:
+			continue
+		var biome: Dictionary = BIOMES[ch]
+		var spd: float = float(mote.speed)
+		var ph: float = float(mote.phase)
+		var dx: float = sin(t * spd + ph) * float(mote.drift_x) / s
+		var dy: float = cos(t * spd * 0.78 + ph * 1.3) * float(mote.drift_y) / s
+		if biome.kind in ["snow", "frost", "autumn"]:
+			# Gentle downward drift for falling snowflakes and autumn leaves
+			dy = fposmod(t * 16.0 * spd + ph * 40.0, 120.0) / s - 60.0 / s
+		var pos := Vector2(float(mote.x_ratio) * w + dx, base_y + dy)
+		var pulse: float = 0.75 if _reduced_motion else 0.45 + 0.55 * (0.5 + 0.5 * sin(t * 2.1 * spd + ph))
+		var col: Color = biome.mote
+		if bool(mote.sparkle):
+			var edge: float = float(mote.radius) * 3.2 / s
+			_ambient_overlay.draw_texture_rect(SPARKLE, Rect2(pos - Vector2.ONE * edge * 0.5, Vector2.ONE * edge),
+				false, Color(col.r, col.g, col.b, pulse * 0.78))
+		else:
+			var r: float = float(mote.radius) / s
+			_ambient_overlay.draw_circle(pos, r * 1.8, Color(col.r, col.g, col.b, pulse * 0.20))
+			_ambient_overlay.draw_circle(pos, r, Color(col.r, col.g, col.b, pulse * 0.76))
+
+
 func _draw_route() -> void:
 	if _nodes.is_empty():
 		return
+	_draw_biome_terrains()
 	var points: PackedVector2Array = _route_points
 	if points.size() > 1:
 		# Cobblestone storybook trail: soft ground shadow, warm stone rim, cream center & stepping stones.
-		_content.draw_polyline(points, Color(0.32, 0.42, 0.34, 0.24), 29.0 / _scale, true)
-		_content.draw_polyline(points, Color("#d4be92"), 22.0 / _scale, true)
-		_content.draw_polyline(points, Color("#fdf4dd"), 16.0 / _scale, true)
+		_content.draw_polyline(points, Color(0.24, 0.36, 0.30, 0.26), 31.0 / _scale, true)
+		_content.draw_polyline(points, Color("#c9af7e"), 23.0 / _scale, true)
+		_content.draw_polyline(points, Color("#fdf4dd"), 16.5 / _scale, true)
 		_content.draw_polyline(points, Color("#e4cfa0"), 2.5 / _scale, true)
 		for idx in range(0, points.size(), 4):
 			_content.draw_circle(points[idx], 4.2 / _scale, Color("#e7d4a8", 0.72))
-			_content.draw_circle(points[idx] - Vector2(0.8, 0.8) / _scale, 2.2 / _scale, Color("#fffbf0", 0.78))
+			_content.draw_circle(points[idx] - Vector2(0.8, 0.8) / _scale, 2.2 / _scale, Color("#fffbf0", 0.80))
 	if _earned_points.size() > 1:
-		_content.draw_polyline(_earned_points, Color("#b67a24"), 15.0 / _scale, true)
-		_content.draw_polyline(_earned_points, Color("#f6cc68"), 10.0 / _scale, true)
-		_content.draw_polyline(_earned_points, Color("#fff1bf"), 3.0 / _scale, true)
+		_content.draw_polyline(_earned_points, Color("#a86c1c"), 16.0 / _scale, true)
+		_content.draw_polyline(_earned_points, Color("#f6cc68"), 10.5 / _scale, true)
+		_content.draw_polyline(_earned_points, Color("#fff1bf"), 3.2 / _scale, true)
 		for idx in range(0, _earned_points.size(), 4):
-			_content.draw_circle(_earned_points[idx], 3.0 / _scale, Color("#fff7d6", 0.90))
+			_content.draw_circle(_earned_points[idx], 3.0 / _scale, Color("#fff7d6", 0.92))
 	if _unlock_from <= 0 or _unlock_elapsed >= ROUTE_SECONDS + UNLOCK_SECONDS:
 		return
 	var travel: float = RUN_ROUTE_END * smoothstep(0.0, 1.0,

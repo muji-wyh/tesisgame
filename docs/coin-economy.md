@@ -59,9 +59,11 @@ Challenge time awarded once per complete target batch.
 ## Permanent Jelly upgrades
 
 Lv1 is free on all three tracks. Higher levels unlock sequentially from the
-map's Jelly Upgrades page via 25-coin hold-to-charge contributions and stay
-owned across rounds and all Jelly World learning routes. When the saved balance
-is below 25 coins, the charge button explains the exact remaining shortfall
+map's Jelly Upgrades page with a single click that pays the remaining cost
+(`price - funded`) to unlock the next level directly (preserving any saved
+partial funding from earlier versions) and stay owned across rounds and all
+Jelly World learning routes. When the saved balance is below the remaining cost
+for the next level, the upgrade button explains the exact shortfall
 (`Need N more coins`) without showing a storage error.
 These prices do not reset with a round, and defeating a Boss no longer buys or
 grants a level (instead paying a one-time Boss first-victory coin bounty). Any
@@ -263,8 +265,8 @@ collection, and is not a measured earning rate. Preview taps can release supply
 early. These historical unbound-round estimates are not the current campaign's
 income rate: fresh main recipes use the actual 21/7 workload, with cadence from
 20 to 7.5 seconds. Fill follows real entrance availability, while full-board
-recovery temporarily blocks new dispatch. Challenge keeps its initial 90 seconds
-but refunds only a complete batch (12, 10, then 8 seconds across its phases);
+recovery temporarily blocks new dispatch. Challenge starts with 75 seconds, accelerates its survival clock drain from Stage 3 onward,
+and refunds only a complete batch (10, 8, 6, then 5 seconds across its phases);
 it does not change any coin price, award, paid receipt or purchased ability.
 
 ## Reproducible workload scenarios

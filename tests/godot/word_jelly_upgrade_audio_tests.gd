@@ -121,16 +121,15 @@ func _run() -> void:
 	app._jelly.set_process(false)
 	app._show_mode_menu()
 	app.choose_mode("word_jelly")
-	check(app.coin_wallet.credit_amount("fixture:upgrade-lifecycle", 100).ok, "Fund the real hold with an isolated receipt")
+	check(app.coin_wallet.credit_amount("fixture:upgrade-lifecycle", 100).ok, "Fund the real upgrade with an isolated receipt")
 	app._coin_flight.sync(app.coin_wallet.balance)
 	app._campaign.open_upgrades()
 	var page = app._campaign.upgrades
 	check(page.visible and page._active, "Open the actual upgrade page through the campaign map")
 	for reason: String in ["host_cancel", "window_release", "resize", "controller_cancel"]:
 		await touch(page, true)
-		check(page.snapshot().charging, "A real touch begins the %s cancellation case" % reason)
-		check(app.audio.upgrade_charge != null and app.audio.upgrade_charge.playing,
-			"The %s press starts its continuous charging recording immediately" % reason)
+		check(not page.snapshot().charging and app.coin_wallet.balance == 100,
+			"Pressing down on %s never spends before release or starts a hold loop" % reason)
 		app._advance_ui(0.05)
 		match reason:
 			"host_cancel": app._on_input_canceled()
@@ -139,79 +138,79 @@ func _run() -> void:
 				root.size += Vector2i(1, 0)
 				await process_frame
 			"controller_cancel": app._stop_controller_actions()
-		for frame in range(12):
+		for frame in range(8):
 			app._advance_ui(0.05)
 			app.audio._process(0.05)
 		check(not page.snapshot().charging and app.coin_wallet.balance == 100
 			and app._campaign.store.upgrade_state().funded.jelly == 0,
-			"%s stops spending without requiring a canvas release" % reason)
-		check(not app.audio.upgrade_charge.playing,
-			"%s also releases the continuous charging sound" % reason)
-		await touch(page, false)
+			"%s keeps the wallet untouched without a completed tap" % reason)
+		var away := InputEventScreenTouch.new()
+		away.index = 7
+		away.position = Vector2(2, 2)
+		away.pressed = false
+		root.push_input(away)
+		await process_frame
 	app.audio.set_muted(false)
 	app.audio.interact(app.model.theme_id, false)
 	await touch(page, true)
+	await touch(page, false)
 	var first_debit_voice: AudioStreamPlayer
 	var first_debit_request := 0
-	for frame in range(80):
+	for channel: AudioStreamPlayer in app.audio._coin_players:
+		if channel.stream != null:
+			first_debit_voice = channel
+			first_debit_request = app.audio._playback_requests[channel]
+			break
+	for frame in range(30):
 		app._advance_ui(0.05)
-		if first_debit_voice == null and app.coin_wallet.balance == 75:
-			for channel: AudioStreamPlayer in app.audio._coin_players:
-				if channel.stream != null:
-					first_debit_voice = channel
-					first_debit_request = app.audio._playback_requests[channel]
-					break
-		if app._campaign.store.merged_level() == 2:
-			page.stop_charging()
 		if playing(app.audio):
 			break
 	check(app._campaign.store.merged_level() == 2 and app.coin_wallet.balance == 50 and playing(app.audio),
-		"A real held upgrade spends fifty coins and leaves its actual milestone sound playing")
+		"One tap directly upgrades to Lv2 for fifty coins and leaves its actual milestone sound playing")
 	check(first_debit_voice != null and app.audio._playback_requests[first_debit_voice] == first_debit_request,
-		"The next real contribution reconciles the counter without cutting the preceding wallet sound")
+		"The wallet debit voice stays active without being cut during reconciliation")
 	app._sync_jelly()
 	app._refresh()
 	check(playing(app.audio), "Normal paused-board synchronization and refresh preserve the upgrade sound")
-	await touch(page, false)
-	check(app.coin_wallet.credit_amount("fixture:upgrade-navigation", 200).ok,
+	check(app.coin_wallet.credit_amount("fixture:upgrade-navigation", 800).ok,
 		"Fund keyboard and gamepad controls through an isolated receipt")
 	page.configure(app._campaign._upgrade_state())
 	for source: String in ["key", "joy"]:
 		page._buy.grab_focus()
 		var before: int = app.coin_wallet.balance
+		var level_before: int = app._campaign.store.merged_level()
+		var cost: int = page.snapshot().remaining
 		await accept(source, true)
-		check(page.snapshot().charging and app._controller_holding_upgrade,
-			"A real %s accept press starts the focused upgrade hold" % source)
-		for frame in range(5):
+		check(not page.snapshot().charging and not app._controller_holding_upgrade
+			and app._campaign.store.merged_level() == level_before + 1
+			and app.coin_wallet.balance == before - cost,
+			"A real %s accept press upgrades directly to the next level in one step" % source)
+		await accept(source, true, true)
+		for frame in range(8):
 			app._advance_ui(0.05)
+		check(app._campaign.store.merged_level() == level_before + 1
+			and app.coin_wallet.balance == before - cost,
+			"Holding or echoing %s accept cannot double-purchase another level" % source)
 		await accept(source, false)
-		for frame in range(12):
-			app._advance_ui(0.05)
-		check(app.coin_wallet.balance == before - 25 and not page.snapshot().charging
-			and not app._controller_holding_upgrade,
-			"A real %s release stops after exactly its held contribution" % source)
 		page._buy.grab_focus()
 		before = app.coin_wallet.balance
-		await accept(source, true)
 		page._back.grab_focus()
 		await process_frame
-		for frame in range(12):
+		await accept(source, true, true)
+		for frame in range(6):
 			app._advance_ui(0.05)
 		check(not page.snapshot().charging and app.coin_wallet.balance == before,
-			"Moving focus away cancels the held %s gesture before another debit" % source)
+			"Moving focus away prevents %s echo from upgrading" % source)
 		await accept(source, false)
 	page._buy.grab_focus()
+	var before_direct: int = app.coin_wallet.balance
+	var level_before_direct: int = app._campaign.store.merged_level()
+	var direct_cost: int = page.snapshot().remaining
 	app._controller_accept()
-	check(page.snapshot().charging, "The existing controller accept route starts a held upgrade")
+	check(not page.snapshot().charging and app._campaign.store.merged_level() == level_before_direct + 1
+		and app.coin_wallet.balance == before_direct - direct_cost,
+		"The existing controller accept route directly upgrades to the next level once")
 	await accept("joy", false)
-	check(not page.snapshot().charging, "The controller release route also stops a directly routed hold")
-	page._buy.grab_focus()
-	await accept("key", true)
-	page._back.grab_focus()
-	page._buy.grab_focus()
-	await accept("key", true, true)
-	check(not page.snapshot().charging, "Keyboard echo cannot restart a charge canceled by focus movement")
-	await accept("key", false)
 	for source: String in ["key", "joy"]:
 		check(app._campaign.store.begin_upgrade_contribution("jelly", 25),
 			"Reserve an unpaid contribution for the %s Retry route" % source)
@@ -219,14 +218,13 @@ func _run() -> void:
 		page._buy.grab_focus()
 		var before: int = app.coin_wallet.balance
 		await accept(source, true)
-		for frame in range(20):
+		for frame in range(10):
 			app._advance_ui(0.05)
 		await accept(source, false)
 		check(app.coin_wallet.balance == before - 25 and not page.snapshot().charging
 			and app._campaign.store.upgrade_state().pending.is_empty(),
-			"The %s Retry gesture resumes once without becoming a continuous charge" % source)
+			"The %s Retry gesture resumes once without spending extra coins" % source)
 	page._buy.grab_focus()
-	await accept("key", true)
 	var before_cancel: int = app.coin_wallet.balance
 	var cancel := InputEventKey.new()
 	cancel.keycode = KEY_ESCAPE
@@ -234,20 +232,20 @@ func _run() -> void:
 	cancel.pressed = true
 	root.push_input(cancel)
 	await process_frame
-	for frame in range(12):
+	for frame in range(8):
 		app._advance_ui(0.05)
 	check(app._campaign.map.visible and not page.visible and not app._controller_holding_upgrade
 		and app.coin_wallet.balance == before_cancel,
-		"Keyboard Back cancels the accept hold before returning to the map")
-	await accept("key", false)
+		"Keyboard Back returns to the map cleanly without spending coins")
 	cancel.pressed = false
 	root.push_input(cancel)
 	await process_frame
 	app._campaign.open_upgrades()
 	app.on_page_hidden()
 	check(not playing(app.audio), "Backgrounding the application cancels the upgrade sound")
-	check(not app.audio.upgrade_charge.playing and app.audio.upgrade_charge.stream == null,
-		"Backgrounding clears the sustained charge immediately")
+	check(app.audio.upgrade_charge == null
+		or (not app.audio.upgrade_charge.playing and app.audio.upgrade_charge.stream == null),
+		"Backgrounding clears any sustained charge immediately")
 	app.on_page_visible()
 	check(not playing(app.audio), "Returning to the page never replays the canceled milestone")
 	app.audio.halt()

@@ -3,7 +3,7 @@ extends RefCounted
 
 const VERSION: int = 1
 const MAX_STAGE: int = 99
-const CHALLENGE_SECONDS: float = 90.0
+const CHALLENGE_SECONDS: float = 75.0
 const MAX_MAIN_WORDS: int = 8
 const MAX_CHALLENGE_WORDS: int = 16
 const MAX_CHALLENGE_ACTIVE_WORDS: int = 8
@@ -73,7 +73,7 @@ static func make_plan(number: int, pool: Array, age: int, seed: int,
 	var chapter: int = 1 if challenge else ceili(float(number) / 9.0)
 	var wave: int = 0 if challenge else (number - 1) % PROFILES.size()
 	var goals: Dictionary = {}
-	var cadence: float = 12.0 if challenge else 20.0
+	var cadence: float = 9.0 if challenge else 20.0
 	var fall_speed: float = 1.0
 	var seconds: float = CHALLENGE_SECONDS if challenge else 0.0
 	if not challenge:

@@ -100,6 +100,15 @@ func test_entry_and_lv1(data, words: Array) -> void:
 	legacy_banner.set_stage({"number": 2, "mastered": 0, "total": 4}, true)
 	legacy_banner.advance(1.2)
 	check(legacy_banner._card.visible, "A new ordinary arrival restores its original longer presentation")
+	# Challenge Stage 1 shows the opening Ready?/Go! entry, whereas reaching a mid-run
+	# bonus/speed-up wave via collection must show its banner without Ready?/Go! or freezing play.
+	legacy_banner.set_stage({"kind": "challenge", "number": 0, "challenge_stage": 1, "seconds_total": Catalog.CHALLENGE_SECONDS, "seconds_remaining": Catalog.CHALLENGE_SECONDS}, true)
+	check(legacy_banner.ready_pending() and legacy_banner._title.text == "Ready?",
+		"Challenge Stage 1 keeps the opening Ready?/Go! entry")
+	legacy_banner.set_stage({"kind": "challenge", "number": 0, "challenge_stage": 5, "seconds_total": Catalog.CHALLENGE_SECONDS, "seconds_remaining": 18.0, "pressure": {"clock_rate": 1.24}}, true)
+	check(not legacy_banner.ready_pending() and not legacy_banner.entry_active()
+		and legacy_banner._title.text == "Bonus wave!" and legacy_banner._detail.text.begins_with("Stage 5 · 2× Treasure"),
+		"Mid-run Challenge wave 5 celebration shows Bonus wave! instead of Ready?/Go! and does not pause")
 	legacy_banner.free()
 	var view := Jelly.new()
 	root.add_child(view)
@@ -352,14 +361,14 @@ func test_taste_hud() -> void:
 		await capture_ui("taste-ready-%dx%d" % [dimensions.x, dimensions.y])
 	var awards: Array[float] = []
 	view.game.challenge_time_awarded.connect(func(seconds: float) -> void: awards.append(seconds))
-	run.advance(maxf(0.0, run.remaining - 55.0))
+	run.advance(maxf(0.0, run.remaining - 55.0) / run.challenge_clock_rate())
 	view._collect(int(view.game.cells[0].id))
 	for frame in range(20):
 		view._process(0.05)
 		app._advance_ui(0.05)
 		if not awards.is_empty():
 			break
-	check(awards == [12.0], "The actual final pickup of a complete Challenge batch owns one twelve-second award")
+	check(awards == [8.0], "The actual final pickup of a complete Stage 3 Challenge batch owns one eight-second award")
 	var banner = view._stage_banner
 	banner.advance(0.12)
 	for dimensions: Vector2i in [Vector2i(393, 852), Vector2i(1366, 768), Vector2i(844, 390)]:
@@ -367,7 +376,7 @@ func test_taste_hud() -> void:
 		for frame in range(6):
 			await process_frame
 		var bonus: Dictionary = banner.snapshot().time_bonus
-		check(bonus.get("visible", false) and bonus.get("text", "") == "+12s"
+		check(bonus.get("visible", false) and bonus.get("text", "") == "+8s"
 			and is_equal_approx(float(bonus.seconds), awards[0]),
 			"Desktop, phone and short landscape visibly name the real batch gain rather than a per-goal hint")
 		if bonus.has("rect"):
@@ -403,7 +412,7 @@ func test_taste_hud() -> void:
 		var final_word: bool = str(goal.word_id) == last_word
 		goal.current = int(goal.required) - 1 if final_word else int(goal.required)
 		goal.mastered = not final_word
-	run.elapsed = run.initial_seconds + run._challenge_added_seconds - 86.5
+	run._challenge_clock_spent = run.initial_seconds + run._challenge_added_seconds - (Catalog.CHALLENGE_SECONDS - 3.5)
 	run.advance(0.0)
 	app._refresh_jelly_stage_targets()
 	view._collect(int(view.game.cells[0].id))
@@ -412,7 +421,7 @@ func test_taste_hud() -> void:
 		app._advance_ui(0.05)
 		if awards.size() == 2:
 			break
-	check(awards.size() == 2 and awards[1] > 3.4 and awards[1] < 5.0 and run.remaining <= 90.0
+	check(awards.size() == 2 and awards[1] > 3.4 and awards[1] < 5.0 and run.remaining <= Catalog.CHALLENGE_SECONDS
 		and is_equal_approx(float(banner.snapshot().time_bonus.seconds), awards[1]),
 		"A capped complete-batch award displays only its actual fractional headroom")
 	banner.present_time_bonus(2.0)
@@ -658,7 +667,7 @@ func test_challenge_results() -> void:
 				await process_frame
 			check(app._round_id != completed_round and not app._campaign.map.visible
 				and not app._campaign.settling and view.game.stage_run.kind == "challenge"
-				and view.game.stage_run.challenge_stage == 1 and view.game.stage_run.remaining == 90.0,
+				and view.game.stage_run.challenge_stage == 1 and view.game.stage_run.remaining == Catalog.CHALLENGE_SECONDS,
 				"Try again immediately starts one fresh Stage 1 Challenge, not a restored ended round or the map")
 			check(app.coin_wallet.balance == coins and app._campaign.store.challenge_best_stage("growth") == int(example.best)
 				and view.game.stage_run.collection_count == 0,

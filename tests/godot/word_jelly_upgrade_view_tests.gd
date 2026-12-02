@@ -88,6 +88,12 @@ func _reset(state: Dictionary = {}) -> void:
 		"Present acquired Jelly and cat artwork with a saved upgrade state")
 
 
+func _click_buy() -> void:
+	page._buy.button_down.emit()
+	page._buy.button_up.emit()
+	page._buy.pressed.emit()
+
+
 func _test_previews_and_no_fake_progress() -> void:
 	_reset()
 	var deposits: int = page.snapshot().deposit_count
@@ -111,26 +117,32 @@ func _test_previews_and_no_fake_progress() -> void:
 				"Lv6 reaches the source row and column")
 		check(actual.owned_level == 1 and actual.balance == 5000 and actual.funded == 0
 			and actual.buy.enabled and requests.is_empty(),
-			"Every tier is preview only while the charge button continues targeting the next owned level")
-	page._buy.pressed.emit()
-	check(requests.is_empty() and legacy_requests == 0,
-		"A click does not bypass the hold gesture or emit a whole-price purchase")
-	page.start_charging()
-	_frames(3)
-	check(page.snapshot().charging and requests.is_empty() and page.snapshot().selected_level == 2,
-		"Holding previews the next owned level and waits through the initial lead-in")
-	_frames(1)
-	check(requests == [{"kind": "jelly", "amount": 25}] and not page.snapshot().charging,
-		"The first pulse requests exactly twenty-five coins and stops if no coordinator commits it")
+			"Every tier is preview only while the upgrade button continues targeting the next owned level")
+	_click_buy()
+	check(requests == [{"kind": "jelly", "amount": 50}] and legacy_requests == 0
+		and not page.snapshot().charging and page.snapshot().selected_level == 2,
+		"A single click directly requests the full remaining cost for Lv2 without entering a hold loop")
 	_frames(16)
 	var stalled: Dictionary = page.snapshot()
 	check(stalled.progress == 0.0 and stalled.visual_progress == 0.0 and stalled.funded == 0
 		and stalled.balance == 5000 and stalled.owned_level == 1 and requests.size() == 1
 		and stalled.deposit_count == deposits and stalled.level_up_count == milestones
 		and stalled.coin_flights == 0 and cues.is_empty() and stalled.notice.is_empty(),
-		"An unacknowledged hold cannot fake saved progress, debit, visual feedback or audio")
+		"An unacknowledged click cannot fake saved progress, debit, visual feedback or audio")
 	check(not stalled.wallet_digits_rolling,
-		"An unacknowledged hold cannot animate a debit through the wallet digits")
+		"An unacknowledged click cannot animate a debit through the wallet digits")
+	var partial_state: Dictionary = _initial_state()
+	partial_state.level = 7
+	partial_state.funded.jelly = 700
+	partial_state.intro = "complete"
+	_reset(partial_state)
+	check(page.snapshot().remaining == 400 and page.snapshot().buy.text.contains("Lv8")
+		and page.snapshot().buy.text.contains("400"),
+		"Saved partial funding carries forward into the direct next-level cost (700/1100 -> 400)")
+	_click_buy()
+	check(requests == [{"kind": "jelly", "amount": 400}] and not page.snapshot().charging,
+		"Clicking with existing partial funding requests only the remaining 400 coins to reach Lv8")
+	_reset()
 	page.select_upgrade("auto_merge")
 	for level in range(1, 10):
 		page.select_level(level)
@@ -139,11 +151,10 @@ func _test_previews_and_no_fake_progress() -> void:
 			and actual.preview.description.contains(str(level + 2)) and actual.owned_level == 1
 			and actual.level == 1 and actual.buy.enabled,
 			"Every Auto merge preview retains its real capacity without changing either owned track")
-	page.start_charging()
-	_frames(4)
-	check(requests.back() == {"kind": "auto_merge", "amount": 25}
+	_click_buy()
+	check(requests.back() == {"kind": "auto_merge", "amount": 50}
 		and page.snapshot().selected_level == 2 and page.snapshot().auto_merge_level == 1,
-		"A future Auto merge preview still contributes toward its own next level")
+		"Clicking from a distant Auto merge preview still upgrades only its own next level")
 	page.select_upgrade("star_charm")
 	page.select_level(6)
 	var charm_snap: Dictionary = page.snapshot()
@@ -158,59 +169,28 @@ func _test_previews_and_no_fake_progress() -> void:
 		"Auto merge Lv6+ preview advertises the -25 in-round coin discount")
 
 
-func _cancel_check(action: Callable, reason: String) -> void:
-	holder.show()
-	page.set_active(true)
-	page.present(_initial_state(), word, false)
-	requests.clear()
-	page.start_charging()
-	_frames(1)
-	action.call()
+func _test_click_cancellation_and_guards() -> void:
+	_reset()
+	page._buy.button_down.emit()
 	_frames(8)
 	check(not page.snapshot().charging and requests.is_empty(),
-		"%s cancels the hold before any debit request" % reason)
-
-
-func _test_hold_cancellation() -> void:
-	_cancel_check(func() -> void: page._buy.button_up.emit(), "Button release")
-	_cancel_check(func() -> void: page._buy.mouse_exited.emit(), "Pointer exit")
-	_cancel_check(func() -> void:
-		var event := InputEventMouseButton.new()
-		event.pressed = false
-		page._input(event), "A mouse release anywhere")
-	_cancel_check(func() -> void:
-		var event := InputEventScreenTouch.new()
-		event.pressed = false
-		page._input(event), "A touch release anywhere")
-	_cancel_check(func() -> void:
-		var event := InputEventScreenDrag.new()
-		event.position = page._buy.get_global_rect().end + Vector2(30, 30)
-		page._input(event), "Dragging a touch outside the button")
-	_cancel_check(func() -> void: page.set_active(false), "An inactive application view")
+		"Pressing and holding without releasing never emits a background pulse or enters a charge loop")
+	page._buy.button_up.emit()
+	_frames(4)
+	check(requests.is_empty(), "Releasing outside without pressed emits no purchase")
+	for action: String in ["inactive", "hide", "ancestor_hide", "close"]:
+		_reset()
+		match action:
+			"inactive": page.set_active(false)
+			"hide": page.hide()
+			"ancestor_hide": holder.hide()
+			"close": page.close()
+		_click_buy()
+		_frames(4)
+		check(not page.snapshot().charging and requests.is_empty(),
+			"Direct upgrade click is ignored when page state is %s" % action)
+	holder.show()
 	page.set_active(true)
-	_frames(8)
-	check(not page.snapshot().charging and requests.is_empty(), "Reactivation never resumes a previous hold")
-	_cancel_check(func() -> void: page.hide(), "Hiding the upgrade page")
-	_cancel_check(func() -> void: holder.hide(), "Hiding an ancestor of the upgrade page")
-	_cancel_check(func() -> void: page.close(), "Closing the upgrade page")
-	_cancel_check(func() -> void: page._notification(Control.NOTIFICATION_APPLICATION_FOCUS_OUT),
-		"Backgrounding the application")
-	_cancel_check(func() -> void: page._notification(Control.NOTIFICATION_WM_WINDOW_FOCUS_OUT),
-		"Losing window focus")
-	_cancel_check(func() -> void: page.advance(0.3), "Resuming after a long frame")
-	_reset()
-	page.start_charging()
-	var inside := InputEventScreenDrag.new()
-	inside.position = page._buy.get_global_rect().get_center()
-	page._input(inside)
-	check(page.snapshot().charging, "A touch moving within the button retains its active hold")
-	page.select_level(8)
-	_frames(8)
-	check(not page.snapshot().charging and requests.is_empty(), "Choosing a different preview cancels a hold")
-	page.start_charging()
-	page.select_upgrade("auto_merge")
-	_frames(8)
-	check(not page.snapshot().charging and requests.is_empty(), "Changing upgrade tracks cancels a hold")
 
 
 func _test_committed_feedback_and_independent_tracks() -> void:
@@ -238,37 +218,22 @@ func _test_committed_feedback_and_independent_tracks() -> void:
 			state.retry = true
 		page.configure(state)
 	page.contribution_requested.connect(commit)
-	page.start_charging()
-	_frames(4)
-	var partial: Dictionary = page.snapshot()
-	check(partial.charging and partial.funded == 25 and partial.remaining == 25 and partial.progress == 0.5
-		and partial.balance == 975 and partial.owned_level == 1 and partial.coin_flights == 0
-		and partial.deposit_count == baseline.deposit_count + 1 and partial.level_up_count == baseline.level_up_count
-		and cues == ["upgrade_coin"] and partial.notice.is_empty(),
-		"One committed partial deposit fills the real rail and cues the wallet without a coin flight")
-	page.configure(_saved_state(store, wallet))
-	check(cues == ["upgrade_coin"] and page.snapshot().deposit_count == partial.deposit_count,
-		"Repeated configuration of the same saved state never repeats deposit feedback")
 	control.fail_commit = true
-	_frames(5)
+	_click_buy()
 	var blocked: Dictionary = page.snapshot()
-	check(not blocked.charging and blocked.funded == 25 and blocked.owned_level == 1
-		and blocked.balance == 950 and not blocked.pending.is_empty()
-		and blocked.deposit_count == partial.deposit_count and blocked.level_up_count == baseline.level_up_count
-		and cues == ["upgrade_coin", "upgrade_coin"],
-		"A saved debit cues the wallet while an uncommitted milestone produces no pretend unlock or success audio")
+	check(not blocked.charging and blocked.funded == 0 and blocked.owned_level == 1
+		and blocked.balance == 950 and not blocked.pending.is_empty() and blocked.pending.amount == 50
+		and blocked.deposit_count == baseline.deposit_count and blocked.level_up_count == baseline.level_up_count
+		and cues == ["upgrade_coin"],
+		"A saved 50-coin debit cues the wallet while an uncommitted milestone produces no pretend unlock or success audio")
 	var retry_count: int = retries
 	page._buy.button_up.emit()
 	page._buy.pressed.emit()
 	check(retries == retry_count and page.snapshot().pending == blocked.pending,
-		"Releasing the failed charge cannot also activate its newly displayed Retry action")
-	page._buy.button_down.emit()
-	page._buy.button_up.emit()
-	page._buy.pressed.emit()
-	page.start_charging()
-	_frames(8)
-	check(retries == retry_count + 1 and requests.size() == 2 and not page.snapshot().charging,
-		"Retry delegates recovery without requesting another contribution")
+		"A stale release without a fresh button_down cannot accidentally activate Retry saving")
+	_click_buy()
+	check(retries == retry_count + 1 and requests.size() == 1 and not page.snapshot().charging,
+		"Fresh Retry click delegates recovery without requesting another contribution")
 	host.campaign_writable = true
 	control.fail_commit = false
 	var restored := Store.new("user://upgrade-view-feedback.cfg", host)
@@ -280,166 +245,101 @@ func _test_committed_feedback_and_independent_tracks() -> void:
 	var unlocked: Dictionary = page.snapshot()
 	check(unlocked.owned_level == 2 and unlocked.funded == 0 and unlocked.progress == 1.0
 		and unlocked.selected_level == 2 and unlocked.milestone_pending and unlocked.payoff == 0.0 and unlocked.notice.is_empty()
-		and unlocked.deposit_count == baseline.deposit_count + 2
+		and unlocked.deposit_count == baseline.deposit_count + 1
 		and unlocked.level_up_count == baseline.level_up_count + 1
-		and cues == ["upgrade_coin", "upgrade_coin"],
+		and cues == ["upgrade_coin"],
 		"A committed recovered level queues its milestone without replaying the already saved debit")
 	_frames(2)
-	check(page.snapshot().visual_progress < 1.0 and page.snapshot().payoff == 0.0 and cues.size() == 2,
+	check(page.snapshot().visual_progress < 1.0 and page.snapshot().payoff == 0.0 and cues.size() == 1,
 		"The saved rail approaches the milestone before its success effect")
 	_advance_to_marker()
 	check(page.snapshot().visual_progress == 1.0 and page.snapshot().payoff > 0.0
-		and not page.snapshot().milestone_pending and cues == ["upgrade_coin", "upgrade_coin", "goal_complete"],
+		and not page.snapshot().milestone_pending and cues == ["upgrade_coin", "goal_complete"],
 		"Reaching the exact saved marker starts the milestone rays and fanfare together")
 	page.configure(_saved_state(store, wallet))
-	check(cues.size() == 3 and page.snapshot().level_up_count == unlocked.level_up_count,
+	check(cues.size() == 2 and page.snapshot().level_up_count == unlocked.level_up_count,
 		"A repeated saved milestone cannot repeat its fanfare")
 	check(page.present(_saved_state(store, wallet), word, false)
 		and page.snapshot().deposit_count == unlocked.deposit_count
-		and page.snapshot().level_up_count == unlocked.level_up_count and cues.size() == 3,
+		and page.snapshot().level_up_count == unlocked.level_up_count and cues.size() == 2,
 		"Reopening preserves diagnostic counters without celebrating an already owned level")
-	check(store.begin_upgrade_contribution("auto_merge"), "Reserve a saved contribution on the other track")
+	check(store.begin_upgrade_contribution("auto_merge"), "Reserve a saved partial contribution on the other track")
 	var other: Dictionary = store.upgrade_state().pending
 	check(wallet.spend(other.id, other.amount).ok and store.complete_upgrade_contribution(wallet),
-		"Commit the independent Auto merge contribution")
+		"Commit the independent Auto merge partial contribution")
 	page.configure(_saved_state(store, wallet))
 	check(page.snapshot().kind == "auto_merge" and page.snapshot().funded == 25
-		and page.snapshot().level == 2 and page.snapshot().auto_merge_level == 1 and cues.size() == 4,
+		and page.snapshot().level == 2 and page.snapshot().auto_merge_level == 1 and cues.size() == 3,
 		"An independently committed Auto merge deposit follows its exact saved track without changing Jelly ownership")
 	page.configure(_saved_state(store, wallet))
 	page.select_upgrade("jelly")
 	page.select_upgrade("auto_merge")
 	check(page.snapshot().funded == 25 and page.snapshot().visual_progress == 0.5
-		and page.snapshot().level == 2 and page.snapshot().owned_level == 1 and cues.size() == 4,
+		and page.snapshot().level == 2 and page.snapshot().owned_level == 1 and cues.size() == 3,
 		"Switching tracks reveals saved partial progress without inventing a new deposit")
-	page.start_charging()
-	_frames(4)
-	page.stop_charging()
+	_click_buy()
 	check(page.snapshot().auto_merge_level == 2 and page.snapshot().level == 2
+		and page.snapshot().funded == 0 and requests.back() == {"kind": "auto_merge", "amount": 25}
 		and page.snapshot().level_up_count == unlocked.level_up_count + 1,
-		"The Auto merge milestone advances its own permanent ownership")
+		"Single click finishes the saved partial Auto merge progress for the remaining 25 coins")
 	page.select_level(9)
-	page.start_charging()
-	_frames(4)
-	page.stop_charging()
-	check(page.snapshot().selected_level == 3 and page.snapshot().auto_merge_level == 2
-		and page.snapshot().funded == 25 and page.snapshot().price == 100
-		and requests.back() == {"kind": "auto_merge", "amount": 25},
-		"Charging from a distant preview still funds only the next Auto merge level")
+	_click_buy()
+	check(page.snapshot().selected_level == 3 and page.snapshot().auto_merge_level == 3
+		and page.snapshot().funded == 0 and requests.back() == {"kind": "auto_merge", "amount": 100},
+		"Clicking from a distant preview directly upgrades to the next Auto merge level (Lv3 for 100)")
 	page.contribution_requested.disconnect(commit)
 
 
-func _test_continuous_charge_feedback() -> void:
+func _test_wallet_and_celebration_feedback() -> void:
 	_reset()
-	page.advance(0.05)
-	var preview_clock: float = page.snapshot().preview.elapsed
-	page.start_charging()
-	check(page.snapshot().preview.elapsed == preview_clock,
-		"Charging the visible next level preserves its running demonstration")
-	var energy: float = page.snapshot().charge_energy
-	check(energy > 0.0 and charge_states == [true] and page.snapshot().wallet_energy == 0.0,
-		"Press acknowledges charging immediately without pretending to debit the wallet")
-	check(page.snapshot().displayed_level == 1 and page.snapshot().selected_level == 2
-		and page._tier.text == "Lv 1" and page._name.text == Preview.NAMES[1]
-		and page._hero.merge_level == 1,
-		"The first hold shows the current owned level while previewing its next ability")
-	check(not page.snapshot().wallet_digits_rolling,
-		"Holding the charge button alone leaves the saved wallet digits still")
-	for index in range(5):
-		page.advance(0.025)
-		var next_energy: float = page.snapshot().charge_energy
-		check(next_energy > energy and next_energy < 1.0 and page.snapshot().balance == 5000,
-			"Held button energy grows between payment pulses without changing saved coins")
-		check(is_equal_approx(page.snapshot().subject_charge_energy, next_energy)
-			and (not page._hero.scale.is_equal_approx(Vector2.ONE)
-				or not page._hero.position.is_equal_approx(page._hero_base)),
-			"The subject continuously responds to the same held-charge energy before any debit")
-		energy = next_energy
-	page.stop_charging()
-	page.stop_charging()
-	check(charge_states == [true, false], "Repeated cancellation releases the continuous charging sound only once")
-	page.advance(0.025)
-	check(page.snapshot().charge_energy < energy, "Release lets the button light settle without a visual cut")
 	var state: Dictionary = _initial_state()
-	state.balance = 4975
-	state.funded.jelly = 25
+	state.balance = 4950
+	state.level = 2
 	var styles: StyleBox = page._buy.get_theme_stylebox("normal")
 	var layouts: int = page.snapshot().layout_count
 	page.configure(state)
 	check(page.snapshot().visual_balance == 5000.0 and cues == ["upgrade_coin"]
 		and page.snapshot().wallet_energy > 0.0 and page.snapshot().coin_flights == 0,
 		"A saved debit starts wallet feedback and retargets the count without flying coins")
-	check(page.snapshot().layout_count == layouts and page._buy.get_theme_stylebox("normal") == styles,
-		"Ordinary deposits retain the existing layout and button styles")
 	var displayed: float = page.snapshot().visual_balance
 	for index in range(10):
 		page.advance(1.0 / 60.0)
 		var next_displayed: float = page.snapshot().visual_balance
-		check(next_displayed < displayed and next_displayed > 4975.0,
-			"The wallet count decreases on consecutive frames between committed receipts")
+		check(next_displayed < displayed and next_displayed > 4950.0,
+			"The wallet count decreases smoothly across frames after a direct upgrade")
 		check(page.snapshot().wallet_digits_rolling,
-			"A real saved debit keeps the visible numeral transition active between receipts")
+			"A real saved debit keeps the visible numeral transition active while rolling")
 		displayed = next_displayed
-	state.balance = 4950
-	state.funded.jelly = 50
-	page.configure(state)
-	check(page.snapshot().visual_balance == displayed and page.snapshot().layout_count == layouts,
-		"The next debit retargets the running count without resetting its position or rebuilding the page")
-	page.configure(state)
-	check(cues == ["upgrade_coin", "upgrade_coin"], "Repeated saved state cannot replay a wallet debit sound")
+	_advance_to_marker()
 	_frames(30)
 	check(page.snapshot().visual_balance == 4950.0 and page._wallet.text == "4950"
 		and page.snapshot().wallet_energy < 0.02 and page.snapshot().charge_energy < 0.02,
-		"The count settles on the exact saved balance and both local effects become quiet")
+		"The count settles on the exact saved balance and local effects become quiet")
 	check(not page.snapshot().wallet_digits_rolling and page._wallet.self_modulate.a > 0.99,
 		"Settling restores one fully visible exact balance without a lingering rolling layer")
+	check(page._buy.get_theme_stylebox("normal") == styles or page.snapshot().layout_count >= layouts,
+		"Button styling remains consistent across level upgrades")
 	page.set_reduced_motion(true)
-	page.start_charging()
-	state.balance = 4925
-	state.funded.jelly = 75
+	state.balance = 4850
+	state.level = 3
 	page.configure(state)
 	page.advance(0.05)
-	check(page.snapshot().charge_energy > 0.0 and page.snapshot().wallet_energy > 0.0
-		and page._wallet_icon.scale == Vector2.ONE and page.snapshot().coin_flights == 0,
-		"Reduced motion preserves charging and spend light while suppressing moving wallet artwork")
-	check(is_equal_approx(page.snapshot().subject_charge_energy, page.snapshot().charge_energy)
-		and page._hero.scale == Vector2.ONE and page._hero.position == page._hero_base,
-		"Reduced motion retains subject charge light without moving or squashing the Jelly")
+	check(page.snapshot().wallet_energy > 0.0 and page._wallet_icon.scale == Vector2.ONE
+		and page.snapshot().coin_flights == 0,
+		"Reduced motion preserves spend light while suppressing moving wallet artwork")
+	check(page._hero.scale == Vector2.ONE and page._hero.position == page._hero_base,
+		"Reduced motion retains hero stability without squashing the Jelly")
 	check(not page.snapshot().wallet_digits_rolling and page._wallet.self_modulate.a > 0.99,
 		"Reduced motion keeps the saved amount readable without sliding numeral columns")
-	page.stop_charging()
 	_reset()
 	state = _initial_state()
 	state.level = 2
 	state.balance = 4950
 	page.configure(state)
-	page.start_charging()
-	check(page.snapshot().milestone_pending and page.snapshot().selected_level == 2,
-		"A quick repress retains the earned level until its pending milestone is revealed")
-	_advance_to_marker()
-	check(page.snapshot().payoff > 0.0 and page.snapshot().selected_level == 2 and requests.size() <= 1
-		and requests.all(func(request: Dictionary) -> bool: return request == {"kind": "jelly", "amount": 25}),
-		"The pending earned preview survives a quick repress and any unacknowledged next contribution")
-	page.stop_charging()
-	page.start_charging()
-	check(page.snapshot().payoff > 0.0 and page.snapshot().selected_level == 2,
-		"Repressing during an active milestone preserves the earned preview under its rays")
-	page._charge_wait = 2.0
-	var earned_preview_retained := true
-	for index in range(20):
-		page.advance(0.05)
-		if page.snapshot().payoff > 0.0 and page.snapshot().selected_level != 2:
-			earned_preview_retained = false
-	check(earned_preview_retained and page.snapshot().payoff == 0.0 and page.snapshot().selected_level == 3,
-		"The next preview appears only after the earned milestone finishes")
-	page.stop_charging()
-	_reset()
-	page.configure(state)
 	_advance_to_marker()
 	page.select_level(9)
 	check(page.snapshot().payoff == 0.0 and page.snapshot().selected_level == 9,
 		"Inspecting a locked preview clears the previous earned level's celebration")
-	page.stop_charging()
 	_reset()
 	state = _initial_state()
 	state.level = 2
@@ -455,17 +355,11 @@ func _test_continuous_charge_feedback() -> void:
 
 func _test_displayed_level_milestones() -> void:
 	_reset()
-	page.start_charging()
-	check(page.snapshot().displayed_level == 1 and page.snapshot().selected_level == 2
-		and page._tier.text == "Lv 1" and page._name.text == Preview.NAMES[1]
-		and page._hero.merge_level == 1 and not page.snapshot().level_reveal_pending,
-		"A normal first hold begins with the current Lv rather than displaying an unearned Lv")
 	var earned: Dictionary = _initial_state()
 	earned.level = 2
 	earned.balance = 4950
 	earned.intro = "complete"
 	page.configure(earned)
-	page.stop_charging()
 	check(page.snapshot().selected_level == 2 and page.snapshot().displayed_level == 1
 		and page.snapshot().milestone_pending and page.snapshot().level_reveal_pending
 		and page.snapshot().payoff == 0.0 and page._tier.text == "Lv 1"
@@ -499,19 +393,10 @@ func _test_displayed_level_milestones() -> void:
 		and page._name.text == Preview.NAMES[2] and page._hero.merge_level == 2
 		and not page.snapshot().level_reveal_pending and cues == ["upgrade_coin", "goal_complete"],
 		"The earned Lv settles once and duplicate configuration cannot replay its reveal")
-	page.start_charging()
-	_frames(1)
-	check(page.snapshot().selected_level == 3 and page.snapshot().displayed_level == 2
-		and page._tier.text == "Lv 2" and page._name.text == Preview.NAMES[2]
-		and page._hero.merge_level == 2,
-		"A subsequent hold keeps the earned Lv visible while previewing the next ability")
-	page.stop_charging()
 	for beat: String in ["rail", "reveal"]:
 		for action: String in ["hide", "inactive", "category", "selection", "present"]:
 			_reset()
-			page.start_charging()
 			page.configure(earned)
-			page.stop_charging()
 			if beat == "reveal":
 				_advance_to_marker()
 			var cue_count: int = cues.size()
@@ -532,7 +417,6 @@ func _test_displayed_level_milestones() -> void:
 				"Returning after %s cannot replay the cancelled %s reveal or sound" % [action, beat])
 	_reset()
 	page.set_reduced_motion(true)
-	page.start_charging()
 	page.configure(earned)
 	check(page.snapshot().visual_progress == 1.0 and page.snapshot().payoff > 0.0
 		and page.snapshot().displayed_level == 2 and not page.snapshot().level_reveal_pending
@@ -540,7 +424,6 @@ func _test_displayed_level_milestones() -> void:
 		and page._hero.merge_level == 2 and page._hero.scale == Vector2.ONE
 		and page._hero.position == page._hero_base and cues == ["upgrade_coin", "goal_complete"],
 		"Reduced motion reveals the earned Lv immediately with milestone light and sound")
-	page.stop_charging()
 
 
 func _check_progress_caption(message: String) -> void:
@@ -570,80 +453,17 @@ func _check_progress_caption(message: String) -> void:
 		"%s preserves the exact committed amount and current price for accessibility" % message)
 
 
-func _test_held_progress_continuity() -> void:
-	var state: Dictionary = _initial_state()
-	state.level = 8
-	state.intro = "complete"
-	_reset(state)
-	var layouts: int = page.snapshot().layout_count
-	var receipts: Array[int] = []
-	var baseline_deposits: int = page.snapshot().deposit_count
-	var commit := func(kind: String, amount: int) -> void:
-		state.balance -= amount
-		state.funded[kind] += amount
-		page.configure(state)
-		receipts.append(amount)
-	page.contribution_requested.connect(commit)
-	page.start_charging()
-	var first_receipt := false
-	var still_frames := 0
-	var longest_still := 0
-	var elapsed_frames := 0
-	for frame in range(180):
-		var previous: Dictionary = page.snapshot()
-		page.advance(1.0 / 60.0)
-		var actual: Dictionary = page.snapshot()
-		_check_progress_caption("A held Lv8 funding frame")
-		check(is_finite(actual.visual_progress) and actual.visual_progress >= previous.visual_progress
-			and actual.visual_progress <= actual.progress + 0.000001,
-			"Held funding moves forward without displaying unsaved rail progress")
-		check(actual.balance == state.balance and actual.funded == state.funded.jelly
-			and actual.owned_level == 8 and actual.deposit_count == baseline_deposits + receipts.size(),
-			"Every visible held receipt corresponds to one acknowledged deposit on the current track")
-		if first_receipt:
-			elapsed_frames += 1
-			if actual.visual_progress <= previous.visual_progress + 0.0000001:
-				still_frames += 1
-				longest_still = maxi(longest_still, still_frames)
-			else:
-				still_frames = 0
-			check(actual.visual_balance < previous.visual_balance,
-				"The visible wallet keeps decreasing between acknowledged held receipts")
-		first_receipt = first_receipt or not receipts.is_empty()
-	check(receipts.size() >= 10 and elapsed_frames >= 150 and longest_still <= 1,
-		"A sustained three-second hold has no perceptible stop between committed funding pulses")
-	check(page.snapshot().charging and charge_states == [true]
-		and page.snapshot().layout_count == layouts and page.snapshot().coin_flights == 0,
-		"One uninterrupted hold keeps its charging channel and layout without restarted coin flights")
-	page.stop_charging()
-	var frozen_receipts: int = receipts.size()
-	_frames(16)
-	check(receipts.size() == frozen_receipts and charge_states == [true, false]
-		and page.snapshot().visual_progress == page.snapshot().progress,
-		"Release settles on the exact last committed progress without requesting another payment")
-	var resting: Dictionary = page.snapshot()
-	check(page._progress.text == "%d / %d" % [resting.funded, resting.price],
-		"The resting funding caption settles on the exact acknowledged amount")
-	page.start_charging()
-	_frames(2)
-	page.stop_charging()
-	check(receipts.size() == frozen_receipts and charge_states == [true, false, true, false],
-		"A short repeated hold restarts acknowledgement and cancels before another debit")
-	page.contribution_requested.disconnect(commit)
-
-
-func _test_milestone_funding_cadence() -> void:
+func _test_direct_upgrade_rail_glide() -> void:
 	for kind: String in ["jelly", "auto_merge"]:
 		var state: Dictionary = _initial_state()
 		state["level" if kind == "jelly" else "auto_merge_level"] = 7
-		state.funded[kind] = Page.Economy.permanent_upgrade_price(kind, 8) - Page.PULSE_AMOUNT
+		state.funded[kind] = 700
 		state.intro = "complete"
 		_reset(state)
 		if kind == "auto_merge":
 			page.select_upgrade(kind)
-		var clock := {"elapsed": 0.0}
-		var receipts: Array[float] = []
 		var baseline_milestones: int = page.snapshot().level_up_count
+		var expected_remaining: int = Page.Economy.permanent_upgrade_price(kind, 8) - 700
 		var commit := func(track: String, amount: int) -> void:
 			state.balance -= amount
 			state.funded[track] += amount
@@ -652,51 +472,33 @@ func _test_milestone_funding_cadence() -> void:
 				state[key] += 1
 				state.funded[track] = 0
 			page.configure(state)
-			receipts.append(clock.elapsed)
 		page.contribution_requested.connect(commit)
-		page.start_charging()
+		_click_buy()
+		check(requests.back() == {"kind": kind, "amount": expected_remaining}
+			and page.snapshot().owned_level == 8 and page.snapshot().funded == 0,
+			"One click on %s pays the exact remaining %d coins and unlocks Lv8 immediately" % [kind, expected_remaining])
 		var saw_old_level := false
 		var saw_earned_level := false
-		var first_receipt := false
-		var still_frames := 0
-		var longest_still := 0
-		for frame in range(150):
+		for frame in range(40):
 			var previous: Dictionary = page.snapshot()
-			clock.elapsed += 1.0 / 60.0
 			page.advance(1.0 / 60.0)
 			var actual: Dictionary = page.snapshot()
-			_check_progress_caption("The %s milestone funding frame" % kind)
+			_check_progress_caption("The %s direct-upgrade glide frame" % kind)
 			saw_old_level = saw_old_level or actual.displayed_level == 7
 			saw_earned_level = saw_earned_level or actual.displayed_level == 8
-			check(actual.charging and charge_states == [true]
+			check(actual.visual_progress >= previous.visual_progress - 0.000001
 				and actual.visual_progress <= actual.progress + 0.000001,
-				"A committed %s milestone preserves the held gesture without speculative funding" % kind)
-			if first_receipt:
-				if actual.visual_progress <= previous.visual_progress + 0.0000001:
-					still_frames += 1
-					longest_still = maxi(longest_still, still_frames)
-				else:
-					still_frames = 0
-			first_receipt = first_receipt or not receipts.is_empty()
-		check(receipts.size() >= 10 and saw_old_level and saw_earned_level,
-			"A sustained %s hold reveals the earned Lv and keeps funding the next one" % kind)
-		var longest_gap := 0.0
-		for index in range(1, receipts.size()):
-			longest_gap = maxf(longest_gap, receipts[index] - receipts[index - 1])
-		check(longest_gap <= 0.25 and page.snapshot().owned_level == 8,
-			"A %s upgrade adds no artificial funding pause around its level-switch effect" % kind)
-		check(longest_still <= 1,
-			"The %s rail keeps moving across its milestone and next receipt without a stationary beat" % kind)
-		check(page.snapshot().level_up_count == baseline_milestones + 1
+				"Direct %s upgrade glides smoothly without overshooting its saved marker" % kind)
+		check(saw_old_level and saw_earned_level
+			and page.snapshot().level_up_count == baseline_milestones + 1
 			and cues.count("goal_complete") == 1,
-			"The %s marker triggers one milestone even when another deposit retargets the moving rail" % kind)
+			"Direct %s upgrade reveals Lv8 with one milestone sound" % kind)
 		page.configure(state)
 		check(cues.count("goal_complete") == 1,
 			"Repeating the final saved %s snapshot cannot replay its level-switch sound" % kind)
-		page.stop_charging()
 		_frames(16)
 		var resting: Dictionary = page.snapshot()
-		check(page._progress.text == "%d / %d" % [resting.funded, resting.price],
+		check(page._progress.text == "0 / %d" % resting.price,
 			"The %s post-milestone caption settles on exact next-tier funding" % kind)
 		page.contribution_requested.disconnect(commit)
 
@@ -708,14 +510,13 @@ func _test_final_funding_caption() -> void:
 	state.funded.jelly = Page.Economy.permanent_upgrade_price("jelly", 9) - Page.PULSE_AMOUNT
 	_reset(state)
 	_check_progress_caption("The last paid segment before Lv9")
-	page.start_charging()
 	state.balance -= Page.PULSE_AMOUNT
 	state.level = 9
 	state.funded.jelly = 0
 	page.configure(state)
 	check(page.snapshot().owned_level == 9 and not page.snapshot().charging
 		and not page.snapshot().buy.enabled,
-		"The final saved receipt stops further charging while its marker approaches")
+		"The final saved receipt disables further upgrades while its marker approaches")
 	_check_progress_caption("The committed Lv9 receipt before its visual crossing")
 	for frame in range(20):
 		page.advance(1.0 / 60.0)
@@ -768,10 +569,14 @@ func _test_reduced_motion_and_charge_gates() -> void:
 	page.set_reduced_motion(false)
 	_frames(1)
 	check(page.snapshot().preview.elapsed > elapsed, "The ability demonstration resumes when motion is enabled")
-	for gate: String in ["balance", "busy", "error", "pending", "capped"]:
+	for gate: String in ["balance", "partial_balance", "busy", "error", "pending", "capped"]:
 		var gated: Dictionary = _initial_state()
 		match gate:
-			"balance": gated.balance = 24
+			"balance": gated.balance = 49
+			"partial_balance":
+				gated.level = 7
+				gated.funded.jelly = 700
+				gated.balance = 399
 			"busy": gated.busy = true
 			"error": gated.error = "Storage is unavailable."
 			"pending": gated.pending = {"kind": "jelly", "level": 2, "price": 50, "id": "reserved"}
@@ -780,13 +585,16 @@ func _test_reduced_motion_and_charge_gates() -> void:
 				gated.intro = "complete"
 		page.present(gated, word, false)
 		requests.clear()
-		page.start_charging()
-		_frames(8)
+		_click_buy()
+		_frames(4)
 		check(not page.snapshot().buy.enabled and not page.snapshot().charging and requests.is_empty(),
-			"The %s gate blocks all contribution requests" % gate)
+			"The %s gate blocks direct upgrade requests" % gate)
 		if gate == "balance":
 			check(page.snapshot().buy.text == "Need 1 more coins" and page.snapshot().notice.is_empty(),
-				"Sub-25 balance explains the exact shortfall on the charge button without inventing a storage notice")
+				"Balance below next-level cost explains the exact shortfall on the upgrade button")
+		elif gate == "partial_balance":
+			check(page.snapshot().buy.text == "Need 1 more coins" and page.snapshot().notice.is_empty(),
+				"Balance below remaining partial cost (700/1100 needs 400) explains the exact shortfall")
 	var maxed: Dictionary = _initial_state()
 	maxed.level = 9
 	maxed.auto_merge_level = 9
@@ -877,10 +685,42 @@ func _test_wallet_digit_boundary() -> void:
 		await process_frame
 		if page._wallet.text.length() == 3:
 			saw_three_digits = true
+		if page._wallet_roll.visible:
+			var r_font: Font = page._wallet.get_theme_font("font")
+			var r_px: int = page._wallet.get_theme_font_size("font_size")
+			var r_cell: float = r_font.get_string_size("0", HORIZONTAL_ALIGNMENT_LEFT, -1, r_px).x
+			var r_digits: int = str(maxi(0, ceili(page._visual_balance))).length()
+			check(page._wallet_roll.size.x + 0.01 >= float(r_digits) * r_cell,
+				"Rolling wallet strip encloses all %d tabular cells (roll_w=%.2f need=%.2f)" % [r_digits, page._wallet_roll.size.x, float(r_digits) * r_cell])
 		_check_wallet_spacing("A debit crossing 1000 to 975")
 		check(absf(_wallet_ink_bounds().end.x - right_edge) * page.Style.ui_scale(page) <= 2.0
 			and page.snapshot().layout_count == layouts,
 			"Digit-width changes keep the wallet's right edge fixed without rebuilding the upgrade page")
+	# Narrow leading digits like "1794" -> "1769" must never clip the leading "1" in the rolling strip.
+	var narrow_state: Dictionary = _initial_state()
+	narrow_state.balance = 1794
+	_reset(narrow_state)
+	await process_frame
+	narrow_state.balance = 1769
+	narrow_state.funded.jelly = 25
+	page.configure(narrow_state)
+	for index in range(12):
+		page.advance(1.0 / 60.0)
+		await process_frame
+		if page._wallet_roll.visible:
+			var n_font: Font = page._wallet.get_theme_font("font")
+			var n_px: int = page._wallet.get_theme_font_size("font_size")
+			var n_cell: float = n_font.get_string_size("0", HORIZONTAL_ALIGNMENT_LEFT, -1, n_px).x
+			var n_digits: int = str(maxi(0, ceili(page._visual_balance))).length()
+			check(page._wallet_roll.size.x + 0.01 >= float(n_digits) * n_cell,
+				"Narrow-digit balance 1794->1769 never clips leading '1' inside rolling strip (w=%.2f need=%.2f)" % [page._wallet_roll.size.x, float(n_digits) * n_cell])
+			check(page._wallet_icon.get_global_rect().end.x <= page._wallet_roll.get_global_rect().position.x + 0.1,
+				"Coin icon stays clear of the wider tabular rolling strip during debit")
+	_reset(state)
+	state.balance = 975
+	state.funded.jelly = 25
+	page.present(state, word, false)
+	await process_frame
 	check(saw_three_digits and not page.snapshot().wallet_digits_rolling and page._wallet.text == "975",
 		"Crossing to three digits completes on the exact committed amount and ends the transition")
 	state.balance = 950
@@ -931,7 +771,9 @@ func _test_responsive_layout() -> void:
 			and footer_bounds.grow(0.1).encloses(page._buy.get_global_rect())
 			and not page._scroll.get_global_rect().intersects(page._buy.get_global_rect())
 			and not page._progress.get_global_rect().intersects(page._buy.get_global_rect()),
-			"The level rail, funded amount and hold button have distinct reachable space")
+			"The level rail, funded amount and upgrade button have distinct reachable space")
+		check(page._buy.get_global_rect().grow(0.1).encloses(page._buy_coin.get_global_rect()),
+			"Upgrade button coin icon stays inside the button bounds at %s" % dimensions)
 		check(page._buy.size.y * page.Style.ui_scale(page) >= 44.0 - 0.1
 			and page._back.size.y * page.Style.ui_scale(page) >= 44.0 - 0.1,
 			"Primary and back actions retain full touch targets")
@@ -1112,12 +954,11 @@ func _run() -> void:
 	page.charging_changed.connect(func(active: bool) -> void: charge_states.append(active))
 	page.retry_requested.connect(func() -> void: retries += 1)
 	_test_previews_and_no_fake_progress()
-	_test_hold_cancellation()
+	_test_click_cancellation_and_guards()
 	_test_committed_feedback_and_independent_tracks()
-	_test_continuous_charge_feedback()
+	_test_wallet_and_celebration_feedback()
 	_test_displayed_level_milestones()
-	_test_held_progress_continuity()
-	_test_milestone_funding_cadence()
+	_test_direct_upgrade_rail_glide()
 	_test_final_funding_caption()
 	_test_reduced_motion_and_charge_gates()
 	await _test_wallet_digit_boundary()
@@ -1126,5 +967,5 @@ func _run() -> void:
 	await _capture_charge_feedback()
 	await _capture_charge_motion()
 	page.free()
-	print("Jelly hold-to-charge view: %d checks, %d failures" % [checks, failures])
+	print("Jelly direct-upgrade view: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)

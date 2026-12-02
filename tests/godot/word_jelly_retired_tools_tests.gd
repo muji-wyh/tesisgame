@@ -68,7 +68,7 @@ func _test_natural_rewards_and_clock() -> void:
 	var challenge = make_model("challenge")
 	challenge.stage_run.advance(20.0)
 	check(is_equal_approx(challenge.stage_run.grant_challenge_time("retire-tools:earned-goal", 10), 10.0)
-		and is_equal_approx(challenge.stage_run.remaining, 80.0),
+		and is_equal_approx(challenge.stage_run.remaining, Catalog.CHALLENGE_SECONDS - 10.0),
 		"Challenge goal-earned time remains intact and is not the retired paid extension")
 
 

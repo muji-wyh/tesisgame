@@ -153,7 +153,7 @@ func test_challenge_pressure_and_blocked_top() -> void:
 		check(model.collect(int(tile.id)), "A timed Challenge accepts a committed pickup")
 		model.step(Model.COLLECT_SECONDS)
 	check(model.stage_run.outcome.is_empty() and model.stage_run.challenge_pressure().level == 2
-		and model._words.size() == 4 and model.fall_speed_scale > 1.0 and model.spawn_interval < 20.0,
+		and model._words.size() == 5 and model.fall_speed_scale > 1.0 and model.spawn_interval < 20.0,
 		"Finishing the full Challenge stage changes active supply variety, incoming speed and cadence")
 	check(not model.can_activate_powerup("extra_time"), "Challenge goals, not purchases, grant extra time")
 	model.cells.clear()
@@ -258,39 +258,40 @@ func test_clear_slow_notice_then_sweep() -> void:
 
 
 func test_challenge_goal_time() -> void:
-	var model = make_model(90.0, true)
+	var model = make_model(Catalog.CHALLENGE_SECONDS, true)
 	var attempt = model.stage_run
-	check(attempt.remaining == 90.0 and not attempt.can_add_time(),
-		"A survival Challenge starts at the hard ninety-second cap without a paid-time purchase")
+	check(attempt.remaining == Catalog.CHALLENGE_SECONDS and not attempt.can_add_time(),
+		"A survival Challenge starts at the hard seventy-five-second cap without a paid-time purchase")
 	attempt.advance(20.25)
 	var initial: Array = attempt.snapshot().practice
 	var first: Dictionary = initial[0]
-	check(initial.size() == 3 and first.required == 1 and not first.mastered,
-		"The first Challenge stage presents a complete batch of three one-word targets")
-	check(attempt.record_collection("goal:first", str(first.word_id)) and is_equal_approx(attempt.remaining, 69.75)
+	check(initial.size() == 4 and first.required == 1 and not first.mastered,
+		"The first Challenge stage presents a complete batch of four one-word targets")
+	check(attempt.record_collection("goal:first", str(first.word_id)) and is_equal_approx(attempt.remaining, 54.75)
 		and is_equal_approx(attempt.take_time_bonus(), 0.0),
 		"Completing one word progresses the batch without farming individual time refunds")
 	check(not attempt.record_collection("goal:first", str(first.word_id))
-		and attempt.take_time_bonus() == 0.0 and is_equal_approx(attempt.remaining, 69.75),
+		and attempt.take_time_bonus() == 0.0 and is_equal_approx(attempt.remaining, 54.75),
 		"A repeated collection receipt cannot repeat the goal or its time reward")
 	check(attempt.challenge_stage == 1 and attempt.snapshot().pressure.level == 1,
 		"Completing just one target cannot skip to the next Challenge stage")
 	attempt.record_collection("goal:ordinary", str(first.word_id))
-	check(is_equal_approx(attempt.remaining, 69.75) and attempt.take_time_bonus() == 0.0,
+	check(is_equal_approx(attempt.remaining, 54.75) and attempt.take_time_bonus() == 0.0,
 		"An already completed target cannot randomly grant time on further pickups")
 	attempt.record_collection("goal:second", str(initial[1].word_id))
-	check(is_equal_approx(attempt.remaining, 69.75) and attempt.challenge_stage == 1,
-		"The second completed word still waits for the entire batch before returning time")
 	attempt.record_collection("goal:third", str(initial[2].word_id))
-	check(is_equal_approx(attempt.remaining, 81.75) and attempt.take_time_bonus() == 12.0,
-		"The entire first batch owns exactly one twelve-second refund")
+	check(is_equal_approx(attempt.remaining, 54.75) and attempt.challenge_stage == 1,
+		"Partial batch completion still waits for the entire batch before returning time")
+	attempt.record_collection("goal:fourth", str(initial[3].word_id))
+	check(is_equal_approx(attempt.remaining, 64.75) and attempt.take_time_bonus() == 10.0,
+		"The entire first batch owns exactly one ten-second refund")
 	var next: Array = attempt.snapshot().practice.filter(func(goal: Dictionary) -> bool: return int(goal.stage) == 2)
-	check(attempt.challenge_stage == 2 and next.size() == 4 and attempt.challenge_pressure().fall_speed_scale > 1.0
-		and attempt.challenge_pressure().spawn_interval < 20.0,
-		"Only all three finished targets start Stage 2, which has more targets and harder actual supply")
+	check(attempt.challenge_stage == 2 and next.size() == 5 and attempt.challenge_pressure().fall_speed_scale > 1.0
+		and attempt.challenge_pressure().spawn_interval < 9.0,
+		"Only all four finished targets start Stage 2, which has more targets, higher quotas and harder supply")
 	attempt.advance(0.1)
-	check(is_equal_approx(attempt.remaining, 81.65), "The batch extension survives the next fractional timer tick exactly")
-	attempt.advance(81.65)
+	check(is_equal_approx(attempt.remaining, 64.65), "The batch extension survives the next fractional timer tick exactly")
+	attempt.advance(64.65)
 	check(attempt.check_deadline() and attempt.outcome == "timeout" and attempt.stars_now() == 0,
 		"An expired Challenge really ends in Game Over without a stage clear or stars")
 
@@ -323,16 +324,17 @@ func test_level_weighted_goals() -> void:
 		check(not attempt.record_collection("weighted:invalid:%d" % invalid, str(word.id), invalid)
 			and not attempt.error.is_empty() and attempt.snapshot() == before,
 			"Invalid collection levels cannot mutate objective progress")
-	var challenge = make_model(90.0, true)
+	var challenge = make_model(Catalog.CHALLENGE_SECONDS, true)
 	attempt = challenge.stage_run
 	attempt.challenge_stage = 3
 	attempt._challenge_goals.clear()
 	attempt._append_challenge_stage()
 	attempt.advance(20.0)
 	var first: Dictionary = attempt.snapshot().practice[0]
+	var expected_rem: float = Catalog.CHALLENGE_SECONDS - 20.0 * attempt.challenge_clock_rate()
 	check(attempt.record_collection("weighted:challenge", str(first.word_id), 3)
-		and attempt.snapshot().practice[0].current == 1 and attempt.snapshot().practice[0].mastered
-		and attempt.remaining == 70.0 and attempt.take_time_bonus() == 0.0,
+		and attempt.snapshot().practice[0].current == int(first.required) and attempt.snapshot().practice[0].mastered
+		and is_equal_approx(attempt.remaining, expected_rem) and attempt.take_time_bonus() == 0.0,
 		"One higher-level Jelly completes its actual word quota without farming time or other targets")
 	check(attempt.challenge_stage == 3 and attempt.collection_count == 3,
 		"Excess units neither complete other words nor skip a Challenge batch")
@@ -340,21 +342,21 @@ func test_level_weighted_goals() -> void:
 
 func test_challenge_feedback_generation() -> void:
 	for event: String in ["challenge_time_awarded", "challenge_stage_reached"]:
-		var model = make_model(90.0, true)
+		var model = make_model(Catalog.CHALLENGE_SECONDS, true)
 		var goals: Array = model.stage_run.snapshot().practice
 		var evidence: Array[String] = []
 		var record_word: Callable = func(receipt: String, _ids: Array[String], _correct: bool) -> void:
 			evidence.append(receipt)
 		model.word_attempted.connect(record_word)
-		for index in range(2):
+		for index in range(goals.size() - 1):
 			var tile: Dictionary = ready_word(model, model.stage_run.words[index], index)
-			check(model.collect(int(tile.id)), "Prepare the first two actual Challenge goals")
+			check(model.collect(int(tile.id)), "Prepare the opening Challenge goals")
 			model.step(Model.COLLECT_SECONDS)
 		model.stage_run.advance(5.0)
 		var replace_round: Callable = func(_value: float) -> void:
 			check(model.configure(words.slice(0, 3), 3, 73), "A feedback listener can replace its completed round")
 		model.connect(event, replace_round)
-		var last: Dictionary = ready_word(model, model.stage_run.words[2], 2)
+		var last: Dictionary = ready_word(model, model.stage_run.words[goals.size() - 1], goals.size() - 1)
 		check(model.collect(int(last.id)), "Commit the last goal before its feedback replaces the round")
 		model.step(Model.COLLECT_SECONDS)
 		check(evidence.size() == goals.size(), "Committed learning evidence precedes Challenge feedback callbacks")

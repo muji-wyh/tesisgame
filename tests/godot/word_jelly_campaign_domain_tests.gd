@@ -379,7 +379,8 @@ func _test_exact_replay_recipes() -> void:
 	var challenge_replay: Dictionary = _catalog.rebuild_plan(challenge_recipe, pool)
 	check(challenge_replay.get("ok", false) and challenge_replay.kind == "challenge"
 		and challenge_replay.word_ids == challenge.word_ids and challenge_replay.goals.is_empty()
-		and float(challenge_replay.seconds) == 90.0, "Survival candidate recipes retain their ninety-second starting clock")
+		and float(challenge_replay.seconds) == _catalog.CHALLENGE_SECONDS,
+		"Survival candidate recipes retain their seventy-five-second starting clock")
 
 
 func _test_star_weighted_clear_quotes() -> void:
@@ -558,22 +559,23 @@ func _test_deadline_ties_and_terminal_outcomes() -> void:
 func _test_challenge_pressure() -> void:
 	var plan: Dictionary = _plan(0, true)
 	check(plan.get("ok", false) and plan.kind == "challenge" and plan.number == 0
-		and plan.words.size() == 16 and plan.goals.is_empty() and float(plan.seconds) == 90.0,
-		"Challenge recipes contain sixteen candidates and a ninety-second starting deadline")
+		and plan.words.size() == 16 and plan.goals.is_empty() and float(plan.seconds) == _catalog.CHALLENGE_SECONDS,
+		"Challenge recipes contain sixteen candidates and a seventy-five-second starting deadline")
 	var run = _run_script.new()
 	check(run.configure(plan), "Configure the timed Challenge domain")
 	var start: Dictionary = run.challenge_pressure()
-	check(start.level == 1 and start.word_limit == 3 and is_equal_approx(float(start.spawn_interval), 12.0)
-		and is_equal_approx(float(start.fall_speed_scale), 1.0) and run.words_for_pressure().size() == 3,
-		"Challenge starts with three word kinds and a twelve-second cadence before gradual acceleration")
+	check(start.level == 1 and start.word_limit == 4 and is_equal_approx(float(start.spawn_interval), 9.0)
+		and is_equal_approx(float(start.fall_speed_scale), 1.0)
+		and is_equal_approx(float(start.clock_rate), 1.0) and run.words_for_pressure().size() == 4,
+		"Challenge starts briskly with four word kinds, nine-second cadence and 1.0x clock drain")
 	var receipt: int = 0
 	for goal: Dictionary in run.snapshot().practice:
 		run.record_collection("pressure:%d" % receipt, str(goal.word_id))
 		receipt += 1
-		if receipt < 3:
+		if receipt < 4:
 			check(run.challenge_stage == 1, "A partial target batch cannot advance the Challenge stage")
 	var next: Dictionary = run.challenge_pressure()
-	check(next.level == 2 and next.word_limit == 4 and run.words_for_pressure().size() == 4
+	check(next.level == 2 and next.word_limit == 5 and run.words_for_pressure().size() == 5
 		and float(next.spawn_interval) < float(start.spawn_interval)
 		and float(next.fall_speed_scale) > float(start.fall_speed_scale),
 		"The complete first target batch grows active variety, actual falling speed and supply pressure")
@@ -582,9 +584,18 @@ func _test_challenge_pressure() -> void:
 		"A duplicate committed challenge pickup cannot raise pressure twice")
 	for stage in range(2, 15):
 		var stage_goals: Array = run.snapshot().practice.filter(func(goal: Dictionary) -> bool: return int(goal.stage) == stage)
-		check(stage_goals.size() == mini(3 + stage - 1, 8)
-			and stage_goals.all(func(goal: Dictionary) -> bool: return int(goal.required) == mini(5, 1 + floori(float(stage - 1) / 4.0))),
-			"Every Challenge stage owns a readable batch and gradually bounded per-word quota")
+		var expected_words: int = mini(4 + floori(float((stage - 1) * 3) / 2.0), 8)
+		var expected_base: int = _run_script.challenge_word_quota(stage)
+		var expected_elite: int = _run_script.challenge_elite_word_count(stage, expected_words)
+		check(stage_goals.size() == expected_words
+			and stage_goals.all(func(goal: Dictionary) -> bool:
+				return int(goal.required) >= expected_base and int(goal.required) <= mini(9, expected_base + 1)),
+			"Every Challenge stage owns a readable batch with escalating base and elite quotas")
+		if expected_elite > 0:
+			var elite_rows: int = stage_goals.filter(func(goal: Dictionary) -> bool:
+				return int(goal.required) == mini(9, expected_base + 1)).size()
+			check(elite_rows == expected_elite,
+				"Stage %d applies exactly %d elite +1 focus word quotas" % [stage, expected_elite])
 		for goal: Dictionary in stage_goals:
 			for index in range(int(goal.required)):
 				run.record_collection("pressure:%d" % receipt, str(goal.word_id))
@@ -593,12 +604,21 @@ func _test_challenge_pressure() -> void:
 	var late: Dictionary = run.challenge_pressure()
 	check(late.level == 15 and late.word_limit == 8 and run.words_for_pressure().size() == 8
 		and float(late.spawn_interval) >= 3.0 and float(late.spawn_interval) < float(next.spawn_interval)
-		and float(late.fall_speed_scale) <= 2.2 and float(late.fall_speed_scale) > float(next.fall_speed_scale),
-		"Later Challenge stages reach bounded variety, faster supply and a safe real fall-speed ceiling")
+		and float(late.fall_speed_scale) <= 2.2 and float(late.fall_speed_scale) > float(next.fall_speed_scale)
+		and float(late.clock_rate) > 1.7 and float(late.clock_rate) <= 1.85,
+		"Later Challenge stages reach bounded variety, faster supply, high fall speed and accelerated clock drain")
 	var state: Dictionary = run.snapshot()
+	var late_offset: int = (15 - 3) * 2 % 16
+	var expected_window: Array = []
+	for idx in range(8):
+		expected_window.append(plan.words[(idx + late_offset) % 16])
 	check(int(state.get("collection_count", -1)) == receipt and state.get("pressure", {}) == late
-		and run.words_for_pressure() == plan.words.slice(9, 16) + plan.words.slice(0, 1),
-		"Challenge keeps all sixteen reviewed candidates while rotating a bounded eight-word active window")
+		and run.words_for_pressure() == expected_window,
+		"Challenge keeps all sixteen reviewed candidates while briskly rotating a bounded eight-word active window")
+	var rem_before_drain: float = run.remaining
+	run.advance(2.0)
+	check(is_equal_approx(rem_before_drain - run.remaining, 2.0 * float(late.clock_rate)),
+		"High Challenge stages drain survival time faster in proportion to clock_rate")
 	run.advance(5000.0)
 	check(run.outcome.is_empty() and run.check_deadline() and run.outcome == "timeout" and run.remaining == 0.0
 		and run.stars_now() == 0 and run.snapshot().stars == 0,
@@ -613,9 +633,10 @@ func _test_challenge_pressure() -> void:
 	run._append_challenge_stage()
 	for stage in range(31, 34):
 		var batch: Array = run.snapshot().practice.filter(func(goal: Dictionary) -> bool: return int(goal.stage) == stage)
-		check(batch.size() == 8 and batch.all(func(goal: Dictionary) -> bool: return int(goal.required) == 5)
-			and run.challenge_pressure().spawn_interval == 3.0 and run.full_warning_seconds() == 6.0,
-			"Late Challenge remains survival pressure, not an ever-growing sixteen-word repetition grind")
+		check(batch.size() == 8 and batch.all(func(goal: Dictionary) -> bool: return int(goal.required) in [7, 8])
+			and run.challenge_pressure().spawn_interval == 3.0 and run.full_warning_seconds() == 6.0
+			and is_equal_approx(float(run.challenge_pressure().clock_rate), 1.85),
+			"Late Challenge caps cleanly at 8 active words, 7-8 quotas, 3s supply and 1.85x clock drain")
 		for goal: Dictionary in batch:
 			for index in range(int(goal.required)):
 				run.record_collection("late:%d" % receipt, str(goal.word_id))

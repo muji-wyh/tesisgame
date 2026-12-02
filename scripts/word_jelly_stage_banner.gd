@@ -106,11 +106,25 @@ func set_stage(state: Dictionary, celebrate: bool = false) -> void:
 	if celebrate:
 		_elapsed = 0.0
 		_card_duration = DURATION
-		_entry = not state.get("complete", false) and state.get("kind", "") in ["main", "challenge"]
+		var c_stage: int = int(state.get("challenge_stage", 1))
+		var is_challenge_mid_wave: bool = state.get("kind") == "challenge" and c_stage > 1
+		_entry = not state.get("complete", false) and not is_challenge_mid_wave and state.get("kind", "") in ["main", "challenge"]
 		if state.get("kind") == "challenge":
-			var c_stage: int = int(state.get("challenge_stage", 1))
-			_title.text = "Bonus wave!" if c_stage % 5 == 0 else "Challenge"
-			_detail.text = "Stage %d · 2× Treasure" % c_stage if c_stage % 5 == 0 else "Stage %d" % c_stage
+			var clock_rate: float = float(state.get("pressure", {}).get("clock_rate", 1.0))
+			var rate_text: String = ("%.2f" % clock_rate).trim_suffix("0").trim_suffix(".")
+			var speed_tag: String = " · %s× Clock" % rate_text if clock_rate > 1.01 else ""
+			if c_stage % 5 == 0:
+				_title.text = "Bonus wave!"
+				_title.add_theme_color_override("font_color", Style.GOOD)
+				_detail.text = "Stage %d · 2× Treasure%s" % [c_stage, speed_tag]
+			elif c_stage > 1:
+				_title.text = "Speed Up!" if c_stage == 3 else "Rush Wave!" if c_stage >= 6 else "Wave %d!" % c_stage
+				_title.add_theme_color_override("font_color", Color("#b86b18") if clock_rate >= 1.24 else Style.INK)
+				_detail.text = "Stage %d%s" % [c_stage, speed_tag]
+			else:
+				_title.text = "Challenge"
+				_title.add_theme_color_override("font_color", Style.INK)
+				_detail.text = "Stage %d" % c_stage
 		else:
 			_title.text = "All words mastered!" if state.get("complete", false) else "Stage %d" % state.number
 			var profile: String = str(state.get("profile", ""))
@@ -476,8 +490,15 @@ func _update_label() -> void:
 			pixels = maxi(1, floori(float(pixels) * _label.size.x / measured))
 		_label.add_theme_font_size_override("font_size", pixels)
 		_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		_fill_style.bg_color = Color("#7bbcaf") if _timer_ratio() > 0.60 else Color("#8cb9cf") \
-			if _timer_ratio() > 0.30 else Color("#dba15c")
+		if _state.get("kind") == "challenge":
+			var rate: float = float(_state.get("pressure", {}).get("clock_rate", 1.0))
+			_fill_style.bg_color = Color("#c95a3d") if _timer_ratio() <= 0.25 or rate >= 1.45 \
+				else Color("#dba15c") if _timer_ratio() <= 0.45 or rate >= 1.24 \
+				else Color("#8cb9cf") if rate > 1.01 or _timer_ratio() <= 0.65 \
+				else Color("#7bbcaf")
+		else:
+			_fill_style.bg_color = Color("#7bbcaf") if _timer_ratio() > 0.60 else Color("#8cb9cf") \
+				if _timer_ratio() > 0.30 else Color("#dba15c")
 		return
 	_label.self_modulate.a = 1.0
 	_label.text = "Stage %d%s%d / %d mastered" % [_state.number, separator, _state.mastered, _state.total]

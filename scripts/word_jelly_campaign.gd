@@ -9,6 +9,7 @@ const Feel = preload("res://scripts/chest_feel.gd")
 const BossCatalog = preload("res://scripts/word_jelly_boss_catalog.gd")
 const Upgrades = preload("res://scripts/word_jelly_upgrades.gd")
 const Economy = preload("res://scripts/coin_economy.gd")
+const Wallet = preload("res://scripts/coin_wallet.gd")
 const RpgCatalog = preload("res://scripts/word_jelly_rpg_catalog.gd")
 const RpgStore = preload("res://scripts/word_jelly_rpg_store.gd")
 const RpgOverlay = preload("res://scripts/word_jelly_rpg_overlay.gd")
@@ -461,10 +462,14 @@ func _upgrade_audio(cue: String) -> void:
 func contribute_upgrade(kind: String, amount: int = 25, resume_pending: bool = false) -> void:
 	if _buying_upgrade or _app._page_hidden or starting or settling or not upgrades.visible \
 		or not upgrades._active or upgrades.is_offer() or not store.ready or not error.is_empty() \
-		or kind not in Store.UPGRADE_LEVEL_KEYS or amount != 25 \
+		or kind not in Store.UPGRADE_LEVEL_KEYS or amount < Wallet.PURCHASE_UNIT \
+		or amount % Wallet.PURCHASE_UNIT != 0 \
 		or store.upgrade_level(kind) >= Economy.MAX_UPGRADE_LEVEL:
 		return
 	var current: Dictionary = store.upgrade_state()
+	var remaining: int = Economy.permanent_upgrade_price(kind, store.upgrade_level(kind) + 1) - int(current.funded.get(kind, 0))
+	if amount > remaining:
+		return
 	if not resume_pending and (str(upgrades.snapshot().get("kind", "")) != kind \
 		or int(upgrades._state.get("level", 0)) != int(current.level) \
 		or int(upgrades._state.get("auto_merge_level", 0)) != int(current.auto_merge_level) \
@@ -656,14 +661,14 @@ func _upgrade_affordable() -> bool:
 	if not store.ready or not _app.coin_wallet.ready:
 		return false
 	var balance: int = _app.coin_wallet.balance
-	if balance < 25:
+	if balance < Wallet.PURCHASE_UNIT:
 		return false
 	var state: Dictionary = store.upgrade_state()
 	for kind: String in Store.UPGRADE_LEVEL_KEYS:
 		var owned: int = int(state.get(Store.UPGRADE_LEVEL_KEYS[kind], 1))
 		if owned < Economy.MAX_UPGRADE_LEVEL:
 			var remaining: int = Economy.permanent_upgrade_price(kind, owned + 1) - int(state.funded.get(kind, 0))
-			if remaining > 0 and balance >= mini(remaining, 50):
+			if remaining > 0 and balance >= remaining:
 				return true
 	if store.all_tracks_maxed() and store.prestige_rank() < Economy.MAX_PRESTIGE_RANK:
 		return balance >= Economy.prestige_price(store.prestige_rank() + 1)

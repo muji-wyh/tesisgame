@@ -231,7 +231,7 @@ const CHALLENGE_BOONS: Array[Dictionary] = [
 		"tag": "TIME",
 		"icon": "res://assets/images/ui/jelly-rpg/boon-chrono-flow.webp",
 		"accent": Color("#2a8c76"),
-		"desc": "+5.0s combo timer and +6 extra seconds refunded on every completed Challenge wave!"
+		"desc": "+5.0s combo timer and +4 extra seconds refunded on every completed Challenge wave!"
 	},
 	{
 		"id": "golden_cascade",

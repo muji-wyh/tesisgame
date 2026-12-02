@@ -2185,7 +2185,7 @@ func new_round(seed_value: int = -1, repeat_lesson: bool = false, adventure_id: 
 			if next_campaign.is_empty():
 				jelly_words = next_jelly_stages.words
 			else:
-				jelly_words = next_campaign.words.slice(0, 3) if next_campaign.kind == "challenge" else next_campaign.words
+				jelly_words = next_campaign.words.slice(0, 4) if next_campaign.kind == "challenge" else next_campaign.words
 		if not _active_jelly().configure(jelly_words, growth.learning_age(), Data.theme(model.theme_id), data.chests, reduced_motion, seed_value):
 			_rebuilding = false
 			_show_error(_active_jelly().game.error)
@@ -2343,7 +2343,7 @@ func _sync_stage_heading() -> void:
 func _challenge_stage_reached(stage: int) -> void:
 	_campaign.record_challenge_stage(stage)
 	_sync_stage_heading()
-	if stage >= 5 and stage % 5 == 0 and _mode_id == "word_jelly" and _word_jelly.game.stage_run != null:
+	if (stage == 3 or stage >= 5 and stage % 5 == 0) and _mode_id == "word_jelly" and _word_jelly.game.stage_run != null:
 		_word_jelly.set_stage_progress(_jelly_campaign_snapshot(), true)
 	if stage > 1 and not reduced_motion and not _round_id.is_empty() and _reward_confetti_allowed():
 		_sync_reward_confetti()
@@ -5107,7 +5107,12 @@ func _input(event: InputEvent) -> void:
 		if upgrade_accept and (_controller_holding_upgrade or _upgrade_charge_focused()):
 			if event.is_pressed():
 				if not event.is_echo() and not _controller_holding_upgrade and not _page_hidden:
-					_controller_accept()
+					if event is InputEventJoypadButton:
+						if not _controller_accept_needs_release:
+							_controller_accept_needs_release = true
+							_controller_accept()
+					else:
+						_controller_accept()
 			else:
 				_cancel_upgrade_charging()
 				if event is InputEventJoypadButton:
@@ -5317,11 +5322,7 @@ func _sync_controller_accept_startup() -> void:
 func _controller_accept() -> void:
 	var focused := get_viewport().gui_get_focus_owner()
 	if _upgrade_charge_focused():
-		if bool(_campaign.upgrades._state.get("retry", false)):
-			_campaign.upgrades.retry_saving()
-		else:
-			_controller_holding_upgrade = true
-			_campaign.upgrades.start_charging()
+		_campaign.upgrades.activate_primary_action()
 		return
 	if _jelly_rewards_shown and _is_jelly_mode() and _valid_focus(focused) and _jelly_rewards.is_chest_control(focused):
 		_controller_holding_jelly_chest = true

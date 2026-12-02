@@ -54,16 +54,17 @@ func _test_challenge_batch_time() -> void:
 		check(run.record_collection("difficulty:challenge:%d" % index, str(goals[index].word_id)),
 			"A real collected word completes its own Challenge objective")
 		if index == 0:
-			check(run.remaining == 60.0 and run.take_time_bonus() == 0.0,
+			check(is_equal_approx(run.remaining, 45.0) and run.take_time_bonus() == 0.0,
 				"Completing one word cannot repeatedly restore ten seconds")
-	check(run.challenge_stage == 2 and run.remaining == 72.0 and run.take_time_bonus() == 12.0,
-		"Completing the entire first batch grants one twelve-second headroom-bounded refund")
+	check(run.challenge_stage == 2 and is_equal_approx(run.remaining, 55.0) and run.take_time_bonus() == 10.0,
+		"Completing the entire first batch grants one ten-second headroom-bounded refund")
 	var before: float = run.remaining
 	run.record_collection("difficulty:challenge:0", str(goals[0].word_id))
 	check(run.remaining == before and run.take_time_bonus() == 0.0,
 		"An already paid batch cannot replay its time reward")
 	run.challenge_stage = 25
-	check(int(run.challenge_pressure().word_limit) <= 8, "Late batches keep a readable eight-word active window")
+	check(int(run.challenge_pressure().word_limit) <= 8 and float(run.challenge_pressure().clock_rate) > 1.5,
+		"Late batches keep a readable eight-word active window with accelerated survival clock drain")
 
 
 func _test_visible_boss_counters() -> void:

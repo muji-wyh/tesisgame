@@ -2291,7 +2291,8 @@ func step(delta: float) -> void:
 		if stage_clock:
 			consumed = minf(consumed, boss.next_boundary())
 		if stage_clock:
-			consumed = minf(consumed, maxf(0.0, stage_run.remaining))
+			var clock_rate: float = stage_run.challenge_clock_rate() if stage_run.kind == "challenge" else 1.0
+			consumed = minf(consumed, maxf(0.0, stage_run.remaining) / maxf(1.0, clock_rate))
 		if combo_running:
 			consumed = minf(consumed, maxf(0.0, _combo_remaining))
 		consumed = minf(consumed, _collection_batch_boundary())
@@ -2326,12 +2327,13 @@ func step(delta: float) -> void:
 			and (stage_run == null or not collection_batch_active() and not _has_pending_collection_commit())
 		var next_second: float = minf(full_warning_seconds(), floorf(full_elapsed + EPSILON) + 1.0)
 		var stage_tick_before: int = ceili(stage_run.remaining) if stage_clock and stage_run.remaining <= STAGE_WARNING_SECONDS + EPSILON else -1
+		var stage_clock_rate: float = stage_run.challenge_clock_rate() if stage_clock and stage_run.kind == "challenge" else 1.0
 		if stage_clock and stage_run.remaining > EPSILON and stage_run.remaining <= STAGE_WARNING_SECONDS + EPSILON:
 			var next_stage_tick: float = maxf(0.0, float(ceili(stage_run.remaining) - 1))
 			if stage_run.remaining - next_stage_tick > EPSILON:
-				consumed = minf(consumed, stage_run.remaining - next_stage_tick)
+				consumed = minf(consumed, (stage_run.remaining - next_stage_tick) / maxf(1.0, stage_clock_rate))
 		elif stage_clock and stage_run.remaining > STAGE_WARNING_SECONDS + EPSILON:
-			consumed = minf(consumed, stage_run.remaining - STAGE_WARNING_SECONDS)
+			consumed = minf(consumed, (stage_run.remaining - STAGE_WARNING_SECONDS) / maxf(1.0, stage_clock_rate))
 		if danger_running:
 			consumed = minf(consumed, maxf(0.0, next_second - full_elapsed))
 		elif full_danger_allowed and full and not powerup_running and not impact_running and not ending_wait and pending_boon_options.is_empty():
@@ -4052,7 +4054,7 @@ func _complete_collection(completed: Dictionary) -> void:
 	if stage_run != null and not _stage_ending:
 		var before_stage: int = stage_run.challenge_stage
 		var rank_bonus_seconds: int = (2 if stage_run.kind == "challenge" and combo_count >= 5 else 0) \
-			+ (6 * boon_stacks("chrono_flow") if stage_run.kind == "challenge" else 0)
+			+ (4 * boon_stacks("chrono_flow") if stage_run.kind == "challenge" else 0)
 		stage_run.record_collection(str(completed.attempt_id), str(completed.word.id),
 			merge_level, rank_bonus_seconds)
 		if stage_run.kind == "challenge":
@@ -4148,7 +4150,9 @@ func _base_combo_grace() -> int:
 
 func combo_window() -> float:
 	var seconds: float = COMBO_SECONDS
-	if stage_run != null and stage_run._profile == "Flow":
+	if stage_run != null and stage_run.kind == "challenge":
+		seconds = maxf(4.4, COMBO_SECONDS - 0.35 * float(maxi(0, stage_run.challenge_stage - 2)))
+	elif stage_run != null and stage_run._profile == "Flow":
 		seconds += 1.0
 	if star_charm_level > 1:
 		seconds += float(star_charm_level - 1) * 0.3

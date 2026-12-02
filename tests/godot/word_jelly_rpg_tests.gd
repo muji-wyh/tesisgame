@@ -400,6 +400,7 @@ func test_challenge_boon_draft_and_exaggerated_effects() -> void:
 		"Selecting a Boon applies it, clears pending options, and resumes Challenge play")
 
 	# Verify exaggerated effects directly across boons
+	var combo_before_chrono: float = m.combo_window()
 	m.challenge_boons.append("giant_leap")
 	m.challenge_boons.append("chrono_flow")
 	m.challenge_boons.append("chain_echo")
@@ -407,7 +408,7 @@ func test_challenge_boon_draft_and_exaggerated_effects() -> void:
 	m.challenge_boons.append("treasure_frenzy")
 	m.challenge_boons.append("overdrive_skill")
 	m.challenge_boons.append("lightning_hands")
-	check(m.combo_window() >= Model.COMBO_SECONDS + 5.0 - 0.01, "Chrono Flow adds +5.0s combo timer")
+	check(is_equal_approx(m.combo_window(), combo_before_chrono + 5.0), "Chrono Flow adds +5.0s combo timer")
 	check(m.auto_merge_capacity() >= 6, "Arcane Wand expands Auto Merge capacity by +4")
 	var lr: Dictionary = _put_tile(m, m._new_word_root(cw), 2)
 	var lp: Dictionary = _put_tile(m, m._new_picture_tile(cw), 3)

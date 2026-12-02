@@ -575,7 +575,7 @@ func _check_scenery(view: Control) -> void:
 	view.call("focus_frontier")
 	var challenge: BaseButton = _action_button(view, "challenge")
 	if challenge != null:
-		check(challenge.text == "Challenge" and _normal(str(challenge.get("accessibility_name"))).contains("90seconds")
+		check(challenge.text == "Challenge" and _normal(str(challenge.get("accessibility_name"))).contains("75seconds")
 			and challenge.tooltip_text.is_empty(),
 			"Challenge is permanently labeled with an accessible timed description, without the giant tooltip")
 		check(not _art(challenge).is_empty(), "The challenge entrance also uses sourced icon/gel artwork")

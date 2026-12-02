@@ -1,5 +1,5 @@
 extends Control
-## Hold-to-charge presentation. Only committed store state moves the gold rail.
+## Direct next-level upgrade presentation. Only committed store state moves the gold rail.
 
 signal back_requested
 signal purchase_requested(level: int, kind: String)
@@ -44,6 +44,7 @@ var _reduced := false
 var _charging := false
 var _retry_press_armed := false
 var _prestige_press_armed := false
+var _upgrade_press_armed := false
 var _charge_wait := 0.0
 var _elapsed := 0.0
 var _pulse := 0.0
@@ -185,19 +186,21 @@ func _init() -> void:
 	_buy.button_down.connect(func() -> void:
 		_retry_press_armed = bool(_state.get("retry", false)) and not _buy.disabled
 		_prestige_press_armed = _can_prestige() and not _retry_press_armed and not _buy.disabled
-		if not _prestige_press_armed:
-			start_charging())
-	_buy.button_up.connect(stop_charging)
+		_upgrade_press_armed = _can_charge() and not _retry_press_armed and not _prestige_press_armed and not _buy.disabled)
 	_buy.mouse_exited.connect(stop_charging)
 	_buy.pressed.connect(func() -> void:
-		var armed: bool = _retry_press_armed
+		var retry_armed: bool = _retry_press_armed
 		var prestige_armed: bool = _prestige_press_armed
+		var upgrade_armed: bool = _upgrade_press_armed
 		_retry_press_armed = false
 		_prestige_press_armed = false
-		if armed:
+		_upgrade_press_armed = false
+		if retry_armed:
 			retry_saving()
 		elif prestige_armed:
-			prestige_requested.emit())
+			prestige_requested.emit()
+		elif upgrade_armed:
+			request_next_level())
 	_texture(_buy_coin, COIN, _buy)
 	_effects.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_effects)
@@ -326,6 +329,9 @@ func configure(state: Dictionary) -> void:
 		_begin_milestone()
 	if not _can_charge():
 		stop_charging()
+	_retry_press_armed = false
+	_prestige_press_armed = false
+	_upgrade_press_armed = false
 	_refresh()
 
 func close() -> void:
@@ -425,12 +431,17 @@ func _funded() -> int:
 func _price() -> int:
 	return Economy.permanent_upgrade_price(_kind, _owned_level() + 1) if _owned_level() < 9 else 0
 
+func _remaining() -> int:
+	return maxi(0, _price() - _funded())
+
 func _target_progress() -> float:
 	return float(_owned_level() - 1) + (float(_funded()) / _price() if _price() > 0 else 0.0)
 
 func _can_charge() -> bool:
+	var remaining: int = _remaining()
 	return _active and is_visible_in_tree() and not _offering and _owned_level() < 9 \
-		and int(_state.get("balance", 0)) >= PULSE_AMOUNT and not bool(_state.get("busy", false)) \
+		and remaining > 0 and int(_state.get("balance", 0)) >= remaining \
+		and not bool(_state.get("busy", false)) \
 		and str(_state.get("error", "")).is_empty() and not bool(_state.get("retry", false)) \
 		and _state.get("pending", {}).is_empty()
 
@@ -457,10 +468,10 @@ func _can_prestige() -> bool:
 		and not bool(_state.get("busy", false)) and str(_state.get("error", "")).is_empty() \
 		and not bool(_state.get("retry", false)) and _state.get("pending", {}).is_empty()
 
-func start_charging() -> void:
-	if _charging or not _can_charge():
+func request_next_level() -> void:
+	if not _can_charge():
 		return
-	# A quick release and repress preserves the earned level through its payoff.
+	var remaining: int = _remaining()
 	var celebrating: bool = _pending_milestone or _payoff > 0.0
 	var selected: int = _owned_level() if celebrating else mini(9, _owned_level() + 1)
 	if not celebrating:
@@ -470,20 +481,33 @@ func start_charging() -> void:
 		_present_preview()
 	if not celebrating:
 		_set_displayed_level(_owned_level())
-	_charging = true
 	_rail_scroll_offset = float(_scroll.scroll_horizontal)
-	_charge_energy = maxf(_charge_energy, 0.28)
-	_charge_wait = HOLD_LEAD
-	charging_changed.emit(true)
+	_follow_rail()
+	contribution_requested.emit(_kind, remaining)
 	_refresh()
 	_effects.queue_redraw()
-	_follow_rail()
 	changed.emit()
+
+func activate_primary_action() -> void:
+	if not _active or not is_visible_in_tree() or _offering or _buy.disabled:
+		return
+	if bool(_state.get("retry", false)):
+		retry_saving()
+	elif _can_prestige():
+		prestige_requested.emit()
+	elif _can_charge():
+		request_next_level()
+
+func start_charging() -> void:
+	request_next_level()
 
 func stop_charging() -> void:
 	var was_charging: bool = _charging
 	_charging = false
 	_charge_wait = 0.0
+	_retry_press_armed = false
+	_prestige_press_armed = false
+	_upgrade_press_armed = false
 	if was_charging:
 		charging_changed.emit(false)
 		changed.emit()
@@ -534,7 +558,8 @@ func _refresh() -> void:
 	var maxed_all: bool = _all_tracks_maxed()
 	var rank: int = _prestige_rank()
 	var next_crown_price: int = _next_prestige_price()
-	_progress.accessibility_name = "%d of %d coins saved toward Lv%d. %d coins remaining." % [_funded(), _price(), mini(9, owned + 1), maxi(0, _price() - _funded())]
+	var remaining: int = _remaining()
+	_progress.accessibility_name = "%d of %d coins saved toward Lv%d. %d coins remaining." % [_funded(), _price(), mini(9, owned + 1), remaining]
 	if owned == 9:
 		if maxed_all and rank > 0:
 			_progress.accessibility_name = "Lv9. Golden Crown rank %d." % rank
@@ -542,10 +567,11 @@ func _refresh() -> void:
 			_progress.accessibility_name = "Lv9. All milestones complete."
 	if owned < 9:
 		_buy.disabled = not _can_charge()
-		if balance < PULSE_AMOUNT and not bool(_state.get("retry", false)) and error.is_empty():
-			_buy.text = "Need %d more coins" % (PULSE_AMOUNT - balance)
+		if balance < remaining and not bool(_state.get("retry", false)) and error.is_empty():
+			_buy.text = "Need %d more coins" % (remaining - balance)
 		else:
-			_buy.text = "    Hold to charge"
+			_buy.text = "    Lv%d · %d" % [mini(9, owned + 1), remaining] if _buy.size.x > 0.0 and _buy.size.x < 250.0 * _rail_unit \
+				else "    Upgrade Lv%d · %d" % [mini(9, owned + 1), remaining]
 	elif maxed_all and next_crown_price > 0:
 		_buy.disabled = not _can_prestige()
 		_buy.text = "Crown ★%d · %d" % [rank + 1, next_crown_price] if balance >= next_crown_price \
@@ -558,17 +584,17 @@ func _refresh() -> void:
 		_buy.text = "Retry saving"
 	if bool(_state.get("retry", false)):
 		_buy.accessibility_name = "Retry saving. Your paid coins will not be charged again."
-	elif owned < 9 and balance < PULSE_AMOUNT:
-		_buy.accessibility_name = "Need %d more coins to deposit 25 toward Lv%d. %s" % [
-			PULSE_AMOUNT - balance, mini(9, owned + 1), _progress.accessibility_name]
+	elif owned < 9 and balance < remaining:
+		_buy.accessibility_name = "Need %d more coins to upgrade to Lv%d. %s" % [
+			remaining - balance, mini(9, owned + 1), _progress.accessibility_name]
 	elif owned == 9 and maxed_all and next_crown_price > 0:
 		_buy.accessibility_name = "Forge Golden Crown rank %d for %d coins. Current rank %d." % [
 			rank + 1, next_crown_price, rank]
 	else:
-		_buy.accessibility_name = "Hold to invest coins toward Lv%d. Release to stop. %s" % [mini(9, owned + 1), _progress.accessibility_name]
+		_buy.accessibility_name = "Upgrade to Lv%d for %d coins. %s" % [mini(9, owned + 1), remaining, _progress.accessibility_name]
 	_notice.text = error
 	_notice.add_theme_color_override("font_color", Style.WRONG)
-	_offer_caption.text = error if not error.is_empty() else "%d coins saved.\nHold to charge your first Jelly power." % int(_state.get("balance", 0))
+	_offer_caption.text = error if not error.is_empty() else "%d coins saved.\nTap to unlock your first Jelly power." % int(_state.get("balance", 0))
 	_offer_accept.disabled = busy
 	_offer_later.disabled = busy
 	_back.disabled = busy
@@ -579,6 +605,7 @@ func _refresh() -> void:
 	if _layout_state != _presentation_layout_state():
 		_layout()
 	_layout_funding()
+	_layout_buy_coin()
 	_levels.queue_redraw()
 	_effects.queue_redraw()
 	_animate_wallet()
@@ -613,20 +640,28 @@ func _update_wallet_text() -> void:
 		_wallet.text = text
 		_layout_wallet()
 
+func _wallet_roll_digit_count() -> int:
+	return str(maxi(0, ceili(_visual_balance))).length()
+
 func _layout_wallet() -> void:
 	if _wallet_right <= 0.0:
 		return
 	var u: float = 1.0 / Style.ui_scale(self)
 	var font: Font = _wallet.get_theme_font("font")
 	var pixels: int = _wallet.get_theme_font_size("font_size")
-	var width: float = font.get_string_size(_wallet.text, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x
+	var text_width: float = font.get_string_size(_wallet.text, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x
+	var rolling: bool = _active and is_visible_in_tree() and not _offering and not _reduced \
+		and _visual_balance > float(_state.get("balance", 0)) + 0.001
+	var cell: float = font.get_string_size("0", HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x
+	var roll_width: float = ceilf(cell * float(_wallet_roll_digit_count()))
+	var width: float = maxf(text_width, roll_width) if rolling else text_width
 	_wallet.position = Vector2(_wallet_right - width, 12 * u)
 	_wallet.size = Vector2(width, 44 * u)
 	_wallet.pivot_offset = Vector2(width, _wallet.size.y * 0.5)
 	_wallet_icon.position = Vector2(_wallet.position.x - 6 * u - _wallet_icon.size.x, 22 * u)
-	var row: float = font.get_height(pixels)
+	var row: float = ceilf(font.get_height(pixels))
 	_wallet_roll.position = _wallet.position + Vector2(0, (_wallet.size.y - row) * 0.5)
-	_wallet_roll.size = Vector2(width, row)
+	_wallet_roll.size = Vector2(maxf(width, roll_width), row)
 
 func _reset_rail() -> void:
 	_rail_from = _visual_progress
@@ -687,9 +722,12 @@ func _advance_charge_feedback(step: float) -> void:
 
 func _animate_wallet() -> void:
 	_wallet.modulate = Color.WHITE.lerp(Color("#b47722"), _wallet_energy * 0.68)
+	var was_rolling: bool = _wallet_roll.visible
 	_wallet_roll.visible = _active and is_visible_in_tree() and not _offering and not _reduced \
 		and _visual_balance > float(_state.get("balance", 0)) + 0.001
 	_wallet.self_modulate.a = 0.0 if _wallet_roll.visible else 1.0
+	if _wallet_roll.visible or was_rolling:
+		_layout_wallet()
 	_wallet_roll.queue_redraw()
 	var scale_amount: float = 1.0 if _reduced else 1.0 + _wallet_energy * (0.045 + sin(_elapsed * 10.0) * 0.018)
 	_wallet_icon.scale = Vector2.ONE * scale_amount
@@ -699,10 +737,10 @@ func _draw_wallet_digits() -> void:
 		return
 	var font: Font = _wallet.get_theme_font("font")
 	var pixels: int = _wallet.get_theme_font_size("font_size")
-	var digits: int = str(ceili(_visual_balance)).length()
+	var digits: int = _wallet_roll_digit_count()
 	var cell: float = font.get_string_size("0", HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x
-	var row: float = font.get_height(pixels)
-	var baseline: float = (_wallet_roll.size.y - row) * 0.5 + font.get_ascent(pixels)
+	var row: float = _wallet_roll.size.y
+	var baseline: float = (row - font.get_height(pixels)) * 0.5 + font.get_ascent(pixels)
 	var color: Color = Style.INK.lerp(GOLD_DARK, _wallet_energy * 0.9)
 	# Retain a single clipped number strip; no nodes or tweens are created per tick.
 	for index in range(digits):
@@ -710,11 +748,17 @@ func _draw_wallet_digits() -> void:
 		var value: float = _visual_balance / place
 		var digit: int = floori(value) % 10
 		var offset: float = clampf((fmod(value, 1.0) - (1.0 - 1.0 / place)) * place, 0.0, 1.0)
-		var at := Vector2(_wallet_roll.size.x - (digits - index) * cell, baseline - offset * row)
+		var slot_x: float = _wallet_roll.size.x - float(digits - index) * cell
+		var at := Vector2(slot_x, baseline - offset * row)
 		if index > 0 or digit > 0 or digits == 1:
-			_wallet_roll.draw_string(font, at, str(digit), HORIZONTAL_ALIGNMENT_LEFT, -1, pixels, color)
+			var d_text: String = str(digit)
+			var d_w: float = font.get_string_size(d_text, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x
+			_wallet_roll.draw_string(font, at + Vector2((cell - d_w) * 0.5, 0.0), d_text,
+				HORIZONTAL_ALIGNMENT_LEFT, -1, pixels, Color(color, 1.0 - offset))
 		if offset > 0.0:
-			_wallet_roll.draw_string(font, at + Vector2(0, row), str((digit + 1) % 10),
+			var next_text: String = str((digit + 1) % 10)
+			var next_w: float = font.get_string_size(next_text, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x
+			_wallet_roll.draw_string(font, at + Vector2((cell - next_w) * 0.5, row), next_text,
 				HORIZONTAL_ALIGNMENT_LEFT, -1, pixels, Color(color, offset))
 
 func advance(delta: float) -> void:
@@ -939,10 +983,7 @@ func _layout() -> void:
 	_buy.size = Vector2(minf(308 * u, footer_width), (60 if short else 70) * u)
 	_buy.position = Vector2((footer_width - _buy.size.x) * 0.5, (120 if short else 130) * u)
 	_style_charge_button(u)
-	_buy_coin.position = Vector2(_buy.size.x * 0.5 - 104 * u, (_buy.size.y - 32 * u) * 0.5 - 2 * u)
-	_buy_coin.size = Vector2.ONE * 32 * u
-	_buy_coin.visible = _owned_level() < 9 and not bool(_state.get("retry", false)) \
-		and int(_state.get("balance", 0)) >= PULSE_AMOUNT
+	_layout_buy_coin()
 	_notice.position = Vector2(0, _buy.position.y + _buy.size.y + 4 * u)
 	_notice.size = Vector2(footer_width, 42 * u)
 	_notice.visible = not _notice.text.is_empty()
@@ -955,9 +996,33 @@ func _layout() -> void:
 	_levels.queue_redraw()
 	_effects.queue_redraw()
 
+func _layout_buy_coin() -> void:
+	if _buy.size.x <= 0.0:
+		return
+	var u: float = _rail_unit
+	var show_coin: bool = _owned_level() < 9 and not bool(_state.get("retry", false)) \
+		and str(_state.get("error", "")).is_empty() and int(_state.get("balance", 0)) >= _remaining()
+	_buy_coin.visible = show_coin
+	var coin_size: float = 26.0 * u
+	_buy_coin.size = Vector2.ONE * coin_size
+	if not show_coin:
+		return
+	if _buy.text.begins_with("    Upgrade Lv") and _buy.size.x < 250.0 * u:
+		_buy.text = "    Lv%d · %d" % [mini(9, _owned_level() + 1), _remaining()]
+	elif _buy.text.begins_with("    Lv") and _buy.size.x >= 250.0 * u:
+		_buy.text = "    Upgrade Lv%d · %d" % [mini(9, _owned_level() + 1), _remaining()]
+	var font: Font = _buy.get_theme_font("font")
+	var pixels: int = _buy.get_theme_font_size("font_size")
+	var full_width: float = font.get_string_size(_buy.text, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x
+	var trimmed: String = _buy.text.lstrip(" ")
+	var trimmed_width: float = font.get_string_size(trimmed, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x
+	var text_left: float = (_buy.size.x - full_width) * 0.5 + (full_width - trimmed_width)
+	var icon_x: float = maxf(12.0 * u, text_left - coin_size - 6.0 * u)
+	_buy_coin.position = Vector2(icon_x, (_buy.size.y - coin_size) * 0.5 - 1.0 * u)
+
 func _presentation_layout_state() -> Array:
 	return [_kind, _selected, _owned_level(), _offering, not _notice.text.is_empty(),
-		bool(_state.get("retry", false)), int(_state.get("balance", 0)) >= PULSE_AMOUNT,
+		bool(_state.get("retry", false)), int(_state.get("balance", 0)) >= _remaining(),
 		_all_tracks_maxed(), _prestige_rank(), Style.ui_scale(self)]
 
 func _layout_funding() -> void:

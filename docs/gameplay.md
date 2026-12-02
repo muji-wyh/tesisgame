@@ -224,7 +224,7 @@ returning to the frontier restores its position. Acquired adventure medallions k
 and their three rating stars separate. A permanently named **Challenge** action
 with the acquired mastery medal sits at the upper right, with a 44-pixel touch
 height. The adjacent **Upgrade** entry lights up with a warm gold border and sparkle
-whenever an affordable permanent upgrade contribution is ready. Its wallet font follows UI scale and its title fits the remaining header,
+whenever an affordable next-level permanent upgrade is ready. Its wallet font follows UI scale and its title fits the remaining header,
 so neither the action nor a giant tooltip covers the coin total. There is no
 large wooden footer taking space from the map.
 Cleared stages can be replayed; only the next uncleared
@@ -407,8 +407,9 @@ The vocal reaction is an acquired human laugh with subtitle dialogue, not a
 claim that every written line has a corresponding spoken recording.
 
 Merged Lv1 is free. The **Jelly Upgrades** page permanently unlocks Lv2 through
-Lv9 in order for **50, 100, 200, 350, 550, 800, 1100 and 1500 coins** via
-hold-to-charge 25-coin contributions. Ownership
+Lv9 in order for **50, 100, 200, 350, 550, 800, 1100 and 1500 coins** with a
+single-click direct upgrade to the next level (applying any previously saved
+partial funding toward the remaining cost). Ownership
 is shared across all Everyday and professional Jelly World journeys; stage
 recipes, stars, Boss victories, chapter star milestones and Challenge records retain their separate
 learning-context histories. Every level, including locked ones, can be inspected
@@ -624,19 +625,23 @@ resumes the same attempt; Exit runs the normal merged-word sweep and settlement,
 then returns Home only after saving succeeds. Entering Jelly Words again opens
 its stage map rather than resuming the abandoned board.
 
-The separate **Survival Challenge** starts with 90 seconds and ends in Game over
+The separate **Survival Challenge** starts with 75 seconds and ends in Game over
 at zero. It has its own stages, not numbered campaign clears or star bonuses.
-Stage 1 has a batch of up to three word targets, each requiring one committed
+Stage 1 has a batch of up to four word targets, each requiring one committed
 collection. **All** targets must be completed before the next stage begins.
-Later stages add target variety up to **eight active words**, rotating through
-the preserved sixteen-word reviewed candidate pool after stage six.
-Each target's quota rises every four batches, from one to at most five;
-late survival is not an endlessly growing reading/repetition list.
-Supply starts at twelve seconds, accelerates toward three, and actual descent
-increases toward 2.2. Full-board recovery needs two spaces in eight seconds for
-batches 1-5, three in seven for 6-10, and four in six afterward.
-Only a **complete batch** refunds time: 12 seconds for batches 1-5, 10 for 6-10,
-then eight (plus **+2s** when clearing a batch at Combo Rank **S+**), capped at the actual headroom below 90 remaining seconds.
+Later stages ramp target variety quickly (4 → 5 → 7 → **8 active words** by
+Stage 4), rotating two slots per wave through the preserved sixteen-word
+reviewed candidate pool from Stage 4 onward.
+Base per-word quotas climb every two stages (`1, 2, 2, 3, 3, 4...` up to 7),
+with selective higher-quota focus targets (`+1`, up to 4 per wave from Stage 3
+onward) so every wave demands faster merging and high-level multi-unit pickups.
+Supply starts at nine seconds, accelerates steeply toward three, and actual
+descent increases toward 2.2. From Stage 3 onward, the survival clock itself
+drains progressively faster (`+8%` per stage, up to `1.85×`) while the base
+combo window tightens (`-0.35s` per stage down to `4.4s` before upgrades/boons).
+Only a **complete batch** refunds time: 10 seconds for stages 1-2, 8 for 3-5,
+6 for 6-9, then 5 (plus **+2s** when clearing a batch at Combo Rank **S+**),
+capped at the actual headroom below 75 remaining seconds.
 Every 5th Challenge stage (**Stage 5, 10, 15...**) triggers a celebratory **Bonus wave!** banner
 with doubled chest-fragment supply (`2× Treasure`) and adds cumulative **milestone coin bonuses**
 (`+50` at Stage 5, `+150` at Stage 10, `+300` at Stage 15...) at settlement; setting a new personal
@@ -650,7 +655,7 @@ counts remain visible; historical **Best Stage** is an acquired medal and a warm
 record gives its number a short old-to-new lift, glow and sparkle response.
 Each positive committed time award has a separate 1.6-second clock-side badge
 showing the actual added duration, including fractional headroom below the
-90-second cap. Close awards combine their real amounts in the same badge.
+75-second cap. Close awards combine their real amounts in the same badge.
 The sourced clock/light accents and one short digit response do not launch
 confetti or change the timer. Pause freezes the feedback; reduced motion keeps
 its amount and static highlight.

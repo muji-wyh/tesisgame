@@ -141,12 +141,13 @@ func _run() -> void:
 	page._state.funded.jelly = 0
 	campaign.contribute_upgrade("jelly", 25)
 	check(app.coin_wallet.balance == 475 and campaign.store.upgrade_state().funded.jelly == 25,
-		"A pulse from stale displayed funding cannot spend another coin")
+		"A contribution from stale displayed funding cannot spend another coin")
 	page.configure(campaign._upgrade_state())
 	campaign.contribute_upgrade("jelly", 50)
+	campaign.contribute_upgrade("jelly", 10)
 	campaign.contribute_upgrade("unknown", 25)
 	campaign.contribute_upgrade("auto_merge", 25)
-	check(app.coin_wallet.balance == 475, "Invalid amounts and unselected tracks cannot debit the wallet")
+	check(app.coin_wallet.balance == 475, "Over-remaining, non-unit and unselected track amounts cannot debit the wallet")
 	page.hide()
 	campaign.contribute_upgrade("jelly", 25)
 	page.show()
@@ -234,6 +235,16 @@ func _run() -> void:
 		"Persist the original full-price wallet receipt")
 	check(resumed.campaign._recover_upgrade() and resumed.campaign.store.auto_merge_level() == 2
 		and resumed.app.coin_wallet.balance == 300, "Legacy paid journals still recover at their full price")
+	resumed.campaign.upgrades.configure(resumed.campaign._upgrade_state())
+	resumed.campaign.upgrades.select_upgrade("auto_merge")
+	var before_direct: int = resumed.app.coin_wallet.balance
+	resumed.campaign.upgrades._buy.button_down.emit()
+	resumed.campaign.upgrades._buy.button_up.emit()
+	resumed.campaign.upgrades._buy.pressed.emit()
+	check(resumed.campaign.store.auto_merge_level() == 3
+		and resumed.app.coin_wallet.balance == before_direct - 100
+		and resumed.campaign.store.upgrade_state().funded.auto_merge == 0,
+		"A single click directly pays the full next-level cost and unlocks Lv3 in one journaled transaction")
 
 	var poor := setup(Host.new())
 	check(poor.app.coin_wallet.credit_amount("fixture:small-balance", 10).ok, "Fund a balance below one pulse")

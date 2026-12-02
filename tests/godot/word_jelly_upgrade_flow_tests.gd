@@ -70,14 +70,10 @@ func tap(view, at: Vector2) -> void:
 		await process_frame
 
 
-func hold_upgrade(page, duration: float = 0.20) -> void:
+func tap_upgrade(page) -> void:
 	page._buy.button_down.emit()
-	var remaining: float = duration
-	while remaining > 0.0:
-		var step: float = minf(0.05, remaining)
-		page.advance(step)
-		remaining -= step
 	page._buy.button_up.emit()
+	page._buy.pressed.emit()
 
 
 func capture_ui(name: String) -> void:
@@ -168,47 +164,33 @@ func _run() -> void:
 	campaign.store._host = host
 	app.coin_wallet._host = host
 	var before_purchase: int = app.coin_wallet.balance
-	hold_upgrade(page, 0.10)
-	check(app.coin_wallet.balance == before_purchase and campaign.store.upgrade_state().funded.jelly == 0
-		and campaign.store.upgrade_state().pending.is_empty() and not page.snapshot().charging,
-		"An affordable charge released before its first pulse saves no intent and spends no coins")
 	host.fail_after_spend = true
-	hold_upgrade(page)
-	check(app.coin_wallet.balance == before_purchase - 25 and campaign.store.merged_level() == 1
-		and page.snapshot().pending.level == 2 and page.snapshot().buy.enabled
-		and campaign.store.upgrade_state().funded.jelly == 0
+	tap_upgrade(page)
+	check(app.coin_wallet.balance == before_purchase - 50 and campaign.store.merged_level() == 1
+		and page.snapshot().pending.level == 2 and page.snapshot().pending.amount == 50
+		and page.snapshot().buy.enabled and campaign.store.upgrade_state().funded.jelly == 0
 		and not page.snapshot().charging and not page.snapshot().error.is_empty(),
-		"A blocked contribution write retains its paid twenty-five-coin receipt without faking saved progress")
+		"A blocked direct-upgrade write retains its paid 50-coin receipt without faking saved progress")
 	check(charge_audio.count("upgrade_coin") == 1 and charge_audio.count("goal_complete") == 0,
-		"A saved wallet debit sounds once while its unsaved funding cannot celebrate a level")
+		"A saved wallet debit sounds once while its unsaved unlock cannot celebrate a level")
 	await capture_ui("paid-upgrade-retry")
 	host.campaign_writable = true
 	await tap(view, page._buy.get_global_rect().get_center())
-	check(campaign.store.merged_level() == 1 and app.coin_wallet.balance == before_purchase - 25
-		and campaign.store.upgrade_state().funded.jelly == 25
-		and campaign.store.upgrade_state().pending.is_empty()
-		and campaign.store.upgrade_state().intro == "guide",
-		"The real Retry commits the already-paid contribution once and preserves the remaining Lv2 funding")
-	check(charge_audio.count("upgrade_coin") == 1 and charge_audio.count("goal_complete") == 0,
-		"Retry preserves the original debit accent count while its unfinished level stays silent")
-	check(page.snapshot().funded == 25 and page.snapshot().remaining == 25
-		and is_equal_approx(float(page.snapshot().progress), 0.5),
-		"The visible progress reports the saved half-charge and exact remaining coins before Lv2")
-	hold_upgrade(page)
 	check(campaign.store.merged_level() == 2 and app.coin_wallet.balance == before_purchase - 50
 		and campaign.store.upgrade_state().funded.jelly == 0
+		and campaign.store.upgrade_state().pending.is_empty()
 		and campaign.store.upgrade_state().intro == "complete",
-		"Another genuine hold reaches Lv2 after exactly fifty coins of saved contributions")
-	check(page.snapshot().level == 2 and page.snapshot().buy.enabled == (app.coin_wallet.balance >= 25)
+		"The real Retry commits the already-paid Lv2 upgrade once without charging again")
+	check(page.snapshot().level == 2 and page.snapshot().buy.enabled == (app.coin_wallet.balance >= 100)
 		and not page.snapshot().buy.guided and not page.snapshot().charging,
-		"Only a saved unlock completes the introduction while further charging follows the available balance")
+		"Only a saved unlock completes the introduction while the next upgrade requires its full remaining cost")
 	check(page.snapshot().milestone_pending and charge_audio.count("goal_complete") == 0,
 		"The earned level waits for its visible rail marker before success feedback")
 	for frame in range(7):
 		page.advance(0.05)
-	check(charge_audio.count("upgrade_coin") == 2 and charge_audio.count("goal_complete") == 1
+	check(charge_audio.count("upgrade_coin") == 1 and charge_audio.count("goal_complete") == 1
 		and page.snapshot().level_up_count == 1,
-		"The actual Lv2 milestone gives one level effect and reward cue after two saved coin pulses")
+		"The actual Lv2 milestone gives one level effect and reward cue after its saved debit")
 	await capture_ui("lv2-unlocked")
 	campaign.purchase_upgrade(2)
 	check(app.coin_wallet.balance == before_purchase - 50 and campaign.store.merged_level() == 2,
@@ -228,9 +210,9 @@ func _run() -> void:
 	host.campaign = valid_campaign
 	await tap(view, page._buy.get_global_rect().get_center())
 	check(campaign.store.ready and page.snapshot().error.is_empty()
-		and page.snapshot().buy.enabled == (app.coin_wallet.balance >= 25)
+		and page.snapshot().buy.enabled == (app.coin_wallet.balance >= 100)
 		and campaign.store.merged_level() == 2 and app.coin_wallet.balance == before_purchase - 50,
-		"Retrying an unreadable progress save restores ownership and charge availability without funding the inspected future level")
+		"Retrying an unreadable progress save restores ownership and upgrade availability without funding the inspected future level")
 	await tap(view, page._back.get_global_rect().get_center())
 	check(campaign.map.visible and not page.visible and campaign.map.snapshot().merged_level == 2,
 		"Back returns to the same map with its newly owned level")
@@ -248,33 +230,29 @@ func _run() -> void:
 	await capture_ui("auto-merge-lv2-upgrade")
 	var before_auto: int = app.coin_wallet.balance
 	host.fail_after_spend = true
-	hold_upgrade(page)
-	check(app.coin_wallet.balance == before_auto - 25 and campaign.store.auto_merge_level() == 1
+	tap_upgrade(page)
+	check(app.coin_wallet.balance == before_auto - 50 and campaign.store.auto_merge_level() == 1
 		and campaign.store.upgrade_state().funded.auto_merge == 0
-		and page.snapshot().pending.kind == "auto_merge" and page.snapshot().buy.enabled
-		and not page.snapshot().charging,
-		"A blocked Auto merge contribution retains its paid twenty-five-coin intent and original capacity")
+		and page.snapshot().pending.kind == "auto_merge" and page.snapshot().pending.amount == 50
+		and page.snapshot().buy.enabled and not page.snapshot().charging,
+		"A blocked Auto merge upgrade retains its paid 50-coin intent and original capacity")
 	await capture_ui("auto-merge-paid-retry")
 	page.select_upgrade("jelly")
 	page.select_level(9)
 	host.campaign_writable = true
 	await tap(view, page._buy.get_global_rect().get_center())
-	check(campaign.store.auto_merge_level() == 1 and campaign.store.merged_level() == 2
-		and campaign.store.upgrade_state().funded.auto_merge == 25
-		and app.coin_wallet.balance == before_auto - 25 and campaign.store.upgrade_state().pending.is_empty(),
-		"Retry commits the saved Auto merge contribution while a future Jelly power is inspected, without another debit")
-	page.select_upgrade("auto_merge")
-	page.select_level(2)
-	hold_upgrade(page)
-	check(page.snapshot().owned_level == 2 and app.coin_wallet.balance == before_auto - 50
+	check(campaign.store.auto_merge_level() == 2 and campaign.store.merged_level() == 2
 		and campaign.store.upgrade_state().funded.auto_merge == 0
-		and page.snapshot().buy.enabled == (app.coin_wallet.balance >= 25)
-		and page.snapshot().preview.capacity == 4, "Only the committed Auto merge upgrade owns four output slots")
+		and app.coin_wallet.balance == before_auto - 50 and campaign.store.upgrade_state().pending.is_empty()
+		and page.snapshot().owned_level == 2 and page.snapshot().kind == "auto_merge"
+		and page.snapshot().buy.enabled == (app.coin_wallet.balance >= 100)
+		and page.snapshot().preview.capacity == 4,
+		"Retry commits the saved Auto merge Lv2 upgrade while a future Jelly power is inspected, without another debit")
 	for frame in range(7):
 		page.advance(0.05)
-	check(charge_audio.count("upgrade_coin") == 4 and charge_audio.count("goal_complete") == 2
+	check(charge_audio.count("upgrade_coin") == 2 and charge_audio.count("goal_complete") == 2
 		and page.snapshot().level_up_count == 2,
-		"The independent Auto merge milestone adds two deposits and one celebration (coins=%d, rewards=%d, effects=%d)" % [
+		"The independent Auto merge milestone adds one deposit and one celebration (coins=%d, rewards=%d, effects=%d)" % [
 			charge_audio.count("upgrade_coin"), charge_audio.count("goal_complete"), page.snapshot().level_up_count])
 	await capture_ui("auto-merge-lv2-owned")
 	var restored_auto := Store.new(directory + "/campaign.cfg", host)

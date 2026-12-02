@@ -587,18 +587,17 @@ func _run() -> void:
 	app._campaign.request_challenge()
 	await settle()
 	view.set_process(false)
-	check(view.game.stage_run.kind == "challenge" and view.game.stage_run.initial_seconds == 90.0
-		and view._stage_banner.snapshot().label.contains("1:30"),
-		"The Challenge entrance starts its real ninety-second Stage 1 rather than a numbered campaign stage")
+	check(view.game.stage_run.kind == "challenge" and view.game.stage_run.initial_seconds == 75.0
+		and view._stage_banner.snapshot().label.contains("1:15"),
+		"The Challenge entrance starts its real seventy-five-second Stage 1 rather than a numbered campaign stage")
 	check(view._stage_banner._title.text == "Ready?" and view._stage_banner._detail.text == "Stage 1"
 		and app._mode_heading.text == "Challenge · 1",
 		"The challenge introduction names its real Stage without the removed Goals +10s help")
-	check(view.snapshot().practice.words.size() == 3,
-		"Challenge shows its first batch of three explicit timed collection goals")
+	check(view.snapshot().practice.words.size() == 4,
+		"Challenge shows its first batch of four explicit timed collection goals")
 	var active_ids: Array = view.game._words.map(func(word: Dictionary) -> String: return str(word.id))
-	active_ids.sort()
-	check(active_ids == ["cat", "dog", "duck"],
-		"A challenge starts with outstanding learning targets before adding mastered review words")
+	check(active_ids.size() == 4 and active_ids.has("cat") and active_ids.has("dog") and active_ids.has("duck"),
+		"A challenge starts with all outstanding learning targets before filling remaining slots with mastered review words")
 	view.game.finish_round()
 	for frame in range(180):
 		view._process(0.05)

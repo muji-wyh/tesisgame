@@ -31,6 +31,7 @@ var _final_stars: int = 0
 var _collection_receipts: Dictionary = {}
 var _time_receipts: Dictionary = {}
 var _challenge_added_seconds: float = 0.0
+var _challenge_clock_spent: float = 0.0
 var challenge_stage: int = 1
 var _challenge_goals: Array[Dictionary] = []
 var _pending_time_bonus: float = 0.0
@@ -84,7 +85,7 @@ func record_collection(event_id: String, word_id: String, units: int = 1, extra_
 				goal.mastered = true
 				if _challenge_goals.all(func(item: Dictionary) -> bool:
 					return int(item.stage) != challenge_stage or bool(item.mastered)):
-					var reward: int = (12 if challenge_stage <= 5 else 10 if challenge_stage <= 10 else 8) + maxi(0, extra_batch_seconds)
+					var reward: int = challenge_batch_reward(challenge_stage) + maxi(0, extra_batch_seconds)
 					_pending_time_bonus += grant_challenge_time("challenge-batch:%d" % challenge_stage, reward)
 					challenge_stage += 1
 					_append_challenge_stage()
@@ -116,7 +117,12 @@ func advance(delta: float) -> void:
 	if not outcome.is_empty():
 		return
 	elapsed += delta
-	remaining = maxf(0.0, initial_seconds + float(_added_seconds) + _challenge_added_seconds - elapsed)
+	if kind == "challenge":
+		var drain: float = challenge_clock_rate()
+		_challenge_clock_spent += delta * drain
+		remaining = maxf(0.0, initial_seconds + _challenge_added_seconds - _challenge_clock_spent)
+	else:
+		remaining = maxf(0.0, initial_seconds + float(_added_seconds) - elapsed)
 
 
 func check_deadline() -> bool:
@@ -165,13 +171,39 @@ func grant_challenge_time(receipt_id: String, seconds: int) -> float:
 
 func _append_challenge_stage() -> void:
 	var available: Array[Dictionary] = words_for_pressure()
-	var quota: int = mini(5, 1 + floori(float(challenge_stage - 1) / 4.0))
-	for word: Dictionary in available:
+	var quota: int = challenge_word_quota(challenge_stage)
+	var elite_count: int = challenge_elite_word_count(challenge_stage, available.size())
+	for index in range(available.size()):
+		var word: Dictionary = available[index]
+		var required: int = mini(9, quota + (1 if index < elite_count else 0))
 		_challenge_goals.append({"id": "challenge:%d:%s" % [challenge_stage, word.id], "stage": challenge_stage,
 			"word_id": str(word.id), "text": str(word.text), "image": str(word.get("image", "")), "current": 0,
-			"required": quota, "mastered": false})
+			"required": required, "mastered": false})
 	while _challenge_goals.size() > 32:
 		_challenge_goals.pop_front()
+
+
+static func challenge_batch_reward(stage: int) -> int:
+	return 10 if stage <= 2 else 8 if stage <= 5 else 6 if stage <= 9 else 5
+
+
+static func challenge_word_quota(stage: int) -> int:
+	if stage <= 1:
+		return 1
+	return mini(7, 1 + floori(float(stage) / 2.0))
+
+
+static func challenge_elite_word_count(stage: int, word_count: int) -> int:
+	if stage < 3 or word_count <= 0:
+		return 0
+	var count: int = 1 if stage <= 4 else 2 if stage <= 7 else 3 if stage <= 11 else 4
+	return mini(count, word_count)
+
+
+func challenge_clock_rate() -> float:
+	if not _configured or kind != "challenge":
+		return 1.0
+	return minf(1.85, 1.0 + 0.08 * float(maxi(0, challenge_stage - 2)))
 
 
 func take_time_bonus() -> float:
@@ -230,10 +262,14 @@ func challenge_pressure() -> Dictionary:
 	if not _configured or kind != "challenge":
 		return {}
 	var level: int = challenge_stage
-	return {"level": level, "word_limit": mini(3 + level - 1, Catalog.MAX_CHALLENGE_ACTIVE_WORDS),
-		"word_offset": maxi(0, level - 6) % maxi(1, words.size()),
-		"spawn_interval": maxf(3.0, 12.0 * pow(0.91, level - 1)),
-		"fall_speed_scale": minf(2.2, 1.0 + 0.065 * float(level - 1))}
+	var word_limit: int = mini(4 + floori(float((level - 1) * 3) / 2.0), Catalog.MAX_CHALLENGE_ACTIVE_WORDS)
+	var rotation_step: int = maxi(0, level - 3) * 2
+	return {"level": level, "word_limit": word_limit,
+		"word_offset": rotation_step % maxi(1, words.size()),
+		"spawn_interval": maxf(3.0, 9.0 * pow(0.84, level - 1)),
+		"fall_speed_scale": minf(2.2, 1.0 + 0.14 * float(level - 1)),
+		"clock_rate": challenge_clock_rate(),
+		"quota": challenge_word_quota(level)}
 
 
 func words_for_pressure() -> Array[Dictionary]:
@@ -318,6 +354,7 @@ func _reset() -> void:
 	_collection_receipts.clear()
 	_time_receipts.clear()
 	_challenge_added_seconds = 0.0
+	_challenge_clock_spent = 0.0
 	challenge_stage = 1
 	_challenge_goals.clear()
 	_pending_time_bonus = 0.0
