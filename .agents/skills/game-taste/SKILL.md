@@ -51,8 +51,9 @@ Consider the dimensions relevant to the request:
   events, and recovery. Give frequent actions concise feedback and rare milestones
   enough space. More duration or volume alone seldom improves anticipation.
 - **Audience and tone:** Fit the emotional range to the genre and player. For
-  child-facing fantasy, seek appealing expressions, gentle power, and readable
-  success; inspect extreme poses as well as thumbnails. Other genres may call for
+  adult casual and mid-core games, seek crisp authority, rewarding mastery,
+  punchy impact contrast, and refined craft—never juvenile or patronizing tone;
+  inspect extreme poses as well as thumbnails. Other genres may call for
   restraint, danger, abstraction, or silence.
 
 Prioritize the smallest set of changes that materially improves the experience.
