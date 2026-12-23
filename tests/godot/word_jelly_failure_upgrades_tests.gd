@@ -26,8 +26,6 @@ func advance(app, delta: float) -> void:
 	app._word_jelly._process(delta)
 	app._word_jelly.set_process(false)
 	app._advance_ui(delta)
-	if app._round_celebration_active():
-		Fixture.finish_celebration(app)
 	var room = app._jelly_rewards
 	room.advance_hold(delta)
 	for card: Dictionary in room._cards:

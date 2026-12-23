@@ -13,7 +13,7 @@ test("Pip's world branding keeps the existing internal save identity", () => {
   assert.match(shell, /id="help"[^>]*>Pip's world uses one Home/);
   const data = fs.readFileSync(path.join(root, 'scripts', 'game_data.gd'), 'utf8');
   assert.match(data, /const GAME_NAME: String = "Pip's world"/);
-  for (const file of ['scripts/game_library.gd', 'scripts/learning_path_selector.gd']) {
+  for (const file of ['scripts/game_library.gd']) {
     const source = fs.readFileSync(path.join(root, file), 'utf8');
     assert.match(source, /Data\.GAME_NAME/, `${file} uses the shared game name`);
     assert.doesNotMatch(source, /Grow with Pip/, `${file} has no stale visible branding`);
@@ -120,8 +120,8 @@ test('the delivery preset exports a single-threaded Godot Web game with JSON dat
   for (const name of ['gameplay-chests', 'atelier', 'chest-levels', 'chest-states', 'chest-state-assets']) {
     assert.ok(included.includes(`assets/chests/catalog/${name}.json`), `The Web pack retains the chest catalog: ${name}`);
   }
-  assert.ok(preset.match(/^include_filter="([^"]*)"$/m)[1].split(',').includes('phrases.json'),
-    'The raw phrase catalog must be available to the exported native game');
+  assert.ok(!included.includes('phrases.json'),
+    'Retired Phrase Builder catalog must not be packaged');
   assert.ok(preset.match(/^include_filter="([^"]*)"$/m)[1].split(',').includes('data/word-motion.json'),
     'The animation catalogue must be available to the exported native game');
   assert.ok(preset.match(/^include_filter="([^"]*)"$/m)[1].split(',').includes('data/vocabulary-packs.json'),
@@ -130,7 +130,7 @@ test('the delivery preset exports a single-threaded Godot Web game with JSON dat
   assert.match(preset, /html\/canvas_resize_policy=0/);
   assert.match(preset, /html\/focus_canvas_on_start=false/);
   assert.match(preset, /html\/experimental_virtual_keyboard=true/,
-    'Career and module-word search require the mobile virtual keyboard bridge');
+    'Mobile text input requires the virtual keyboard bridge');
   const excluded = preset.match(/^exclude_filter="([^"]*)"$/m)[1].split(',');
   for (const word of JSON.parse(fs.readFileSync(path.join(root, 'words.json'), 'utf8'))) {
     const pictures = word.image ? [`assets/images/word-library/${word.id}.webp`, `assets/images/word-motion/${word.id}.webp`] : [];
@@ -146,16 +146,12 @@ test('the delivery preset exports a single-threaded Godot Web game with JSON dat
     'assets/audio/voice/spring-theme.wav',
     ...['step', 'step-detail', 'step-roll', 'release', 'reward'].map(cue => `assets/imported-audio/chest-reference/${cue}.wav`),
     ...require('../tools/chest-kenney-audio.cjs').CHEST_KENNEY_CUES.map(cue => `assets/audio/chest-kenney/${cue}.wav`),
-    ...['downgrade', 'lost'].map(cue => `assets/audio/memory-chest/${cue}.wav`),
+    'assets/audio/memory-chest/lost.wav',
     'assets/imported-audio/pair-feedback/right.wav', 'assets/imported-audio/pair-feedback/wrong.wav',
     'assets/imported-audio/ui-click/select.wav'
   ]) {
     assert.equal(excluded.some(pattern => path.matchesGlob(source, pattern)), false,
       `Active audio must be included in the game pack: ${source}`);
-  }
-  for (const phrase of JSON.parse(fs.readFileSync(path.join(root, 'phrases.json'), 'utf8'))) {
-    assert.ok(excluded.some(pattern => path.matchesGlob(phrase.audio, pattern)),
-      `Whole-phrase pronunciation belongs in its deferred age pack: ${phrase.audio}`);
   }
   for (const source of ['assets/audio/voice/ocean-arrive.wav', 'assets/audio/voice/ocean-open.wav']) {
     assert.ok(excluded.some(pattern => path.matchesGlob(source, pattern)), `Retired audio stays excluded: ${source}`);
@@ -229,12 +225,16 @@ test('build-only typography and wardrobe sources stay reproducible without dupli
     assert.ok(fs.statSync(path.join(root, source)).size > 0, `Keep the reproducible build input: ${source}`);
     assert.ok(excluded.includes(source), `Exclude only the unused pack copy: ${source}`);
   }
-  const shell = require('../tools/prepare-godot.cjs').inlineMascot(
+  const { inlineMascot, ttfToWoff } = require('../tools/prepare-godot.cjs');
+  const shell = inlineMascot(
     '$PIP_MASCOT_URI $INTERFACE_BODY_FONT_URI $INTERFACE_HEADING_FONT_URI');
-  const fonts = [...shell.matchAll(/data:font\/ttf;base64,([A-Za-z0-9+/=]+)/g)];
-  assert.equal(fonts.length, 2, 'The browser shell must still embed both static fonts');
+  const fonts = [...shell.matchAll(/data:font\/woff;base64,([A-Za-z0-9+/=]+)/g)];
+  assert.equal(fonts.length, 2, 'The browser shell must still embed both compressed WOFF fonts');
   for (const [index, name] of ['Nunito-600.ttf', 'Nunito-800.ttf'].entries()) {
-    assert.deepEqual(Buffer.from(fonts[index][1], 'base64'), fs.readFileSync(path.join(root, 'assets/fonts', name)));
+    const raw = fs.readFileSync(path.join(root, 'assets/fonts', name));
+    const expected = ttfToWoff(raw);
+    assert.deepEqual(Buffer.from(fonts[index][1], 'base64'), expected);
+    assert.ok(expected.length < raw.length * 0.55, `${name} WOFF stays well below raw TTF size`);
   }
   for (const name of ['body', 'heading']) {
     assert.match(fs.readFileSync(path.join(root, `assets/fonts/${name}.tres`), 'utf8'),
@@ -265,9 +265,6 @@ test('source records and retired media stay reproducible outside the startup pac
   const themes = ['spring', 'summer', 'autumn', 'winter', 'ocean', 'space', 'jungle', 'candy'];
   const stages = JSON.parse(fs.readFileSync(path.join(root, 'data/pip-growth-stages.json'), 'utf8')).stages;
   const archived = [
-    ...['provenance', 'schemas'].flatMap(directory => fs.readdirSync(path.join(root, 'data/professional', directory))
-      .map(name => `data/professional/${directory}/${name}`)),
-    'data/professional/sources.json', 'data/professional/domain-policy/decisions.json',
     ...['collect-do', 'collect-re', 'collect-mi', 'collect-fa', 'collect-sol', 'collect-la', 'collect-ti',
       'clear', 'merge'].map(cue => `assets/audio/jelly-match/${cue}.wav`),
     ...['pip-idle-actions', 'pip-expressions', 'pip-expression-heads'].map(sheet => `assets/images/mascots/${sheet}.svg`),
@@ -279,10 +276,7 @@ test('source records and retired media stay reproducible outside the startup pac
     assert.ok(fs.statSync(path.join(root, source)).size > 0, `Preserve the authoring or test input: ${source}`);
     assert.ok(excluded.some(pattern => path.matchesGlob(source, pattern)), `Keep the unused export copy out: ${source}`);
   }
-  const active = ['data/professional/catalog.json', 'data/professional/themes.json',
-    'data/professional/courses/retail.json', 'data/professional/domain-policy/generated/release.json',
-    'data/professional/domain-policy/generated/index.json', 'data/professional/domain-policy/generated/themes.json',
-    'scripts/professional_domain_release.gd', 'assets/images/mascots/pip.svg', 'assets/images/mascots/pip-dance-parts.svg',
+  const active = ['assets/images/mascots/pip.svg', 'assets/images/mascots/pip-dance-parts.svg',
     ...themes.map(theme => `assets/images/rewards/${theme}.svg`),
     ...stages.flatMap(stage => Object.values(stage.art)),
     ...['collect-pop', 'land', 'danger', 'collect-lv2', 'collect-lv3', 'collect-lv4', 'collect-lv5', 'collect-lv6', 'collect-lv7', 'collect-lv8', 'collect-lv9']
@@ -293,206 +287,49 @@ test('source records and retired media stay reproducible outside the startup pac
   }
 });
 
-test('accessible help describes current paid items, Home navigation and Jelly settlement', () => {
+test('accessible help describes current Home navigation and Jelly Words', () => {
   const shell = fs.readFileSync(path.join(root, 'web', 'shell.html'), 'utf8');
   const help = shell.match(/<p\b[^>]*id="help"[^>]*>([\s\S]*?)<\/p>/)?.[1];
   assert.ok(help, 'The canvas needs accessible gameplay instructions.');
   assert.doesNotMatch(help, /\bFX\b|season menu|Reduce motion button|sound and motion on Home|until you choose a preference|without a penalty|Y or Menu for More|fresh Match round after the card games/i);
+  assert.doesNotMatch(help, /Professional English|career|Voice Pop|Phrase Builder|Jelly Match|Match hints|\bMemory\b|10-second observation|eye button/i);
   assert.match(help, /device.*reduced-motion/i);
-  assert.match(help, /Keep trying until every pair is matched/);
-  assert.match(help, /Match hints cost 100 coins for the first use, 150 for the second, and 200 for every later use in the round/);
-  assert.match(help, /Start game to begin a free 10-second observation/);
-  assert.match(help, /Start matching beside the countdown to hide the cards immediately/);
-  assert.match(help, /first selected card stays hidden and is not pronounced/);
-  assert.match(help, /first purchased observation costs 100 coins, the second 200, and every later one 300/);
-  assert.match(help, /Memory has no random chest drops[\s\S]*fixed potential begins at Level 6[\s\S]*mistake at Level 1 turns the chest grey/);
-  assert.match(help, /Themes follow your selected vocabulary and career automatically/);
-  assert.match(help, /failed or cancelled course download preserves your previous round/);
-  assert.match(help, /Open Word Library to choose Everyday English or Professional English/);
-  assert.match(help, /Your selected career has its own Pip outfit and mastery level/);
-  assert.match(help, /fresh round in the same game: Match, Memory, or Phrase Builder/);
-  assert.match(help, /Pause dims the current screen without opening a dialog/);
-  assert.match(help, /same button says Resume and gently bounces downward/);
-  assert.match(help, /Tap Pause in the header[\s\S]*bounces downward to demonstrate pulling to finish/);
-  assert.match(help, /green card backgrounds fill with objective progress/i);
-  assert.match(help, /coins fly from that bonus to the header wallet; its digits roll upward as each coin arrives/);
-  assert.match(help, /Finishing or an expired danger countdown shows the existing end animation and settlement over the frozen board, even without a chest/);
-  assert.doesNotMatch(help, /ca onto t|letter parts fall|choose Spring, Summer|50 for two original parts or 100/);
-  assert.match(help, /un-, -believe-, and -able/);
-  assert.match(help, /Merging and upgrading alone do not record mastery; successful manual merges can earn the separate combo coin bonus/);
-  assert.match(help, /Cat has one whole-word root and a separate cat picture/);
-  assert.match(help, /Picture jellies show no word label/);
-  assert.match(help, /two identical words, including different levels, to add their levels up to Lv9/);
-  assert.match(help, /If the total exceeds Lv9, the result is still Lv9/);
-  assert.match(help, /Board collections from Lv4 upward use a compact local burst without falling embers/);
-  assert.match(help, /Auto Collect and collected automatic results count as learning answers/);
-  assert.match(help, /Lv1 collections give no bonus coins/);
-  assert.match(help, /Lv2 and higher increase both the chance and amount of bonus coins/);
-  assert.match(help, /press R, to pause and read its full spelling/);
-  assert.match(help, /Collect gathers all ready words at 120 ms intervals without pronunciation/);
-  assert.match(help, /The nine levels have distinct collection effects and sounds/);
-  assert.match(help, /A merged jelly at the owned level cap cannot merge again/);
-  assert.match(help, /a corresponding merged jelly, in either direction, does not count as a mismatch/);
-  assert.doesNotMatch(help, /up to Lv6\b|two identical words of the same level/);
-  assert.match(help, /Auto merge and word goals use the same 25, 50, then 75 coin unit price/);
-  assert.match(help, /multiplied by the net board spaces[\s\S]*unit price caps after the third use/);
-  assert.match(help, /Owned capacity changes the available results rather than adding a flat surcharge/);
-  assert.match(help, /Hover or focus Auto merge to highlight the exact original Jellies its next use will merge, not every Jelly in the same family/);
-  assert.match(help, /Multi-step paths include all needed roots and pictures[\s\S]*without spending coins, pronouncing words or pausing play/);
-  assert.match(help, /pointer clicks release their acquired focus so selection cannot latch after completion/);
-  assert.match(help, /Automatic pairs launch every 100 ms with a 320 ms flight, so consecutive flights overlap/);
-  assert.match(help, /standalone Magnet button is removed[\s\S]*pending word goal[\s\S]*never substitutes a random target/);
-  assert.match(help, /Treasure and the paid extra-time item are retired[\s\S]*Naturally earned chest fragments and treasure rewards remain unchanged/);
-  assert.doesNotMatch(help, /Treasure independently costs|Extra time adds 30 seconds for 100 coins/);
-  assert.match(help, /Each action has its own successful-use counter; all word goals share one counter/);
-  assert.match(help, /Successful-use counters reset each round/);
-  assert.match(help, /exact selected quote is locked before payment/);
-  assert.match(help, /two independent progress bars[\s\S]*Three actions earn the first level-up[\s\S]*COMBO BONUS/);
-  assert.match(help, /Lv7 adds four outer-ring targets, Lv8 reaches its capped two rings and Lv9 reaches the board/);
-  assert.match(help, /New journeys start with merged Lv1 for free[\s\S]*permanently unlock Lv2 through Lv9 in order for 50, 100, 200, 350, 550, 800, 1100 and 1500 coins/);
-  assert.match(help, /Defeating a Boss no longer unlocks a level/);
-  assert.match(help, /first saved Stage 1 clear guarantees at least 50 clear coins even without a chest/);
-  assert.match(help, /first-use guide for the real 50-coin Lv2 action/);
-  assert.match(help, /paid upgrade whose final save fails can retry without another debit/);
-  assert.match(help, /separate Merged Jelly and Auto merge categories/);
-  assert.match(help, /Auto merge starts at free Lv1 with up to 3 completed, collectable Jellies per use/);
-  assert.match(help, /Each completed result uses one slot and stays separate during this use/);
-  assert.match(help, /100 ms world hit-stop with local violet magic[\s\S]*without a dark overlay/);
-  assert.match(help, /Each permanent level adds one Jelly, reaching 11 at Lv9/);
-  assert.match(help, /gel-and-number badge shows the actual owned capacity, not the last inspected preview/);
-  assert.match(help, /Retry follows the original pending upgrade even after switching category/);
-  assert.match(help, /stages 3, 5, 7, 9, 18, 36, 63 and 99/);
-  assert.match(help, /Blue attacks freeze a Jelly for three active seconds[\s\S]*purple ink obscures its contents/);
-  assert.match(help, /two bodies for eight active seconds[\s\S]*Snatched pieces return through Next/);
-  assert.match(help, /Completing a Jelly Words stage launches a brief confetti burst in the upper third/);
-  assert.match(help, /map is one continuous upward route with 99 stages[\s\S]*replay cleared stages or enter the next unlocked stage/);
-  assert.match(help, /continuous upward route with 99 stages[\s\S]*Eleven scenic chapters[\s\S]*not separate pages/);
-  assert.match(help, /scroll directly between adjacent stages across chapter boundaries[\s\S]*Future chapters can be inspected without unlocking them/);
-  assert.match(help, /Remaining time fills the progress background, the clock is on the right, and larger rating stars/);
-  assert.match(help, /Stage 1 keeps a ten-second full-board warning and one-space rescue/);
-  assert.match(help, /Stages 2-17 need two reachable spaces in eight seconds[\s\S]*63-99 need four in six/);
-  assert.match(help, /Free N spaces[\s\S]*Inaccessible holes and reserved cells do not count[\s\S]*Recovery pauses new Fill, Next and timed dispatch/);
-  assert.match(help, /independent stage deadline also flashes the border in its final ten seconds/);
-  assert.match(help, /Pauses, reading and automatic action sequences preserve active time/);
-  assert.doesNotMatch(help, /refills the remaining-time background without restoring lost stars/);
-  assert.match(help, /Home asks for confirmation[\s\S]*Entering Jelly Words again opens the stage map/);
-  assert.match(help, /clear first slows the board, announces success, collects remaining merged words and waits for their effects before settlement/);
-  assert.match(help, /Earned stars light up one by one[\s\S]*multiplier then animates into the clear-coin amount/);
-  assert.match(help, /first-, middle- and final-third thresholds/);
-  assert.match(help, /first, middle or final third of the original time budget earns three, two or one stars respectively/);
-  assert.match(help, /best saved stars[\s\S]*Main-stage settlement saves treasure[\s\S]*A saved clear returns to the map/);
-  assert.match(help, /numbered-stage Game over stays on its saved result until the player chooses Try again, Jelly Upgrades or Back to map/);
-  assert.match(help, /Jelly Upgrades opens the existing permanent Jelly and Auto merge page without spending automatically, repeating rewards/);
-  assert.match(help, /Pirate's playful belly laugh[\s\S]*never delays Try again, Jelly Upgrades or Back to map/);
-  assert.match(help, /Cleared stages, voluntary exits and storage errors do not trigger the taunt/);
-  assert.match(help, /Pending Jelly Words goals stay in a vertical column to the left of the board on phones and larger screens/);
-  assert.doesNotMatch(help, /Narrow layouts use horizontally scrollable illustrated word chips/);
-  assert.match(help, /The paid \+30 sec item is removed; numbered-stage time cannot be bought/);
-  assert.match(help, /Lost timed stars are not restored during the attempt/);
-  assert.match(help, /Survival Challenge starts with ninety seconds and ends at zero[\s\S]*Complete every target in the current batch/);
-  assert.match(help, /complete batch awards 12 seconds for batches 1-5, 10 for 6-10, then 8/);
-  assert.match(help, /At most eight active words rotate through the sixteen reviewed candidates[\s\S]*quotas rise every four batches, capped at five/);
-  assert.doesNotMatch(help, /A completed target adds ten seconds|Existing saved recipes retain their exact timing and words/);
-  assert.match(help, /actual 21 opening pieces and seven-piece supply[\s\S]*7\.5 seconds[\s\S]*1\.6 times/);
-  assert.match(help, /Only a fresh uncleared frontier may tighten its timing[\s\S]*Cleared replay timing, pending settlements, best stars and purchased upgrades remain unchanged/);
-  assert.match(help, /summary stays open until the player chooses Back to map, Try again or Jelly Upgrades/);
-  assert.match(help, /All three actions stay still without breathing/);
-  assert.match(help, /clock-side \+Xs badge shows the actual added duration, including fractional headroom/);
-  assert.match(help, /Try again starts a fresh Stage 1 Challenge with ninety seconds/);
-  assert.match(help, /medal with an animated number displays the saved highest Stage/);
-  assert.match(help, /Lv2 Jelly contributes two goal units, Lv3 contributes three/);
-  assert.doesNotMatch(help, /Endless Challenge has no countdown|keeps its Done marker/);
-  assert.match(help, /Newly earned chests stop at Level 99/);
-  assert.match(help, /Levels 29 through 99 reuse the final Aether Vault material while preserving their actual level and upgrade effects/);
-  assert.doesNotMatch(help, /140 ms|If the total exceeds Lv9, both jellies stay separate|opens Paused with Resume/);
-  assert.match(help, /75 base coins per tier plus up to 24 more[\s\S]*Lv0 to Lv99/);
-  assert.match(help, /A final wrong answer tied to a live target resets that word's streak/);
-  assert.doesNotMatch(shell, /speech-successes|speech-mistakes|speech-score|roundProgress|Three mistakes/);
+  assert.match(help, /Choose Jelly Words to play\./);
+  assert.match(help, /Open Word Library to browse words by age/);
+  assert.match(help, /99-stage map and survival Challenge/);
+  assert.match(help, /Lv0 to Lv99 and Baby through Age 12\+/);
+  assert.doesNotMatch(shell, /speech-successes|speech-mistakes|speech-score|speech-panel|pop-status|pop-aura|roundProgress|Three mistakes/);
 });
 
-test('Jelly collection help publishes every level reward and the real batch cadence', () => {
+test('the web shell retires Talk Quest and retired modes without accessing or clearing saved progress', () => {
   const shell = fs.readFileSync(path.join(root, 'web', 'shell.html'), 'utf8');
   const help = shell.match(/<p\b[^>]*id="help"[^>]*>([\s\S]*?)<\/p>/)?.[1];
-  assert.ok(help);
-  assert.match(help, /Lv1 collections give no bonus coins/);
-  for (const [level, chance, coins] of [[2, 2, 50], [3, 4, 100], [4, 12, 150], [5, 20, 200],
-    [6, 30, 250], [7, 40, 300], [8, 50, 350], [9, 80, 450]]) {
-    assert.match(help, new RegExp(`Lv${level}: ${chance}% for ${coins} coins`));
-  }
-  assert.match(help, /Each eligible collection rolls once, and a failed save retains its original result for retry/);
-  assert.match(help, /Collect gathers all ready words at 120 ms intervals without pronunciation/);
-  assert.doesNotMatch(help, /1% chance of 50 bonus coins|Extra parts or higher levels do not multiply coin rewards/);
-});
-
-test('the web shell retires Talk Quest without accessing or clearing its saved progress', () => {
-  const shell = fs.readFileSync(path.join(root, 'web', 'shell.html'), 'utf8');
-  const help = shell.match(/<p\b[^>]*id="help"[^>]*>([\s\S]*?)<\/p>/)?.[1];
-  assert.match(help, /choose Match, Memory, Voice Pop, Phrase Builder, Jelly Match, or Jelly Words to play\./i);
+  assert.match(help, /choose Jelly Words to play\./i);
   assert.doesNotMatch(shell, /Talk Quest|quest-status|createQuestHost|questHost|questProgress|saveQuestProgress|questStatus|observeQuestSpeech|questTargets?/);
+  assert.doesNotMatch(shell, /createSpeechHost|createLocalSpeechPreparation|createSpeechDebugPanel|popRewardState|phraseStatus|voiceMatchFeedback/);
   assert.doesNotMatch(shell, /wordBuddies\.talkQuest|localStorage\.clear\s*\(/,
     'Retired adventure progress stays on the device and is neither read nor erased');
 });
 
-function referenceBankFixture(t, populated = true) {
-  const directory = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'voice-pop-reference-export-'));
+function audioImportFixture(t) {
+  const directory = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'web-required-audio-export-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
-  const bank = path.join(directory, 'assets/imported-audio/pop-reference');
-  const manifestPath = path.join(directory, 'docs/assets/voice-pop-reference-audio.json');
   const writeImport = source => {
     const sourcePath = path.join(directory, source);
-    const imported = `.godot/imported/${path.basename(source)}-fixture.${source.endsWith(".ogg") ? "oggvorbisstr" : "sample"}`;
+    const imported = `.godot/imported/${path.basename(source)}-fixture.${source.endsWith('.ogg') ? 'oggvorbisstr' : 'sample'}`;
     fs.mkdirSync(path.dirname(sourcePath), { recursive: true });
     fs.mkdirSync(path.join(directory, '.godot/imported'), { recursive: true });
     fs.writeFileSync(`${sourcePath}.import`, `[remap]\npath="res://${imported}"\n`);
     fs.writeFileSync(path.join(directory, imported), 'RSRC fixture audio');
     return imported;
   };
-  const entries = ['quick', 'juicy', 'crisp', 'launch'].map((id, index) => {
-    const samples = id === 'launch' ? 10584 : 13230;
-    const wav = Buffer.alloc(44 + samples * 2);
-    wav.write('RIFF'); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8);
-    wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
-    wav.writeUInt32LE(44100, 24); wav.writeUInt32LE(88200, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
-    wav.write('data', 36); wav.writeUInt32LE(samples * 2, 40);
-    for (let frame = 0; frame < samples; frame++) wav.writeInt16LE(Math.round(Math.sin(frame * (0.04 + index * 0.01)) * 8000), 44 + frame * 2);
-    return { id, destination: `assets/imported-audio/pop-reference/${id}.wav`,
-      sha256: require('node:crypto').createHash('sha256').update(wav).digest('hex'),
-      seconds: samples / 44100, sampleRate: 44100, channels: 1, bitDepth: 16, wav };
-  });
-  const assets = entries.slice(0, 3);
-  const launch = entries[3];
-  const writeManifest = () => {
-    fs.mkdirSync(path.dirname(manifestPath), { recursive: true });
-    fs.writeFileSync(manifestPath, JSON.stringify({ assets: assets.map(({ wav, ...asset }) => asset),
-      launch: (({ wav, ...asset }) => asset)(launch) }));
-  };
-  if (populated) {
-    fs.mkdirSync(bank, { recursive: true });
-    for (const asset of entries) {
-      fs.writeFileSync(path.join(directory, asset.destination), asset.wav);
-      writeImport(asset.destination);
-    }
-    writeManifest();
-  }
-  return { directory, bank, assets, launch, manifestPath, writeManifest, writeImport };
+  return { directory, writeImport };
 }
 
-test('an absent optional Voice Pop reference bank preserves clean-checkout packaging', t => {
-  const fixture = referenceBankFixture(t, false);
-  assert.deepEqual(require('../tools/package-web.cjs').collectPopReferenceAudio(fixture.directory), []);
-});
-
-test('the complete Voice Pop reference bank joins the required in-pack audio inventory', t => {
-  const fixture = referenceBankFixture(t);
-  const { collectPopReferenceAudio, collectRequiredAudio } = require('../tools/package-web.cjs');
-  const reference = collectPopReferenceAudio(fixture.directory);
-  assert.deepEqual(reference.map(asset => asset.source), [...fixture.assets, fixture.launch].map(asset => `res://${asset.destination}`));
-  assert.ok(reference.every(asset => asset.imported.startsWith('res://.godot/imported/') && asset.bytes.length > 4));
+test('required in-pack audio inventory covers active Jelly Words cues without retired modes', t => {
+  const fixture = audioImportFixture(t);
+  const { collectRequiredAudio } = require('../tools/package-web.cjs');
   fs.writeFileSync(path.join(fixture.directory, 'voice-prompts.json'), '{}');
-  const phrases = JSON.parse(fs.readFileSync(path.join(root, 'phrases.json'), 'utf8'));
-  fs.writeFileSync(path.join(fixture.directory, 'phrases.json'), JSON.stringify(phrases));
-  for (const phrase of phrases) fixture.writeImport(phrase.audio);
-  fixture.writeImport('assets/audio/sfx/pop-launch.wav');
   fixture.writeImport('assets/audio/pair-chest/discovery.wav');
   fixture.writeImport('assets/audio/fragments/appear.wav');
   fixture.writeImport('assets/audio/fragments/arrive.wav');
@@ -500,7 +337,7 @@ test('the complete Voice Pop reference bank joins the required in-pack audio inv
   fixture.writeImport('assets/audio/coins/release.wav');
   fixture.writeImport('assets/audio/jelly-finish/ready.ogg');
   fixture.writeImport('assets/audio/jelly-boss/bramble-laugh.ogg');
-  for (const cue of ['downgrade', 'lost']) fixture.writeImport(`assets/audio/memory-chest/${cue}.wav`);
+  fixture.writeImport('assets/audio/memory-chest/lost.wav');
   for (const cue of ['collect-pop', 'land', 'danger']) fixture.writeImport(`assets/audio/jelly-match/${cue}.wav`);
   for (let level = 2; level <= 9; level++) fixture.writeImport(`assets/audio/jelly-match/collect-lv${level}.wav`);
   for (const cue of ['step', 'bright', 'crown']) fixture.writeImport(`assets/audio/jelly-combo/${cue}.wav`);
@@ -516,7 +353,7 @@ test('the complete Voice Pop reference bank joins the required in-pack audio inv
     fixture.writeImport(`assets/audio/bgm/${theme}.wav`);
   }
   const required = collectRequiredAudio(fixture.directory);
-  assert.equal(required.length, 392);
+  assert.equal(required.length, 56);
   assert.ok(required.every(asset => !asset.source.includes('/jelly-fireworks/')),
     'Deferred top-popover firework recordings are not added to the gameplay release');
   assert.equal(fs.existsSync(path.join(fixture.directory, 'assets/audio/chests')), false,
@@ -531,9 +368,6 @@ test('the complete Voice Pop reference bank joins the required in-pack audio inv
     'The approved pop and every playable higher-level recording are required in the startup pack');
   assert.ok(required.every(asset => asset.source !== 'res://assets/audio/jelly-match/clear.wav'),
     'The legacy collection source is no longer required at runtime');
-  assert.deepEqual(required.slice(-4), reference);
-  assert.ok(required.some(asset => asset.source === 'res://assets/audio/sfx/pop-launch.wav'),
-    'The source-checkout launch fallback also ships in the startup pack');
   for (const id of ['right', 'wrong']) {
     assert.ok(required.some(asset => asset.source === `res://assets/imported-audio/pair-feedback/${id}.wav`),
       'Pair feedback ships in the startup pack without a later fetch');
@@ -545,20 +379,18 @@ test('the complete Voice Pop reference bank joins the required in-pack audio inv
   assert.deepEqual(required.filter(asset => asset.source.includes('/chest-kenney/')).map(asset => asset.source),
     kenney.assets.map(asset => `res://${asset.destination}`), 'All eleven Kenney chest cues ship once for every theme');
   assert.deepEqual(required.filter(asset => asset.source.includes('/memory-chest/')).map(asset => asset.source),
-    ['downgrade', 'lost'].map(cue => `res://assets/audio/memory-chest/${cue}.wav`),
-    'Both Memory loss cues ship locally before the first accepted mismatch');
-  assert.deepEqual(required.filter(asset => asset.source.includes('/voice/phrase-')).map(asset => asset.source),
-    phrases.map(phrase => `res://${phrase.audio}`), 'Every whole-phrase recording is verified as a required resource');
-  assert.ok(required.every(asset => !asset.source.startsWith('res://assets/audio/quest/')),
-    'Retired adventure audio is no longer a required packaging input');
-  assert.ok(required.every(asset => asset.source.startsWith('res://') && asset.imported.startsWith('res://')),
-    'Reference slices remain required pack resources without an HTTP audio map');
-  assert.ok(required.every(asset => !asset.source.startsWith('res://assets/audio/pop/')),
-    'Retired report narration is not a required packaging input');
+    ['res://assets/audio/memory-chest/lost.wav'],
+    'The round loss cue ships locally while retired Memory downgrade audio is absent');
+  assert.ok(required.every(asset => !asset.source.startsWith('res://assets/audio/quest/')
+    && !asset.source.startsWith('res://assets/audio/pop/')
+    && !asset.source.includes('/pop-reference/')
+    && !asset.source.includes('/voice/phrase-')
+    && asset.source !== 'res://assets/audio/sfx/pop-launch.wav'),
+    'Retired mode audio is not a required packaging input');
 });
 
 test('pair feedback is required and rejects missing, extra, tampered, and malformed recordings', t => {
-  const fixture = referenceBankFixture(t, false);
+  const fixture = audioImportFixture(t);
   const { collectPairFeedbackAudio } = require('../tools/package-web.cjs');
   assert.throws(() => collectPairFeedbackAudio(fixture.directory), /ENOENT/);
   const pair = require('./helpers/pair-feedback-assets.cjs').pairFeedbackFixture(fixture.directory, fixture.writeImport);
@@ -583,7 +415,7 @@ test('pair feedback is required and rejects missing, extra, tampered, and malfor
 });
 
 test('shared chest recordings are required and reject incomplete, extra, tampered or malformed banks', t => {
-  const fixture = referenceBankFixture(t, false);
+  const fixture = audioImportFixture(t);
   const { collectChestReferenceAudio } = require('../tools/package-web.cjs');
   assert.throws(() => collectChestReferenceAudio(fixture.directory), /ENOENT/);
   const chest = require('./helpers/chest-reference-assets.cjs').chestReferenceFixture(fixture.directory, fixture.writeImport);
@@ -608,7 +440,7 @@ test('shared chest recordings are required and reject incomplete, extra, tampere
 });
 
 test('Kenney chest cues require all eleven imports and reject missing, extra or tampered recordings', t => {
-  const fixture = referenceBankFixture(t, false);
+  const fixture = audioImportFixture(t);
   const { collectChestKenneyAudio } = require('../tools/package-web.cjs');
   assert.throws(() => collectChestKenneyAudio(fixture.directory), /ENOENT/);
   const kenney = require('./helpers/chest-kenney-assets.cjs').chestKenneyFixture(fixture.directory, fixture.writeImport);
@@ -633,7 +465,7 @@ test('Kenney chest cues require all eleven imports and reject missing, extra or 
 });
 
 test('Kenney chest metadata and PCM structure cannot redirect, duplicate or truncate cues', t => {
-  const fixture = referenceBankFixture(t, false);
+  const fixture = audioImportFixture(t);
   const kenney = require('./helpers/chest-kenney-assets.cjs').chestKenneyFixture(fixture.directory, fixture.writeImport);
   const { collectChestKenneyAudio } = require('../tools/package-web.cjs');
   for (const change of [
@@ -686,7 +518,7 @@ test('Kenney chest metadata and PCM structure cannot redirect, duplicate or trun
 });
 
 test('shared chest metadata cannot redirect, truncate or ambiguously declare the required recordings', t => {
-  const fixture = referenceBankFixture(t, false);
+  const fixture = audioImportFixture(t);
   const chest = require('./helpers/chest-reference-assets.cjs').chestReferenceFixture(fixture.directory, fixture.writeImport);
   const { collectChestReferenceAudio } = require('../tools/package-web.cjs');
   for (const change of [
@@ -710,68 +542,6 @@ test('shared chest metadata cannot redirect, truncate or ambiguously declare the
   chest.writeManifest();
   assert.throws(() => collectChestReferenceAudio(fixture.directory), /Invalid mono PCM16/,
     'A valid WAV header and matching hash cannot hide a truncated release');
-});
-
-test('a partial or ambiguous Voice Pop reference bank fails instead of shipping mixed fallback audio', t => {
-  const { collectPopReferenceAudio } = require('../tools/package-web.cjs');
-  const fixture = referenceBankFixture(t);
-  fs.unlinkSync(path.join(fixture.bank, 'crisp.wav'));
-  assert.throws(() => collectPopReferenceAudio(fixture.directory), /incomplete/);
-  fs.writeFileSync(path.join(fixture.bank, 'crisp.wav'), fixture.assets[2].wav);
-  fs.writeFileSync(path.join(fixture.bank, 'extra.wav'), fixture.assets[2].wav);
-  assert.throws(() => collectPopReferenceAudio(fixture.directory), /unexpected WAVs/);
-  fs.unlinkSync(path.join(fixture.bank, 'extra.wav'));
-  fixture.assets[0].destination = '../outside.wav';
-  fixture.writeManifest();
-  assert.throws(() => collectPopReferenceAudio(fixture.directory), /Invalid.*manifest/);
-});
-
-test('Voice Pop reference source validation rejects changed bytes and malformed WAV metadata', t => {
-  const { collectPopReferenceAudio } = require('../tools/package-web.cjs');
-  const fixture = referenceBankFixture(t);
-  const filename = path.join(fixture.directory, fixture.assets[0].destination);
-  const invalid = Buffer.from(fixture.assets[0].wav);
-  invalid.writeUInt16LE(2, 22);
-  fs.writeFileSync(filename, invalid);
-  assert.throws(() => collectPopReferenceAudio(fixture.directory), /hash mismatch/);
-  fixture.assets[0].sha256 = require('node:crypto').createHash('sha256').update(invalid).digest('hex');
-  fixture.writeManifest();
-  assert.throws(() => collectPopReferenceAudio(fixture.directory), /Invalid mono PCM16/);
-  fs.writeFileSync(filename, fixture.assets[0].wav);
-  fixture.assets[0].sha256 = require('node:crypto').createHash('sha256').update(fixture.assets[0].wav).digest('hex');
-  fixture.assets[0].seconds += 0.01;
-  fixture.writeManifest();
-  assert.throws(() => collectPopReferenceAudio(fixture.directory), /Invalid mono PCM16/);
-});
-
-test('the reference launch is separately validated and never treated as a hit variant', t => {
-  const { collectPopReferenceAudio } = require('../tools/package-web.cjs');
-  const fixture = referenceBankFixture(t);
-  assert.equal(fixture.assets.length, 3);
-  fs.unlinkSync(path.join(fixture.directory, fixture.launch.destination));
-  assert.throws(() => collectPopReferenceAudio(fixture.directory), /incomplete/);
-  fs.writeFileSync(path.join(fixture.directory, fixture.launch.destination), fixture.launch.wav);
-  const malformed = JSON.parse(fs.readFileSync(fixture.manifestPath));
-  delete malformed.launch;
-  fs.writeFileSync(fixture.manifestPath, JSON.stringify(malformed));
-  assert.throws(() => collectPopReferenceAudio(fixture.directory), /Invalid.*launch/);
-  fixture.launch.seconds = 0.4;
-  fixture.writeManifest();
-  assert.throws(() => collectPopReferenceAudio(fixture.directory), /Invalid.*launch/);
-});
-
-test('Voice Pop reference packaging rejects missing, unsafe or invalid Godot imports', t => {
-  const { collectPopReferenceAudio } = require('../tools/package-web.cjs');
-  const fixture = referenceBankFixture(t);
-  const asset = fixture.assets[0];
-  const metadata = path.join(fixture.directory, `${asset.destination}.import`);
-  fs.unlinkSync(metadata);
-  assert.throws(() => collectPopReferenceAudio(fixture.directory), /ENOENT/);
-  fs.writeFileSync(metadata, '[remap]\npath="res://.godot/imported/../outside.sample"\n');
-  assert.throws(() => collectPopReferenceAudio(fixture.directory), /Import.*before packaging/);
-  const imported = fixture.writeImport(asset.destination);
-  fs.writeFileSync(path.join(fixture.directory, imported), 'not an imported sample');
-  assert.throws(() => collectPopReferenceAudio(fixture.directory), /Expected an imported Godot audio resource/);
 });
 
 test('Web delivery compresses and fingerprints assets without mixing cached game versions', (t) => {

@@ -23,18 +23,17 @@ for (const filename of ['shell.html', 'map-credits.html']) {
   });
 }
 
-test('loading and speech diagnostics retain their scroll navigation', () => {
+test('loading view retains its scroll navigation and excludes retired speech diagnostics', () => {
   const source = read('shell.html');
-  for (const selector of ['status', 'speech-transcript', 'speech-notice', 'speech-debug']) {
-    const declaration = source.match(new RegExp(`#${selector}\\s*\\{([^}]+)\\}`))?.[1];
-    assert.ok(declaration, `Missing ${selector} styling`);
-    assert.match(declaration, /overflow:\s*auto\s*;/, `${selector} remains scrollable`);
-  }
+  const declaration = source.match(/#status\s*\{([^}]+)\}/)?.[1];
+  assert.ok(declaration, 'Missing status styling');
+  assert.match(declaration, /overflow:\s*auto\s*;/, 'status remains scrollable');
+  assert.doesNotMatch(source, /#speech-transcript|#speech-notice|#speech-debug/);
 });
 
 test('theme choices use a four-column grid and retain scroll navigation in compact windows', () => {
   const source = read('shell.html');
-  const grid = source.match(/#loading-theme-options\s*\{([^}]+)\}/)?.[1];
+  const grid = source.match(/\n\s*#loading-theme-options\s*\{([^}]+)\}/)?.[1];
   assert.ok(grid, 'The default theme layout is defined');
   assert.match(grid, /display:\s*grid\s*;/);
   assert.match(grid, /grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\)\s*;/);

@@ -49,7 +49,7 @@ func _init() -> void:
 	add_child(_effects)
 	_caption = Style.label("", 14)
 	_caption.add_theme_font_override("font", Style.HEADING_FONT)
-	_caption.add_theme_color_override("font_color", Color("#76568d"))
+	_caption.add_theme_color_override("font_color", Style.HUNTER_INK)
 	_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

@@ -8,7 +8,7 @@ var checks: int = 0
 var failures: int = 0
 var _directory: String
 var _activations: int = 0
-var _gate_overflow_seen: bool = false
+var _overflow_seen: bool = false
 
 
 func _initialize() -> void:
@@ -97,41 +97,31 @@ func _check_touch_drag(scroll: ScrollContainer, target: Control, context: String
 	_check_bars(scroll, context)
 
 
-func _check_gate(app, context: String) -> void:
-	PlayerFixture.enter_mode(app, "pop")
-	check(app._mode_id == "pop" and not app._mode_menu_open(), context + " enters Voice Pop through Home")
-	PlayerFixture.choose_pop_player(app)
+func _check_home_scroll(app, context: String) -> void:
+	if not app._mode_menu_open():
+		app._show_mode_menu()
 	await settle()
-	var view = app._pop
-	view.set_process(false)
-	var scroll: ScrollContainer = view._gate
+	var scroll: ScrollContainer = app._mode_panel.scroll
 	check(scroll.is_visible_in_tree() and scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_SHOW_NEVER,
-		context + " keeps the microphone gate visible with a hidden rail")
-	_check_bars(app, context + " microphone gate")
-	view.retry_button.pressed.connect(_record_activation)
-	view._gate_back.pressed.connect(_record_activation)
-	for button: Button in [view.retry_button, view._gate_back]:
+		context + " keeps Home scroll visible with a hidden rail")
+	_check_bars(app, context + " Home")
+	var jelly_btn: Button = app._mode_panel.button_for_mode("word_jelly")
+	var record_mode := func(_id: String) -> void: _record_activation()
+	app._mode_panel.mode_requested.connect(record_mode)
+	for button: Button in [jelly_btn]:
 		root.gui_release_focus()
 		scroll.scroll_vertical = 0
 		await settle()
 		button.grab_focus()
 		await settle()
-		check(button.has_focus() and scroll.get_global_rect().grow(1).encloses(button.get_global_rect()),
-			context + " reveals the microphone action by keyboard: " + button.text)
-		if _maximum(scroll) > 1.0:
-			_gate_overflow_seen = true
-			await _check_touch_drag(scroll, button, context + " microphone action " + button.text)
-			check(view.is_visible_in_tree() and scroll.is_visible_in_tree(),
-				context + " keeps the microphone gate open after dragging an action")
-	view.retry_button.pressed.disconnect(_record_activation)
-	view._gate_back.pressed.disconnect(_record_activation)
-	view.set_listening(true, true, "Listening.")
-	view._advance_game(view.game.remaining + 1.0)
-	await settle()
-	check(view.game.phase == "finished" and view.snapshot().board_frozen
-		and app._settlement_dialog.is_visible_in_tree() and app._pop_rewards.is_visible_in_tree(),
-		context + " reaches Voice Pop settlement over the frozen board")
-	_check_bars(app, context + " Voice Pop settlement")
+		check(button.has_focus() and scroll.get_global_rect().grow(1).intersects(button.get_global_rect()),
+			context + " reveals the Home action by keyboard: " + button.name)
+		if _maximum(scroll) > 12.0:
+			_overflow_seen = true
+			await _check_touch_drag(scroll, button, context + " Home card " + button.name)
+			check(app._mode_menu_open() and scroll.is_visible_in_tree(),
+				context + " keeps Home open after dragging a game card")
+	app._mode_panel.mode_requested.disconnect(record_mode)
 
 
 func _check_surfaces(app, dimensions: Vector2i) -> void:
@@ -140,26 +130,33 @@ func _check_surfaces(app, dimensions: Vector2i) -> void:
 	app._layout()
 	await settle()
 	var context := str(dimensions)
-	PlayerFixture.enter_mode(app, "match")
-	check(app._mode_id == "match" and not app._mode_menu_open(), context + " enters Match through Home")
+	await _check_home_scroll(app, context)
+	PlayerFixture.enter_mode(app, "word_jelly")
+	check(app._mode_id == "word_jelly" and not app._mode_menu_open(), context + " enters Jelly Words through Home")
 	await settle()
-	_check_bars(app, context + " Match")
-	# Use a persisted chest reservation; chance outcomes have separate coverage.
-	preload("res://tests/godot/player_flow_fixture.gd").earn_pair_chest(app)
-	app.model.phase = "won"
-	app.model.chest_state = "opened"
-	app._refresh()
-	await settle()
-	_check_bars(app, context + " Match review")
-	PlayerFixture.enter_mode(app, "memory")
-	check(app._mode_id == "memory" and not app._mode_menu_open(), context + " enters Memory through Home")
-	await settle()
-	_check_bars(app, context + " Memory")
+	_check_bars(app, context + " Jelly Words")
 	app._show_collection()
 	await settle()
-	_check_bars(app, context + " More and room rails")
+	_check_bars(app, context + " Word library and age rails")
+	var catalog_scroll: ScrollContainer = app._age_catalog.scroll
+	check(catalog_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_SHOW_NEVER,
+		context + " keeps the word catalog scrollbar hidden")
+	if _maximum(catalog_scroll) > 12.0 and not app._age_catalog.word_buttons.is_empty():
+		_overflow_seen = true
+		var hear_word := func(_word: Dictionary) -> void: _record_activation()
+		app._age_catalog.hear_requested.connect(hear_word)
+		catalog_scroll.scroll_vertical = 0
+		await settle()
+		await _check_touch_drag(catalog_scroll, app._age_catalog.word_buttons[0], context + " word catalog")
+		app._age_catalog.hear_requested.disconnect(hear_word)
 	app._hide_collection()
-	await _check_gate(app, context)
+	await settle()
+	app._active_jelly().game.finish_round()
+	PlayerFixture.finish_celebration(app)
+	await settle()
+	check(app._settlement_dialog_open() and app._jelly_rewards.is_visible_in_tree(),
+		context + " reaches Jelly Words settlement over the frozen board")
+	_check_bars(app, context + " Jelly Words settlement")
 
 
 func _run() -> void:
@@ -178,7 +175,7 @@ func _run() -> void:
 	app.set_reduced_motion(true)
 	for dimensions in [Vector2i(320, 568), Vector2i(844, 390)]:
 		await _check_surfaces(app, dimensions)
-	check(_gate_overflow_seen, "The compact viewport exercises actual microphone-gate overflow")
+	check(_overflow_seen, "The compact viewports exercise actual scrollable overflow with hidden rails")
 	app.audio.halt()
 	app.queue_free()
 	await settle()

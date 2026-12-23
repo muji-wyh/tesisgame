@@ -58,35 +58,27 @@ test('every expression has both a clothed full pose and a matching clothed head 
   }
 });
 
-test('the loader embeds all eight storybook costumes with complete articulated limbs and matching speech art', () => {
+test('the loader embeds the active Spring storybook costume with complete articulated limbs without unused theme bloat', () => {
   const shell = inlineMascot(fs.readFileSync(path.join(root, 'web/shell.html'), 'utf8'));
   assert.doesNotMatch(shell, /\$PIP_(?:MASCOT_URI|WARDROBE_JSON|LOADING_ART)/);
   const wardrobe = JSON.parse(shell.match(/const pipWardrobe = (\{[^\r\n]+\});/)[1]);
-  assert.deepEqual(Object.keys(wardrobe), THEMES);
-  const heads = new Set(), bodies = new Set();
-  for (const theme of THEMES) {
-    const { sprite, parts } = wardrobe[theme];
-    const expected = fs.readFileSync(path.join(root, 'assets/images/mascots/storybook', `pip-${theme}.svg`));
-    assert.deepEqual(Buffer.from(sprite.split(',')[1], 'base64'), expected);
-    assert.deepEqual(Object.keys(parts), ['body', 'head', 'left-wing', 'right-wing', 'left-foot', 'right-foot']);
-    for (const markup of Object.values(parts)) {
-      assert.ok(markup.length > 20);
-      let depth = 0;
-      for (const [tag] of markup.matchAll(/<g\b[^>]*>|<\/g>/g)) {
-        depth += tag === '</g>' ? -1 : 1;
-        assert.ok(depth >= 0, 'No limb may close its parent dance group');
-      }
-      assert.equal(depth, 0, 'Nested limb transforms must remain balanced');
-      const definitions = new Set([...markup.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]));
-      for (const [, id] of markup.matchAll(/url\(#([^)]+)\)/g)) {
-        assert.ok(definitions.has(id), `Embedded material ${id} must stay inside its limb.`);
-      }
-      assert.doesNotMatch(markup, /translate\((?:240|360|480|600)\s/);
+  assert.deepEqual(Object.keys(wardrobe), ['spring']);
+  const { parts } = wardrobe.spring;
+  assert.deepEqual(Object.keys(parts), ['body', 'head', 'left-wing', 'right-wing', 'left-foot', 'right-foot']);
+  for (const markup of Object.values(parts)) {
+    assert.ok(markup.length > 20);
+    let depth = 0;
+    for (const [tag] of markup.matchAll(/<g\b[^>]*>|<\/g>/g)) {
+      depth += tag === '</g>' ? -1 : 1;
+      assert.ok(depth >= 0, 'No limb may close its parent dance group');
     }
-    heads.add(parts.head); bodies.add(parts.body);
+    assert.equal(depth, 0, 'Nested limb transforms must remain balanced');
+    const definitions = new Set([...markup.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]));
+    for (const [, id] of markup.matchAll(/url\(#([^)]+)\)/g)) {
+      assert.ok(definitions.has(id), `Embedded material ${id} must stay inside its limb.`);
+    }
+    assert.doesNotMatch(markup, /translate\((?:240|360|480|600)\s/);
   }
-  assert.equal(heads.size, 8);
-  assert.equal(bodies.size, 8);
   assert.equal((shell.match(/id="loading-pip-(?:body|head|left-wing|right-wing|left-foot|right-foot)"/g) || []).length, 6,
     'The initial loading frame uses the same six storybook layers before scripts run.');
 });

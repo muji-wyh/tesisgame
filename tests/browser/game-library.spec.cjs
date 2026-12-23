@@ -2,31 +2,13 @@ const { test, expect } = require('@playwright/test');
 const fs = require('node:fs');
 const { MODES, THEME_NAMES, openGame, openModeMenu, chooseMode, metrics, tap, enterGame, rendered,
   visibleColorCount, libraryControl, activateLibraryControl, openRewards,
-  activateGrowthControl, growthView, growthState, seedPipLevel, matchWords, discoverMatchCards, boardPoint } = require('./game-ui.cjs');
-const learningThemes = require('../../data/professional/themes.json').profiles;
+  activateGrowthControl, growthView, growthState, seedPipLevel } = require('./game-ui.cjs');
+const GROWTH_PALETTE = { background: '#effbef', accent: '#237a57' };
 
-async function expectAutomaticPalette(page, themeId) {
-  const palette = learningThemes.find(profile => profile.id === themeId).palette;
+async function expectGrowthPalette(page) {
   await expect.poll(() => page.locator('#game').evaluate(element => element.style.getPropertyValue('--voice-accent').toLowerCase()))
-    .toBe(palette.accent.toLowerCase());
-  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', palette.background.toLowerCase());
-}
-
-async function browseDraftRetailModule(page) {
-  await activateLibraryControl(page, 'ChangeLearningPath');
-  await expect.poll(async () => (await metrics(page)).library.learning.screen).toBe('paths');
-  await activateLibraryControl(page, 'ProfessionalPath');
-  await expect.poll(async () => (await metrics(page)).library.learning.screen).toBe('courses');
-  await activateLibraryControl(page, 'Career_retail');
-  await expect.poll(async () => (await metrics(page)).library.learning.screen).toBe('modules');
-  expect((await metrics(page)).library.learning.course_id).toBe('retail');
-  await expectAutomaticPalette(page, 'professional_retail');
-  await activateLibraryControl(page, 'Module_module03');
-  await expect.poll(async () => (await metrics(page)).library.learning.screen).toBe('summary');
-  expect((await metrics(page)).library.learning.selection).toMatchObject({
-    track: 'professional', course_id: 'retail', module_id: 'module03'
-  });
-  expect((await metrics(page)).library.learning.continue_enabled, 'A draft module cannot start a lesson').toBe(false);
+    .toBe(GROWTH_PALETTE.accent);
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', GROWTH_PALETTE.background);
 }
 
 async function openHome(page, { reducedMotion = 'reduce' } = {}) {
@@ -40,19 +22,16 @@ async function openHome(page, { reducedMotion = 'reduce' } = {}) {
   await expect(page.locator('#loading-title')).toHaveText("Pip's world");
   await expect(page.locator('#canvas')).toHaveAttribute('aria-label', "Pip's world word game");
   await enterGame(page, { home: true });
-  // Home opens with everyday games; vocabulary selection lives in Word Library.
-  await expect.poll(async () => {
-    const home = (await metrics(page)).library;
-    return home.visible && home.vocabulary?.kind === 'everyday';
-  }, { message: 'A new learner reaches Home with everyday vocabulary' }).toBe(true);
+  await expect.poll(async () => (await metrics(page)).library.visible,
+    { message: 'A new learner reaches Home directly' }).toBe(true);
   const initial = (await metrics(page)).library;
   expect(initial.brand).toBe("Pip's world");
   expect(initial.controls.filter(item => item.name.startsWith('Mode_')).map(item => item.name),
-    'All six games are available directly from Home').toEqual(MODES.map(mode => `Mode_${mode}`));
+    'Both supported games are available directly from Home').toEqual(MODES.map(mode => `Mode_${mode}`));
   expect(initial.controls.some(item => item.name.startsWith('Mode_') && item.visible),
     'The first games are visible without choosing a learning path').toBe(true);
-  expect(initial.controls.find(item => item.name === 'HomeVocabulary')?.visible,
-    'Home exposes its current vocabulary and the Word Library entry').toBe(true);
+  expect(initial.controls.some(item => item.name === 'HomeVocabulary'),
+    'Home has no retired vocabulary switcher banner').toBe(false);
   expect(initial.controls.filter(item => ['GrowthPath', 'ProfessionalPath'].includes(item.name) && item.visible),
     'Home has no separate learning-path gate').toEqual([]);
   return errors;
@@ -125,7 +104,7 @@ test("Pip's world brands loading, Home and credits while restoring existing prog
   expect(errors).toEqual([]);
 });
 
-test('Home previews loop through all six games automatically without changing gameplay or taking card input', async ({ page }, testInfo) => {
+test('Home previews loop through both games automatically without changing gameplay or taking card input', async ({ page }, testInfo) => {
   test.setTimeout(240000);
   const errors = await openHome(page, { reducedMotion: 'no-preference' });
   // Do not hover or focus any game: the illustrations should already be alive.
@@ -133,7 +112,7 @@ test('Home previews loop through all six games automatically without changing ga
   await rendered(page);
   expect((await metrics(page)).library.previews.map(item => item.mode)).toEqual(MODES);
   await expect.poll(async () => (await metrics(page)).library.previews.every(item => item.animating && !item.reduced_motion),
-    { message: 'All six gameplay illustrations run without hover or keyboard focus' }).toBe(true);
+    { message: 'Both gameplay illustrations run without hover or keyboard focus' }).toBe(true);
   const before = await metrics(page);
   const growthBefore = await page.locator('#growth-status').evaluate(node => JSON.parse(node.dataset.snapshot));
   await page.waitForTimeout(6200);
@@ -197,59 +176,45 @@ test('Home previews loop through all six games automatically without changing ga
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect.poll(async () => (await metrics(page)).library.previews.every(item => item.reduced_motion && !item.animating),
     { message: 'The device motion setting keeps every illustration static' }).toBe(true);
-  const card = await libraryControl(page, 'Mode_match');
+  const card = await libraryControl(page, 'Mode_word_jelly');
   await rendered(page);
-  const still = await previewPixels(page, 'match');
+  const still = await previewPixels(page, 'word_jelly');
   await page.waitForTimeout(400);
-  expect(changedPreviewPixels(still.pixels, (await previewPixels(page, 'match')).pixels), 'Reduced-motion artwork stays still').toBe(0);
-  const preview = (await metrics(page)).library.previews.find(item => item.mode === 'match');
+  expect(changedPreviewPixels(still.pixels, (await previewPixels(page, 'word_jelly')).pixels), 'Reduced-motion artwork stays still').toBe(0);
+  const preview = (await metrics(page)).library.previews.find(item => item.mode === 'word_jelly');
   const [x, y, w, h] = preview.rect;
   expect(card.fully_visible).toBe(true);
   await tap(page, x + w / 2, y + h / 2);
   await expect.poll(async () => (await metrics(page)).library.visible).toBe(false);
-  expect((await metrics(page)).library.current).toBe('match');
   expect((await metrics(page)).library.previews.every(item => !item.animating), 'Hidden demonstrations stop').toBe(true);
   expect(errors).toEqual([]);
 });
 
-test('Home grows alongside Pip when a word is mastered and after reloading', async ({ page }, testInfo) => {
+test('Home displays seeded Pip growth progress and preserves it after reloading', async ({ page }, testInfo) => {
   test.setTimeout(180000);
   const cohort = require('../../words.json').filter(word => word.min_age === 3);
-  await page.addInitScript(streaks => {
+  const firstWord = cohort[0].id;
+  await page.addInitScript(({ streaks, mastered }) => {
     if (sessionStorage.getItem('home-growth-seeded')) return;
-    localStorage.setItem('growWithPip.growth.v1', `[growth]\nversion=3\nlevel=0\nage=0\nstreaks=${JSON.stringify(streaks)}\nmastered_words=[]\nreceipts=[]\n`);
+    localStorage.setItem('growWithPip.growth.v1', `[growth]\nversion=3\nlevel=1\nage=0\nstreaks=${JSON.stringify(streaks)}\nmastered_words=${JSON.stringify(mastered)}\nreceipts=[]\n`);
     sessionStorage.setItem('home-growth-seeded', 'true');
-  }, Object.fromEntries(cohort.map(word => [word.id, 2])));
+  }, { streaks: { [firstWord]: 3 }, mastered: [firstWord] });
   const errors = await openHome(page);
   const initial = (await metrics(page)).library;
   expect(initial.hero.ready).toBe(true);
-  expect(initial.hero.mastered).toBe(0);
+  expect(initial.hero.mastered).toBe(1);
   expect(initial.hero.total).toBe(cohort.length);
-  expect(initial.hero.progress).toBe(0);
+  expect(initial.hero.progress).toBeCloseTo(1 / cohort.length, 5);
   expect(initial.hero.next_age).toBe(3);
   expect(initial.pip_age).toBe(0);
   await captureHome(page, testInfo, 'home-grow-together');
 
-  await chooseMode(page, 'match');
-  const cards = await discoverMatchCards(page);
-  for (const card of cards.filter(card => card.word === cards[0].word)) {
-    const point = boardPoint(await metrics(page), card.index);
-    await tap(page, point.x, point.y);
-  }
-  await expect.poll(() => page.locator('#growth-status').evaluate(node => JSON.parse(node.dataset.snapshot).mastered)).toBe(1);
-  await openModeMenu(page);
-  const earned = (await metrics(page)).library;
-  expect(earned.hero.mastered).toBe(1);
-  expect(earned.hero.progress).toBeCloseTo(1 / cohort.length, 5);
-  expect(earned.pip_age, 'One mastered word advances the journey without prematurely changing Pip').toBe(0);
-  expect(earned.hero.next_age).toBe(3);
-
   await page.reload();
   await enterGame(page, { home: true });
-  await expect.poll(async () => (await metrics(page)).library.learning.selection.track).toBe('growth');
+  await expect.poll(async () => (await metrics(page)).library.visible).toBe(true);
   const restored = (await metrics(page)).library;
   expect(restored.hero.mastered).toBe(1);
-  expect(restored.hero.progress).toBeCloseTo(earned.hero.progress, 5);
+  expect(restored.hero.progress).toBeCloseTo(initial.hero.progress, 5);
   expect(restored.hero.next_age).toBe(3);
   expect(errors).toEqual([]);
 });
@@ -258,8 +223,9 @@ async function swipeHome(page, testInfo) {
   const card = await libraryControl(page, 'Mode_word_jelly');
   const bounds = await metrics(page), home = bounds.library;
   const [x, y, width, height] = card.rect;
+  const swipeDown = home.scroll_offset > 60 / bounds.scale;
   const start = { x: bounds.x + (x + width * 0.25) * bounds.scale,
-    y: bounds.y + (y + height * 0.8) * bounds.scale };
+    y: bounds.y + (y + height * (swipeDown ? 0.2 : 0.8)) * bounds.scale };
   const distance = Math.min(180, height * bounds.scale * 0.6);
   const client = await page.context().newCDPSession(page);
   let pressedOffset;
@@ -268,15 +234,16 @@ async function swipeHome(page, testInfo) {
     await page.waitForTimeout(100);
     pressedOffset = (await metrics(page)).library.scroll_offset;
     for (let step = 1; step <= 8; step++) {
-      await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ id: 1, x: start.x, y: start.y - distance * step / 8 }] });
+      const nextY = swipeDown ? start.y + distance * step / 8 : start.y - distance * step / 8;
+      await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ id: 1, x: start.x, y: nextY }] });
       await rendered(page);
     }
   } finally {
     await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await client.detach();
   }
-  await expect.poll(async () => (await metrics(page)).library.scroll_offset,
-    { message: 'A real finger swipe scrolls beyond any initial card-focus adjustment' }).toBeGreaterThan(pressedOffset + 40 / bounds.scale);
+  await expect.poll(async () => Math.abs((await metrics(page)).library.scroll_offset - pressedOffset),
+    { message: 'A real finger swipe scrolls beyond any initial card-focus adjustment' }).toBeGreaterThan(40 / bounds.scale);
   expect((await metrics(page)).library.visible, 'Swiping a game card does not launch it').toBe(true);
   expect((await metrics(page)).library.current).toBe(home.current);
   expect(await page.evaluate(() => [scrollX, scrollY]), 'Only the home content scrolls').toEqual([0, 0]);
@@ -333,7 +300,7 @@ for (const reducedMotion of ['reduce', 'no-preference']) {
       expect(footer.map(item => item.name), 'The Home footer contains only the word library and sound controls')
         .toEqual(['HomeCollection', 'LibrarySound']);
       expect(Math.abs(footer[0].rect[2] - footer[1].rect[2]), 'The two footer controls share the width equally').toBeLessThanOrEqual(1);
-      for (const name of ['HomeVocabulary', ...names, 'HomeCollection', 'LibrarySound']) {
+      for (const name of [...names, 'HomeCollection', 'LibrarySound']) {
         const control = await libraryControl(page, name), bounds = await metrics(page);
         const [x, y, w, h] = control.rect;
         expect(control.disabled, `${name} is enabled`).toBe(false);
@@ -349,61 +316,27 @@ for (const reducedMotion of ['reduce', 'no-preference']) {
   });
 }
 
-test('every game is selected from home and choosing the current game continues its round', async ({ page }, testInfo) => {
-  test.setTimeout(420000);
+test('Jelly Words is selected from home and returns cleanly through the gameplay header', async ({ page }, testInfo) => {
+  test.setTimeout(300000);
   const errors = await openHome(page);
-  for (const mode of MODES) {
-    await chooseMode(page, mode);
-    const playing = await metrics(page);
-    expect(playing.library.visible).toBe(false);
-    expect(playing.library.current).toBe(mode);
-    const home = playing.growth.controls.find(item => item.name === 'Home');
-    expect(home?.visible, 'The gameplay header provides a Home action').toBe(true);
-    expect(home.disabled).toBe(false);
-    expect(playing.growth.controls.some(item => item.visible && item.name.startsWith('Mode_')),
-      'The gameplay header has no direct mode choices').toBe(false);
-    if (mode === 'match') await page.screenshot({ path: testInfo.outputPath('match-gameplay-home-header.png'), scale: 'css' });
-    await openModeMenu(page);
-    expect((await metrics(page)).library.current, 'Returning home does not silently switch modes').toBe(mode);
-    await expect.poll(async () => (await metrics(page)).library.controls
-      .filter(item => item.name.startsWith('Mode_') && item.selected).map(item => item.name),
-    { message: 'The current game stays selected independently of the card display order' }).toEqual([`Mode_${mode}`]);
-    await expect.poll(async () => (await metrics(page)).library.controls.find(item => item.focused)?.name,
-      { message: 'Home returns keyboard focus to the current game by identity' }).toBe(`Mode_${mode}`);
-    await page.keyboard.press('Escape');
-    await rendered(page);
-    expect((await metrics(page)).library.visible).toBe(true);
-    await page.keyboard.press('Enter');
-    await expect.poll(async () => (await metrics(page)).library.visible).toBe(false);
-    expect((await metrics(page)).library.current).toBe(mode);
-  }
-  await chooseMode(page, 'match');
-  const words = await matchWords(page);
-  await openModeMenu(page);
-  await chooseMode(page, 'match');
-  expect(await matchWords(page), 'The same Match cards survive a visit home').toEqual(words);
   await chooseMode(page, 'word_jelly');
+  const playing = await metrics(page);
+  expect(playing.library.visible).toBe(false);
+  expect(playing.library.current).toBe('word_jelly');
+  const home = playing.growth.controls.find(item => item.name === 'Home');
+  expect(home?.visible, 'The gameplay header provides a Home action').toBe(true);
+  expect(home.disabled).toBe(false);
+  expect(playing.growth.controls.some(item => item.visible && item.name.startsWith('Mode_')),
+    'The gameplay header has no direct mode choices').toBe(false);
   await expect.poll(async () => {
     const state = await jellyState(page);
     return state.mode === 'word_jelly' && state.visible && state.phase === 'playing' &&
       state.authored_morphology && state.tiles?.length > 0 && state.tiles.every(tile => tile.settled);
   }).toBe(true);
+  await expectGrowthPalette(page);
+  await page.screenshot({ path: testInfo.outputPath('jelly-words-entered-from-home.png'), scale: 'css' });
   await openModeMenu(page);
-  await expect.poll(async () => (await jellyState(page)).paused).toBe(true);
-  const paused = await jellyState(page);
-  await browseDraftRetailModule(page);
-  expect((await metrics(page)).library.visible, 'Browsing another learning path keeps the current game paused').toBe(true);
-  expect((await jellyState(page)).paused).toBe(true);
-  await page.waitForTimeout(1100);
-  expect((await jellyState(page)).spawn_elapsed, 'Falling word supply pauses on home').toBe(paused.spawn_elapsed);
-  await activateLibraryControl(page, 'ContinueCurrentRound');
-  await expect.poll(async () => (await metrics(page)).library.visible).toBe(false);
-  expect((await metrics(page)).library.current).toBe('word_jelly');
-  await expect.poll(async () => (await jellyState(page)).paused).toBe(false);
-  await expectAutomaticPalette(page, 'growth_garden');
-  expect((await jellyState(page)).tiles.map(tile => tile.id), 'Returning from home keeps the current Jelly Words board')
-    .toEqual(paused.tiles.map(tile => tile.id));
-  await page.screenshot({ path: testInfo.outputPath('jelly-words-resumed-from-home.png'), scale: 'css' });
+  expect((await metrics(page)).library.visible).toBe(true);
   expect(errors).toEqual([]);
 });
 
@@ -438,58 +371,6 @@ test('collection and background visits return to home without resuming its pause
   expect(errors).toEqual([]);
 });
 
-test('returning home releases the microphone until Voice Pop is selected again', async ({ page }) => {
-  test.setTimeout(240000);
-  await page.addInitScript(() => {
-    const speech = { starts: 0, stops: 0, active: false };
-    class Recognition {
-      start() {
-        speech.starts++;
-        speech.active = true;
-        this.callbacks = { start: this.onstart, error: this.onerror, end: this.onend };
-        queueMicrotask(() => this.callbacks.start?.());
-      }
-      abort() {
-        speech.stops++;
-        speech.active = false;
-        const callbacks = this.callbacks;
-        queueMicrotask(() => { callbacks?.error?.({ error: 'aborted' }); callbacks?.end?.(); });
-      }
-      stop() { this.abort(); }
-    }
-    window.__homeSpeech = speech;
-    Object.defineProperty(window, 'SpeechRecognition', { configurable: true, value: Recognition });
-    Object.defineProperty(window, 'webkitSpeechRecognition', { configurable: true, value: undefined });
-    if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = async () => { throw new Error('The home test must not capture a physical microphone'); };
-  });
-  const errors = await openGame(page, { mode: 'pop' });
-  await expect.poll(() => page.evaluate(() => window.__homeSpeech.active)).toBe(true);
-  await expect(page.locator('#pop-status')).toHaveAttribute('data-phase', 'running');
-  await openModeMenu(page);
-  await expect.poll(() => page.evaluate(() => window.__homeSpeech.active)).toBe(false);
-  const paused = await page.evaluate(() => ({ ...window.__homeSpeech }));
-  expect(paused.stops).toBeGreaterThan(0);
-  await expect(page.locator('#pop-status')).toHaveAttribute('data-phase', 'paused');
-  await browseDraftRetailModule(page);
-  expect(await page.evaluate(() => window.__homeSpeech.starts), 'Browsing careers and draft modules keeps the microphone stopped').toBe(paused.starts);
-  expect(await page.evaluate(() => window.__homeSpeech.active)).toBe(false);
-  await expect(page.locator('#pop-status')).toHaveAttribute('data-phase', 'paused');
-  await activateLibraryControl(page, 'ContinueCurrentRound');
-  await expect.poll(async () => (await metrics(page)).library.visible).toBe(false);
-  expect((await metrics(page)).library.current).toBe('pop');
-  await expect.poll(() => page.evaluate(() => window.__homeSpeech.starts)).toBe(paused.starts + 1);
-  await expect(page.locator('#pop-status')).toHaveAttribute('data-phase', 'running');
-  await openModeMenu(page);
-  await expect.poll(() => page.evaluate(() => window.__homeSpeech.active)).toBe(false);
-  const beforeCollection = await page.evaluate(() => window.__homeSpeech.starts);
-  await openRewards(page);
-  await activateGrowthControl(page, 'GrowthBack');
-  await expect.poll(async () => (await metrics(page)).library.visible).toBe(true);
-  expect(await page.evaluate(() => window.__homeSpeech.starts), 'Collection return does not restart the microphone').toBe(beforeCollection);
-  expect(await page.evaluate(() => window.__homeSpeech.active)).toBe(false);
-  expect(errors).toEqual([]);
-});
-
 test('automatic learning themes preserve historical preferences while sound persists and motion follows the system', async ({ page }) => {
   // Two engine starts, course changes and keyboard scrolling must all finish on
   // the software renderer; retain the normal per-step assertion timeouts.
@@ -502,17 +383,11 @@ test('automatic learning themes preserve historical preferences while sound pers
   const errors = await openHome(page);
   await expect(page.locator('html')).toHaveAttribute('data-reduced-motion', 'true');
   expect((await metrics(page)).library.controls.some(item => item.name === 'LibraryMotion')).toBe(false);
-  await expectAutomaticPalette(page, 'growth_garden');
+  await expectGrowthPalette(page);
   expect((await metrics(page)).library.controls.filter(item => THEME_NAMES.includes(item.name) && item.visible)).toEqual([]);
   await activateLibraryControl(page, 'LibrarySound');
   const savedPreferences = { muted: true, preferred_theme: 'ocean' };
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('pipAndWords.presentation.v1')))).toEqual(savedPreferences);
-  await browseDraftRetailModule(page);
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pipAndWords.presentation.v1'))),
-    'Automatic course previews preserve the historical theme preference').toEqual(savedPreferences);
-  await activateLibraryControl(page, 'ChangeLearningPath');
-  await activateLibraryControl(page, 'GrowthPath');
-  await expectAutomaticPalette(page, 'growth_garden');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect(page.locator('html')).toHaveAttribute('data-reduced-motion', 'false');
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -529,8 +404,8 @@ test('automatic learning themes preserve historical preferences while sound pers
   await expect(page.locator('#loading-themes')).toHaveAttribute('inert');
   await expect(page.locator('html')).toHaveAttribute('data-reduced-motion', 'false');
   await enterGame(page, { home: true });
-  await expect.poll(async () => (await metrics(page)).library.learning.selection.track).toBe('growth');
-  await expectAutomaticPalette(page, 'growth_garden');
+  await expect.poll(async () => (await metrics(page)).library.visible).toBe(true);
+  await expectGrowthPalette(page);
   expect((await metrics(page)).library.controls.filter(item => THEME_NAMES.includes(item.name) && item.visible)).toEqual([]);
   expect((await metrics(page)).library.controls.some(item => item.name === 'LibraryMotion')).toBe(false);
   await expect(page.locator('html')).toHaveAttribute('data-reduced-motion', 'false');
@@ -564,8 +439,8 @@ test('saved Sound reload restores the actual toggle state with the automatic Gro
     .toEqual({ muted: true, preferred_theme: 'ocean' });
   await page.reload({ waitUntil: 'domcontentloaded' });
   await enterGame(page, { home: true });
-  await expect.poll(async () => (await metrics(page)).library.learning.selection.track).toBe('growth');
-  await expectAutomaticPalette(page, 'growth_garden');
+  await expect.poll(async () => (await metrics(page)).library.visible).toBe(true);
+  await expectGrowthPalette(page);
   await expect(page.locator('html')).toHaveAttribute('data-reduced-motion', 'false');
   expect((await metrics(page)).library.controls.filter(item => THEME_NAMES.includes(item.name) && item.visible)).toEqual([]);
   await revealSound();

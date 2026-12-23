@@ -974,6 +974,10 @@ func _check_bundled_preparation() -> void:
 	var audio = load("res://scripts/game_audio.gd").new()
 	root.add_child(audio)
 	var initial_cached: int = audio.cache.size()
+	var already_cached: int = 0
+	for cue_name: String in Bank.CUES:
+		if audio.cache.has(Bank.path_for(Bank.THEMES[0], cue_name)):
+			already_cached += 1
 	for theme: String in Bank.THEMES:
 		audio.prepare_chest(theme)
 		audio.prepare_chest(theme)
@@ -997,7 +1001,7 @@ func _check_bundled_preparation() -> void:
 		await process_frame
 		check(_playing(audio) == 0 and audio.chest_charge.stream == null,
 			"Background cancellation stops every chest channel with no delayed playback")
-	check(audio.cache.size() - initial_cached == 11,
+	check(audio.cache.size() - initial_cached == 11 - already_cached,
 		"The eleven shared Kenney recordings are cached once without network requests")
 	audio.queue_free()
 	await process_frame

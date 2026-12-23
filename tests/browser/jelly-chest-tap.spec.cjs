@@ -13,7 +13,7 @@ test.use({ trace: 'off', deviceScaleFactor: 1 });
 async function ready(page, mode) {
   await expect.poll(async () => {
     const state = await jelly(page);
-    return (state.mode || 'jelly') === mode && state.visible && !state.paused && state.phase === 'playing' &&
+    return state.mode === mode && state.visible && !state.paused && state.phase === 'playing' &&
       state.tiles?.length >= 2 && state.tiles.every(tile => tile.settled) &&
       state.loot?.tap?.visible && !state.loot.tap.disabled && !state.loot.tap.active;
   }, { timeout: 20000, message: `${mode} exposes the real idle chest hit target` }).toBe(true);
@@ -98,8 +98,7 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
     test.setTimeout(150000);
     const reduced = reducedMotion === 'reduce', mobile = Boolean(info.project.use.isMobile);
     const errors = await openGame(page, { reducedMotion, mode: 'word_jelly' });
-    for (const mode of ['word_jelly', 'jelly']) {
-      if (mode === 'jelly') await chooseMode(page, mode);
+    for (const mode of ['word_jelly']) {
       const opening = await ready(page, mode), bounds = await metrics(page);
       const point = screenPoint(opening.loot.tap.rect, bounds);
       const label = `${mode}-${reducedMotion}-tap`;

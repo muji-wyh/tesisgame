@@ -4,14 +4,12 @@ extends SceneTree
 ## 2) Jelly Words Board with 3D Gel Skins, Well Frame & Biome Backdrops
 ## 3) RPG Adventurer Pack Overlay (Pip Build Stances + Relics Tabs)
 ## 4) Challenge Boon Draft Modal (Fluent 3D Boon Icons + Parchment Panel)
-## 5) Memory Garden (Storybook Quilted Card Backs)
 
 const MapView = preload("res://scripts/word_jelly_map.gd")
 const Backdrop = preload("res://scripts/jelly_backdrop.gd")
 const RpgOverlay = preload("res://scripts/word_jelly_rpg_overlay.gd")
 const RpgCatalog = preload("res://scripts/word_jelly_rpg_catalog.gd")
 const BoonDraft = preload("res://scripts/word_jelly_boon_draft.gd")
-const MemoryGarden = preload("res://scripts/memory_garden.gd")
 const Data = preload("res://scripts/game_data.gd")
 const WordJellyView = preload("res://scripts/word_jelly.gd")
 const OUT_DIR = "res://build/qa/storybook-upgrade-qa"
@@ -117,13 +115,6 @@ func _run() -> void:
 	jelly.queue_free()
 	backdrop.queue_free()
 	await _settle(2)
-
-	# 5. Memory Garden with Storybook Card Backs
-	var mem := MemoryGarden.new()
-	mem.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	holder.add_child(mem)
-	mem.start_round(words.slice(0, 6), data.theme("spring"), 7)
-	await _capture("08-memory-card-backs")
 
 	print("All QA captures completed.")
 	quit(0)

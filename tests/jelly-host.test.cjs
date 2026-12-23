@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const shell = fs.readFileSync(path.resolve(__dirname, '../web/shell.html'), 'utf8').replace(/\r\n/g, '\n');
 const rewardKey = 'growWithPip.jellyRewards.v1';
-const methods = ['phraseStatus', 'jellyDiagnosticsEnabled', 'jellyStatus', 'jellyRewardState', 'saveJellyRewardState', 'jellyRewardStatus'];
+const methods = ['jellyDiagnosticsEnabled', 'jellyStatus', 'jellyRewardState', 'saveJellyRewardState', 'jellyRewardStatus'];
 const blocks = methods.map(name => {
   const block = shell.match(new RegExp(`        ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n        \\}`))?.[0];
   assert.ok(block, `The host exposes ${name}`);
@@ -60,8 +60,6 @@ test('Lean Jelly status retains touch behavior without requiring diagnostic tile
     phase: 'playing', round_id: 'lean-round', pause: { active: false }, error: '' };
   bridge.jellyStatus(JSON.stringify(status));
   assert.deepEqual(JSON.parse(game.dataset.jelly), status);
-  assert.equal(canvas.style.touchAction, 'pinch-zoom');
-  bridge.phraseStatus('{"visible":false,"options":[]}');
   assert.equal(canvas.style.touchAction, 'pinch-zoom');
   bridge.jellyStatus(JSON.stringify({ ...status, visible: false }));
   assert.equal(canvas.style.touchAction, 'manipulation');
@@ -185,36 +183,10 @@ test('Malformed or primitive Jelly diagnostics retain the previous snapshots and
   }
 });
 
-test('Jelly and Phrase preserve drag touch behavior while either surface is visible', () => {
-  for (const first of ['jelly', 'phrase']) {
-    const { bridge, canvas } = host();
-    const set = {
-      jelly: visible => bridge.jellyStatus(JSON.stringify({ visible })),
-      phrase: visible => bridge.phraseStatus(JSON.stringify({ visible, options: [] }))
-    };
-    const second = first === 'jelly' ? 'phrase' : 'jelly';
-    set[first](true);
-    assert.equal(canvas.style.touchAction, 'pinch-zoom', `${first} supports dragging before the other mode has published`);
-    set[second](false);
-    assert.equal(canvas.style.touchAction, 'pinch-zoom', `A hidden ${second} must not disable ${first} dragging`);
-    set[second](true);
-    set[first](false);
-    assert.equal(canvas.style.touchAction, 'pinch-zoom', `Hiding ${first} must retain ${second} dragging`);
-    set[second](false);
-    assert.equal(canvas.style.touchAction, 'manipulation', 'Normal touch behavior resumes when both surfaces are hidden');
-  }
-});
-
-test('Reward snapshots and malformed Phrase updates cannot change an active Jelly touch policy', () => {
-  const { bridge, canvas, game } = host();
+test('Reward snapshots cannot change an active Jelly touch policy', () => {
+  const { bridge, canvas } = host();
   bridge.jellyStatus('{"visible":true}');
-  bridge.phraseStatus('{"visible":false,"options":[]}');
-  const beforePhrase = game.dataset.phrase;
-  for (const invalid of ['not JSON', 'null', '[]', '{"visible":false}', '{"visible":false,"options":{}}']) {
-    bridge.phraseStatus(invalid);
-    assert.equal(game.dataset.phrase, beforePhrase);
-    assert.equal(canvas.style.touchAction, 'pinch-zoom');
-  }
+  assert.equal(canvas.style.touchAction, 'pinch-zoom');
   bridge.jellyRewardStatus('{"visible":true,"chest_count":5}');
   assert.equal(canvas.style.touchAction, 'pinch-zoom');
   bridge.jellyStatus('{"visible":false}');

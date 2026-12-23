@@ -29,7 +29,7 @@ func _init() -> void:
 	add_child(_medal)
 	_stage = Style.label("Stage", 12)
 	_stage.add_theme_font_override("font", Style.HEADING_FONT)
-	_stage.add_theme_color_override("font_color", Color("#a56b20"))
+	_stage.add_theme_color_override("font_color", Style.AMBER_INK)
 	_stage.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_stage)
@@ -37,7 +37,7 @@ func _init() -> void:
 	for index in range(2):
 		var label := Style.label("", 30)
 		label.add_theme_font_override("font", Style.HEADING_FONT)
-		label.add_theme_color_override("font_color", Color("#a56b20"))
+		label.add_theme_color_override("font_color", Style.AMBER_INK)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -69,8 +69,7 @@ func set_record(record: int, celebrate: bool = false, previous: int = -1) -> voi
 	_number.text = str(value)
 	_stage.show()
 	_old_number.text = str(maxi(0, _previous))
-	tooltip_text = "Best Stage %d" % value
-	set("accessibility_name", tooltip_text)
+	set("accessibility_name", "Best Stage %d" % value)
 	layout_badge(get_rect(), _scale)
 	_pose()
 

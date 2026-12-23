@@ -75,7 +75,7 @@ func make_app(earned_age_three: bool = false, begin_growth: bool = true):
 	await settle()
 	app.audio.set_muted(true)
 	if begin_growth:
-		app.choose_mode("match")
+		Fixture.enter_mode(app, "word_jelly")
 	return app
 
 
@@ -106,27 +106,27 @@ func startup_and_prefetch() -> void:
 	var host = app.vocabulary_loader.downloads
 	check(host.requests.is_empty() and app._mode_menu_open() and not app._vocabulary_booting,
 		"First use reaches the learning path chooser without downloading Growth media")
-	app.choose_mode("match")
-	check(host.requests == [3], "Choosing Growth requests only the current age-three learning pack")
+	Fixture.enter_mode(app, "word_jelly")
+	check(host.requests == [3], "Starting Jelly Words requests only the current age-three learning pack")
 	check(app.growth.age == 0 and app.growth.level == 0 and app.growth.learning_age() == 3,
 		"Loading uses learning age independently of Baby Pip and Lv0")
-	check(app.model.cards.is_empty() and app._vocabulary_prompt.is_visible_in_tree(),
+	check(app._round_id.is_empty() and app._vocabulary_prompt.is_visible_in_tree(),
 		"A board is not constructed with missing word artwork or pronunciation")
 	host.reply(3, "loading", 0.45)
 	check(is_equal_approx(float(app._vocabulary_snapshot().states["3"].progress), 0.45),
 		"The required age download exposes real progress")
 	host.reply(3, "failed")
-	check(app.model.cards.is_empty(), "Download failure leaves the initial board unstarted")
+	check(app._round_id.is_empty(), "Download failure leaves the initial board unstarted")
 	check(app._vocabulary_back.is_visible_in_tree(), "Even a first-use download has an available Back action")
 	app._cancel_vocabulary_round()
 	check(app._mode_menu_open() and not app._vocabulary_prompt.visible and not app._can_continue_round(),
 		"A failed first download returns to Home without advertising a nonexistent round")
-	app.choose_mode("match")
+	Fixture.enter_mode(app, "word_jelly")
 	press_retry(app)
 	check(host.requests == [3, 3], "Retry requests the same required age without fetching future ages")
 	host.reply(3, "ready", 1.0)
 	await settle()
-	check(app.model.cards.size() == 10 and not app._vocabulary_prompt.is_visible_in_tree(),
+	check(not app._round_id.is_empty() and app._word_jelly.is_visible_in_tree() and not app._vocabulary_prompt.is_visible_in_tree(),
 		"A successful retry resumes the original startup action")
 	var round_id: String = app._round_id
 	app.vocabulary_loader.age_ready.emit(3)
@@ -159,36 +159,41 @@ func pending_round_and_rewards() -> void:
 	var host = app.vocabulary_loader.downloads
 	host.reply(3, "ready", 1.0)
 	await settle()
-	Fixture.earn_pair_chest(app)
 	var old_round: String = app._round_id
-	var old_lesson: Array = app.model.lesson_words.duplicate(true)
+	check(app._jelly_rewards.configure(old_round, 1, "spring", app.data.chests, true, 1),
+		"The pending-round fixture persists one unopened Jelly Words chest")
+	var reward_id: String = str(app._jelly_rewards.rewards.entries[0].reward_id)
 	master(app, cohort(app, 3), "complete-age-three")
 	check(app.growth.age == 3 and app.growth.learning_age() == 4 and host.requests.count(4) == 1,
 		"Completing the current cohort requests its successor independently of earned Lv")
-	check(not app.new_round(923, false, "", "memory"),
+	check(not app.new_round(923, false, "", "word_jelly"),
 		"Starting the next age waits for its unready media pack")
-	check(app._round_id == old_round and app.model.lesson_words == old_lesson
-		and app.coin_wallet.balance == 0 and not app.medal_progress.pair_round("match").settled,
+	check(app._round_id == old_round and app.coin_wallet.balance == 0 and app._jelly_rewards.has_pending(),
 		"Waiting preserves the previous board and its unopened earned chest")
 	host.reply(4, "failed")
-	check(app._round_id == old_round and app.coin_wallet.balance == 0,
+	check(app._round_id == old_round and app.coin_wallet.balance == 0 and app._jelly_rewards.has_pending(),
 		"A failed next-age download does not discard or silently settle rewards")
 	press_retry(app)
 	check(host.requests.count(4) == 2, "Next-round retry downloads the failed target exactly once")
 	host.reply(4, "ready", 1.0)
 	await settle()
-	check(app._mode_id == "memory" and app.model.age_band_id == "4" and app._round_id != old_round,
-		"Readiness resumes the requested Memory action rather than the old mode")
-	check(app._memory.memory.cards.size() == 10 and app.model.lesson_words.all(
-		func(word: Dictionary) -> bool: return int(word.min_age) == 4),
-		"The resumed Memory board uses only the newly current age cohort")
-	check(app.coin_wallet.balance == 50 and app.medal_progress.pair_round("match").settled,
-		"Successful navigation settles the previous earned ordinary chest exactly once")
+	check(app._jelly_rewards_shown and app._jelly_rewards.has_pending(),
+		"Readiness surfaces the saved unopened chest before discarding it")
+	check(app._jelly_rewards.collect_all_coins(), "Settling the saved chest credits its coins")
+	var expected_coins: int = int(app.coin_wallet.chest_reward(reward_id).total)
+	check(app.coin_wallet.balance == expected_coins,
+		"Settling credits the reserved chest coins exactly once")
+	check(app.new_round(924, false, "", "word_jelly"),
+		"A later Jelly Words choice uses the mounted age-four pack directly")
 	var resumed_round: String = app._round_id
+	check(app._mode_id == "word_jelly" and app.model.age_band_id == "4" and resumed_round != old_round,
+		"The new Jelly Words board starts with the age-four pack")
 	app.vocabulary_loader.age_ready.emit(4)
 	await settle()
-	check(app._round_id == resumed_round and app.coin_wallet.balance == 50,
+	check(app._round_id == resumed_round and app.coin_wallet.balance == expected_coins,
 		"Repeated completion cannot duplicate reward credit or a round transition")
+	check(app._active_jelly().game._words.all(func(word: Dictionary) -> bool: return int(word.min_age) == 4),
+		"The new Jelly Words board uses only the newly current age cohort")
 	await dispose(app)
 
 
@@ -254,29 +259,28 @@ func canceled_and_background_rounds() -> void:
 	await settle()
 	master(app, cohort(app, 3), "cancel-complete-age-three")
 	var previous_round: String = app._round_id
-	check(not app.new_round(941, false, "", "jelly"), "A next-age Jelly request waits for its pack")
-	check(not app._open_speech_debug() and not app._speech_debug_active and paused,
-		"Diagnostics cannot steal pause ownership from an in-flight vocabulary request")
+	check(not app.new_round(941, false, "", "word_jelly"), "A next-age Jelly Words request waits for its pack")
+	check(paused, "An in-flight vocabulary request pauses the scene tree")
 	check(app._vocabulary_back.is_visible_in_tree() and not app._vocabulary_back.disabled,
 		"Players can return to their intact board while the next age is downloading")
 	app._vocabulary_back.pressed.emit()
 	host.reply(4, "ready", 1.0)
 	await settle()
-	check(app._round_id == previous_round and app._mode_id == "match" and app._pending_vocabulary_round.is_empty()
+	check(app._round_id == previous_round and app._mode_id == "word_jelly" and app._pending_vocabulary_round.is_empty()
 		and not app._vocabulary_prompt.is_visible_in_tree(),
-		"Cancel removes the pending action so a late ready callback cannot start Jelly")
-	check(app.new_round(942, false, "", "memory"), "The same downloaded pack can serve a later explicit choice")
+		"Cancel removes the pending action so a late ready callback cannot start a replacement round")
+	check(app.new_round(942, false, "", "word_jelly"), "The same downloaded pack can serve a later explicit choice")
 	master(app, cohort(app, 4), "background-complete-age-four")
 	previous_round = app._round_id
-	check(not app.new_round(943, false, "", "pop"), "A Voice Pop choice preserves its pending target age")
+	check(not app.new_round(943, false, "", "word_jelly"), "A Jelly Words choice preserves its pending target age")
 	app.on_page_hidden()
 	host.reply(5, "ready", 1.0)
 	await settle()
-	check(app._round_id == previous_round and app._mode_id == "memory",
+	check(app._round_id == previous_round and app._mode_id == "word_jelly",
 		"Finishing a pack in the background cannot start a replacement round")
 	app.on_page_visible()
 	await settle()
-	check(app._mode_id == "pop" and app.model.age_band_id == "5" and app._round_id != previous_round,
+	check(app._mode_id == "word_jelly" and app.model.age_band_id == "5" and app._round_id != previous_round,
 		"Returning to the foreground resumes the same requested action after its pack is ready")
 	check(host.requests == [3, 4, 5], "Cancellation and page visibility never redownload mounted cohorts")
 	await dispose(app)
@@ -286,17 +290,14 @@ func returning_learner() -> void:
 	var host = app.vocabulary_loader.downloads
 	check(app.growth.age == 3 and app.growth.level == 19 and app.growth.learning_age() == 4,
 		"The saved fixture distinguishes earned Age 3, Lv19 and the age-four curriculum")
-	check(host.requests == [4] and app.model.cards.is_empty(),
+	check(host.requests == [4] and app._round_id.is_empty(),
 		"Returning players initially fetch only their current learning age")
 	host.reply(4, "ready", 1.0)
 	await settle()
-	for mode: String in ["match", "memory", "pop", "jelly", "word_jelly", "phrase"]:
+	for mode: String in ["word_jelly"]:
 		check(app.new_round(814, false, "", mode), "%s starts from the already mounted current-age pack" % mode)
 		check(host.requests == [4] and app.model.age_band_id == "4",
 			"%s does not download earlier review ages or future ages while starting" % mode)
-		if mode == "phrase":
-			check(app._phrase.game.questions.all(func(question: Dictionary) -> bool: return int(question.min_age) == 4),
-				"Returning learners get current-age phrases even when earlier prerequisite words are mounted")
 		check(app.duck.growth_age == 3, "%s retains the earned Pip appearance" % mode)
 	await dispose(app)
 
@@ -313,35 +314,20 @@ func practice_weights() -> void:
 		and weighted.all(func(word: Dictionary) -> bool:
 			return is_equal_approx(float(word._practice_weight), 0.8 if str(word.id) == id else 1.0)),
 		"The host gives current mastery a gentle discount without excluding review words")
-	for mode: String in ["match", "memory", "phrase", "pop", "jelly", "word_jelly"]:
+	for mode: String in ["word_jelly"]:
 		check(app.new_round(419, false, "", mode), "%s accepts mixed-mastery current-age vocabulary" % mode)
-		var pool: Array = app.model.lesson_words
-		if mode == "phrase":
-			pool = app._phrase.game.options
-		elif mode == "pop":
-			pool = app._pop.game._words
-			check(pool.size() == weighted.filter(func(word: Dictionary) -> bool:
-				return Data.supports_mode(word, "pop")).size(),
-				"Voice Pop keeps mastered review words even with many unfinished words available")
-		elif mode in ["jelly", "word_jelly"]:
-			pool = app._active_jelly().game._words
-		if mode == "word_jelly":
-			check(pool.size() == 10 and pool.all(func(word: Dictionary) -> bool:
-				return not app.growth.is_mastered(str(word.id)) and app.vocabulary_loader.is_ready(int(word.min_age))),
-				"Jelly Words receives ten unmastered targets whose age-scoped media is ready")
-		else:
-			check(not pool.is_empty() and pool.all(func(word: Dictionary) -> bool:
-				return word.has("_practice_weight") and int(word.min_age) == 3),
-				"%s receives weighted vocabulary within the current learning age" % mode)
-	for game in [app._pop.game, app._jelly.game, app._word_jelly.game]:
-		check(game.practice_weight_for.is_valid()
-			and is_equal_approx(float(game.practice_weight_for.call(mastered_word)), 0.8),
-			"Continuous modes obtain mastery from the shared live state")
+		var pool: Array = app._active_jelly().game._words
+		check(pool.size() == app._word_jelly_stages.FIRST_STAGE_WORDS and pool.all(func(word: Dictionary) -> bool:
+			return not app.growth.is_mastered(str(word.id)) and app.vocabulary_loader.is_ready(int(word.min_age))),
+			"Jelly Words receives its initial stage of unmastered targets whose age-scoped media is ready")
+	var game = app._word_jelly.game
+	check(game.practice_weight_for.is_valid()
+		and is_equal_approx(float(game.practice_weight_for.call(mastered_word)), 0.8),
+		"Jelly Words obtains mastery from the shared live state")
 	check(app.growth.record_attempt("sampling-review-mistake", [id], false).save_ok,
 		"A review mistake persists before subsequent word selection")
-	for game in [app._pop.game, app._jelly.game, app._word_jelly.game]:
-		check(is_equal_approx(float(game.practice_weight_for.call(mastered_word)), 1.0),
-			"A loss of mastery restores normal future weight without restarting the mode")
+	check(is_equal_approx(float(game.practice_weight_for.call(mastered_word)), 1.0),
+		"A loss of mastery restores normal future weight without restarting the mode")
 	check(not app.data.words.any(func(word: Dictionary) -> bool: return word.has("_practice_weight")),
 		"Sampling metadata leaves the shared source vocabulary unchanged")
 	await dispose(app)

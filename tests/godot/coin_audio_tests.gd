@@ -272,7 +272,6 @@ func _check_audio_channels() -> void:
 	var pair_request: int = audio._playback_requests[audio.pair_feedback]
 	var jelly: AudioStreamPlayer = audio._jelly_players[0]
 	var jelly_request: int = audio._playback_requests[jelly]
-	var rng_state: int = audio._pop_slice_rng.state
 	for index in range(24):
 		audio.play_coin_arrival()
 	check(audio._coin_players.size() == Audio.COIN_CHANNELS and _coin_playing(audio, Audio.COIN_PATH)
@@ -289,8 +288,8 @@ func _check_audio_channels() -> void:
 		"Distinct appearance and deposit recordings overlap within the same fixed channel pool")
 	check(audio.voice.playing and audio._playback_requests[audio.voice] == voice_request
 		and audio._playback_requests[audio.pair_feedback] == pair_request
-		and audio._playback_requests[jelly] == jelly_request and audio._pop_slice_rng.state == rng_state,
-		"Coin feedback neither interrupts pronunciation and jelly cues nor changes gameplay randomness")
+		and audio._playback_requests[jelly] == jelly_request,
+		"Coin feedback does not interrupt pronunciation or jelly cues")
 	for player: AudioStreamPlayer in audio._coin_players:
 		check(player.stream is AudioStreamWAV and not player.stream.stereo
 			and player.stream.loop_mode == AudioStreamWAV.LOOP_DISABLED
@@ -371,8 +370,6 @@ func _check_application_routes() -> void:
 	Fixture.enter_mode(app, "word_jelly")
 	app.set_process(false)
 	app._word_jelly.set_process(false)
-	app._jelly.set_process(false)
-	app._round_celebration.set_process(false)
 	app.set_reduced_motion(false)
 	app.audio.set_muted(false)
 	app.audio.interact(app.model.theme_id, false)

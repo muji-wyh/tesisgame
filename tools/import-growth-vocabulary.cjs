@@ -9,7 +9,7 @@ const manifestPath = path.join(root, 'docs/assets/growth-vocabulary.json');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const read = relative => JSON.parse(fs.readFileSync(path.join(root, relative), 'utf8'));
 
-function validateCurriculum(words = read('words.json'), curriculum = read('curriculum.json'), phrases = read('phrases.json')) {
+function validateCurriculum(words = read('words.json'), curriculum = read('curriculum.json')) {
   if (words.length !== 1550 || curriculum.schema !== 1 || curriculum.total_words !== words.length ||
       curriculum.tiers.length !== 10) throw new Error('Expected the 1,550-word, ten-tier curriculum.');
   const byId = new Map(words.map(word => [word.id, word]));
@@ -27,30 +27,13 @@ function validateCurriculum(words = read('words.json'), curriculum = read('curri
     }
   }
   if (assigned.size !== words.length) throw new Error('Every word needs exactly one tier.');
-  const phraseIds = new Set(), phraseTexts = new Set(), contextualCoverage = new Set();
-  for (const phrase of phrases) {
-    const members = phrase.words.map(id => byId.get(id));
-    if (members.some(word => !word) || members.length < 2 || members.length > 6 ||
-        new Set(phrase.words).size !== phrase.words.length || phrase.text !== phrase.words.join(' ') ||
-        phrase.min_age !== Math.max(...members.map(word => word.min_age)) ||
-        phraseIds.has(phrase.id) || phraseTexts.has(phrase.text) ||
-        (phrase.picture_id && (!phrase.words.includes(phrase.picture_id) || !byId.get(phrase.picture_id).image))) {
-      throw new Error(`Invalid or unreachable phrase: ${phrase.id}`);
-    }
-    phraseIds.add(phrase.id);
-    phraseTexts.add(phrase.text);
-    for (const word of members) if (phrase.min_age <= word.min_age) contextualCoverage.add(word.id);
-  }
   for (const word of words) {
     if (!Number.isInteger(word.min_age) || word.min_age < 3 || word.min_age > 12 || !Array.isArray(word.practice_modes) ||
         !word.practice_modes.length || word.practice_modes.some(mode => !['match', 'memory', 'pop', 'phrase'].includes(mode))) {
       throw new Error(`Invalid practice metadata: ${word.id}`);
     }
-    if (!word.image && (JSON.stringify(word.practice_modes) !== '["phrase"]' || !contextualCoverage.has(word.id))) {
-      throw new Error(`Contextual word has no reachable same-tier phrase: ${word.id}`);
-    }
   }
-  return { words: words.length, phrases: phrases.length, contextualWords: words.filter(word => !word.image).length };
+  return { words: words.length, contextualWords: words.filter(word => !word.image).length };
 }
 
 function check() {
@@ -85,7 +68,7 @@ function check() {
     sources.add(entry.source);
     images.add(record.sha256);
   }
-  console.log(`Verified ${result.words} words, ${result.phrases} phrases, ${result.contextualWords} contextual words, and ${manifest.files.length} sourced growth pictures.`);
+  console.log(`Verified ${result.words} words, ${result.contextualWords} contextual words, and ${manifest.files.length} sourced growth pictures.`);
   return result;
 }
 

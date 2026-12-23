@@ -47,7 +47,7 @@ function fingerprintProject(snapshot) {
     }
   }
   for (const name of ['scripts', 'scenes', 'data', 'tests', 'project.godot', 'export_presets.cfg', 'benchmark-shell.html',
-    'words.json', 'phrases.json', 'curriculum.json', 'voice-prompts.json']) visit(path.join(snapshot, name));
+    'words.json', 'curriculum.json', 'voice-prompts.json']) visit(path.join(snapshot, name));
   files.sort((a, b) => a.file.localeCompare(b.file));
   return { sha256: crypto.createHash('sha256').update(JSON.stringify(files)).digest('hex'), files,
     scope: 'Copied source, fixture, project/export configuration and shell; generated .uid files excluded. Shared assets and .godot imports are not frozen by this fingerprint.' };
@@ -102,7 +102,7 @@ function build({ source = root, label = 'jelly-fps', profile = false } = {}) {
   if (fs.existsSync(directory)) throw new Error(`Refusing to replace an existing benchmark: ${directory}`);
   fs.mkdirSync(snapshot, { recursive: true });
   fs.mkdirSync(output);
-  for (const name of ['scripts', 'scenes', 'data', 'words.json', 'phrases.json', 'curriculum.json', 'voice-prompts.json']) {
+  for (const name of ['scripts', 'scenes', 'data', 'words.json', 'curriculum.json', 'voice-prompts.json']) {
     fs.cpSync(path.join(source, name), path.join(snapshot, name), { recursive: true });
   }
   for (const name of ['assets', '.godot']) {

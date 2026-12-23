@@ -6,8 +6,6 @@ const CHEST_BASE_COINS: int = 75
 const CHEST_REWARD_POLICY: String = "pip-chest-v2"
 const PREVIOUS_CHEST_REWARD_POLICY: String = "pip-chest-v1"
 const LEGACY_CHEST_REWARD_POLICY: String = "legacy-chest-v1"
-const MATCH_HINT_PRICES: Array[int] = [100, 150, 200]
-const MEMORY_PEEK_PRICES: Array[int] = [0, 100, 200, 300]
 # Retired quotes remain available to historical reports, not the live tool catalog.
 const POWERUP_BASE_PRICES: Dictionary = {"auto_merge": 50, "family_merge": 25, "fragments": 200, "extra_time": 100}
 const AUTO_MERGE_UNIT_PRICES: Array[int] = [50, 100, 150]
@@ -112,14 +110,6 @@ static func star_charm_grace_charges(level: int) -> int:
 static func star_charm_boss_damage_bonus(level: int) -> float:
 	var clamped: int = clampi(level, 1, MAX_UPGRADE_LEVEL)
 	return 0.15 if clamped >= 9 else 0.08 if clamped >= 5 else 0.0
-
-
-static func match_hint_price(successful_uses: int) -> int:
-	return MATCH_HINT_PRICES[clampi(successful_uses, 0, MATCH_HINT_PRICES.size() - 1)]
-
-
-static func memory_peek_price(successful_uses: int) -> int:
-	return MEMORY_PEEK_PRICES[clampi(successful_uses, 0, MEMORY_PEEK_PRICES.size() - 1)]
 
 
 # Optional level and reduction arguments remain compatible with older callers.

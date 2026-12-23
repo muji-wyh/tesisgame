@@ -7,7 +7,6 @@ const {
   watchAudioRequests, observeOutputAudio, expectRecording, recordingTiming
 } = require('./bundled-audio.cjs');
 const { collectionCoins } = require('./word-jelly-rewards.cjs');
-const { roomState } = require('./pop-treasure-ui.cjs');
 
 const COIN_CLIPS = { release: 'assets/audio/coins/release.wav', arrival: 'assets/audio/coins/collect.wav' };
 const PRESENTATION_KEY = 'pipAndWords.presentation.v1';
@@ -232,14 +231,13 @@ test('an earned chest still pays its complete guaranteed coin reward with distin
   page.on('pageerror', error => errors.push(error.message));
   await observeOutputAudio(page, { fingerprintBuffers: true, fingerprintMaxDuration: 5, trackSourceLifecycle: true });
   await page.addInitScript(() => {
-    window.SpeechRecognition = undefined;
-    window.webkitSpeechRecognition = undefined;
-    if (!localStorage.getItem('wordBuddies.popRewards')) localStorage.setItem('wordBuddies.popRewards',
-      '[treasure]\nversion=1\nround_id="coin-economy-chest"\nentries=[{"theme":"spring","opened":false}]\nreceipts=[]\n');
+    if (!localStorage.getItem('growWithPip.jellyRewards.v1')) localStorage.setItem('growWithPip.jellyRewards.v1',
+      '[treasure]\nversion=1\nround_id="coin-economy-chest"\nentries=[{"theme":"spring","opened":false,"tier":1}]\nreceipts=[]\n');
   });
   await page.goto('/');
   await enterGame(page, { home: true });
-  await chooseMode(page, 'pop');
+  await chooseMode(page, 'word_jelly');
+  const roomState = p => p.locator('#jelly-reward-status').evaluate(e => JSON.parse(e.dataset.snapshot || '{}'));
   await expect.poll(async () => { const room = await roomState(page); return room.visible && room.chests.length === 1; }).toBe(true);
   const opening = await roomState(page), balance = (await wallet(page)).balance;
   const rect = opening.chests[0].rect, bounds = await metrics(page);

@@ -98,7 +98,7 @@ func make_app(mode: String):
 func freeze_clocks(app) -> void:
 	# Gameplay and chest presentation advance independently below, reproducing
 	# completed rewards that run ahead of the still-playing upgrade animation.
-	for node in [app, app._jelly, app._word_jelly, app._round_celebration, app._jelly_rewards]:
+	for node in [app, app._word_jelly, app._jelly_rewards]:
 		node.set_process(false)
 
 
@@ -302,8 +302,7 @@ func check_queued_finish(mode: String, retained: bool, fail_first_save: bool) ->
 	check(not view._reward_presentation.is_active() and view._displayed_chest_tier == FINAL_TIER,
 		label + ": finishing clears obsolete animation events and reconciles the displayed tier")
 	check_level_badge(view, FINAL_TIER, false, label + " finished")
-	check(app._round_end.is_active() and not app._settlement_dialog.is_visible_in_tree()
-		and not app._round_celebration.is_active(),
+	check(app._round_end.is_active() and not app._settlement_dialog.is_visible_in_tree(),
 		label + ": both saved rewards and failed saves first show the same end sequence without a chest dance")
 	Fixture.finish_celebration(app)
 	if fail_first_save:
@@ -328,7 +327,7 @@ func check_queued_finish(mode: String, retained: bool, fail_first_save: bool) ->
 		label + ": persistence contains exactly one new unopened chest with the final tier and theme")
 	if retained:
 		check(saved.entries[0] == old_entry, label + ": appending the final reward preserves the older entry and its index")
-	check(not app._round_end.is_active() and not app._round_celebration.is_active(),
+	check(not app._round_end.is_active(),
 		label + ": settlement and save recovery remain actionable without a second entrance")
 	var card_matches: bool = check_current_card(app, reward_id, label)
 	check(room.snapshot().result_context == app._round_result and app.coin_wallet.balance == coins_before,
@@ -397,7 +396,7 @@ func check_queued_finish(mode: String, retained: bool, fail_first_save: bool) ->
 func _run() -> void:
 	root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
 	root.size = Vector2i(393, 852)
-	for mode: String in ["jelly", "word_jelly"]:
+	for mode: String in ["word_jelly"]:
 		await check_queued_finish(mode, false, false)
 		await check_queued_finish(mode, true, false)
 		await check_queued_finish(mode, true, true)

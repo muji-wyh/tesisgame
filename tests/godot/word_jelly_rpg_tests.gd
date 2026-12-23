@@ -467,13 +467,27 @@ func test_ui_controls_and_campaign_flow() -> void:
 		await process_frame
 		check(overlay.snapshot().tab == tab_id and overlay._body.get_child_count() > 0,
 			"RPG overlay renders non-empty content for tab: " + tab_id)
+	# Backdrop click dismisses Adventurer Pack cleanly
+	var shade_tap := InputEventMouseButton.new()
+	shade_tap.button_index = MOUSE_BUTTON_LEFT
+	shade_tap.pressed = true
+	shade_tap.position = Vector2(2, 2)
+	overlay._on_shade_input(shade_tap)
+	check(not overlay.visible, "Clicking the shaded backdrop dismisses the RPG overlay cleanly")
+	overlay.open(payload, "build", true)
+	await process_frame
 	overlay.close()
 	check(not overlay.visible, "RPG overlay closes cleanly")
 
-	draft.present(Catalog.draft_challenge_boons(7, 5, []))
-	await process_frame
-	check(draft.visible and draft.navigation_controls().size() == 3,
-		"ChallengeBoonDraft renders 3 focusable boon option buttons")
+	for sz: Vector2 in [Vector2(900, 640), Vector2(390, 844), Vector2(320, 568), Vector2(844, 390)]:
+		root.size = Vector2i(sz)
+		draft.size = sz
+		draft.present(Catalog.draft_challenge_boons(7, 5, []))
+		await process_frame
+		var pr: Rect2 = draft._panel.get_global_rect()
+		check(draft.visible and draft.navigation_controls().size() == 3
+			and pr.grow(1.0).encloses(draft._scroll.get_global_rect()),
+			"ChallengeBoonDraft fits 3 focusable boon cards inside its scrollable panel at %s: panel=%s scroll=%s" % [sz, pr, draft._scroll.get_global_rect()])
 	draft.dismiss()
 
 	skill_btn.set_skill_state({"energy": 100.0, "ready": true, "name": "Starburst"}, Color("#2a8c76"), true)

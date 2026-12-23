@@ -227,7 +227,7 @@ func _run() -> void:
 	await settle()
 	app.audio.set_muted(true)
 	app.set_process(false)
-	for mode: String in ["jelly", "word_jelly"]:
+	for mode: String in ["word_jelly"]:
 		await _check_mode(app, mode)
 	if app.get("_jelly_pause_shade") != null:
 		_check_word_effect_pause(app)

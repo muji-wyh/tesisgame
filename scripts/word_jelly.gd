@@ -522,7 +522,8 @@ func pause(value: bool = true, preserve_effects: bool = false) -> void:
 		_powerup_effects.visible = not _paused and _can_play()
 
 func _apply_pause_reasons() -> void:
-	super.pause(_requested_pause or _layout_too_small or not _read_cell.is_empty() or _stage_banner.ready_pending())
+	var finishing_stage: bool = game != null and game.stage_ending()
+	super.pause(_requested_pause or ((_layout_too_small or not _read_cell.is_empty() or _stage_banner.ready_pending()) and not finishing_stage))
 	_fill_button.pause_feedback(_paused)
 	for button: PowerupButton in powerup_buttons.values():
 		button.pause_feedback(_paused)
@@ -2556,6 +2557,8 @@ func navigation_controls() -> Array[Control]:
 	for preview: WordTile in _preview_tiles:
 		if preview.is_visible_in_tree() and not preview.disabled:
 			controls.append(preview)
+	if _skill_button.visible and not _skill_button.disabled:
+		controls.append(_skill_button)
 	if not collect_button.disabled:
 		controls.append(collect_button)
 	for button: PowerupButton in powerup_buttons.values():
@@ -3587,7 +3590,7 @@ func _layout() -> void:
 	_loot_detail.position = chest_meter_rect().position + Vector2(50.0, 14.0) / s
 	_loot_detail.size = Vector2(maxf(0.0, size.x - 152.0 / s), 16.0 / s)
 	_loot_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_loot_detail.add_theme_font_size_override("font_size", ceili(10.0 / s))
+	_loot_detail.add_theme_font_size_override("font_size", ceili(11.0 / s))
 	_preview_rect = Rect2(Vector2(_board.position.x, group_top), Vector2(_board.size.x, preview_height))
 	drop_button.position = _preview_rect.position
 	drop_button.size = _preview_rect.size
@@ -3687,7 +3690,7 @@ func _layout() -> void:
 	_recovery_hint.size = level_bounds.size
 	_recovery_hint.add_theme_font_size_override("font_size", maxi(1, roundi(12.0 / s)))
 	_skill_button.set_ui_scale(s)
-	var skill_height: float = 34.0 / s
+	var skill_height: float = 44.0 / s if not side_hud else 36.0 / s
 	if side_hud:
 		var skill_y: float = level_bounds.end.y + 4.0 / s
 		if combo_bounds.position.x >= hud_x and combo_bounds.position.y < skill_y + skill_height:
@@ -3696,11 +3699,18 @@ func _layout() -> void:
 		_skill_button.size = Vector2(hud_width, skill_height)
 	else:
 		if goal_width > 0.0:
-			_skill_button.position = Vector2(level_bounds.position.x, level_bounds.end.y + 4.0 / s)
-			_skill_button.size = Vector2(maxf(88.0 / s, level_bounds.size.x), skill_height)
+			var avail_left: float = _board.position.x - goal_extent
+			var skill_y: float = level_bounds.end.y + 4.0 / s if level_visible else stage_y
+			if _skill_button.visible and _practice_panel.visible and skill_y + skill_height > _practice_panel.position.y:
+				var shift: float = skill_y + skill_height + 4.0 / s - _practice_panel.position.y
+				var next_area := Rect2(_practice_panel.position + Vector2(0.0, shift),
+					Vector2(_practice_panel.size.x, maxf(44.0 / s, _practice_panel.size.y - shift)))
+				_practice_panel.configure_layout(next_area, s, false)
+			_skill_button.position = Vector2(avail_left, skill_y)
+			_skill_button.size = Vector2(maxf(88.0 / s, goal_width), skill_height)
 		else:
-			var right_x: float = maxf(level_bounds.end.x + 6.0 / s, hud_x + footer_width - 112.0 / s)
-			_skill_button.position = Vector2(right_x, level_bounds.position.y - 2.0 / s)
+			var right_x: float = maxf(level_bounds.end.x + 6.0 / s, hud_x + footer_width - 116.0 / s)
+			_skill_button.position = Vector2(right_x, level_bounds.position.y - (skill_height - level_bounds.size.y) * 0.5)
 			_skill_button.size = Vector2(maxf(88.0 / s, hud_x + footer_width - right_x), skill_height)
 	_boon_draft.size = size
 	_combo_hud.configure(combo_bounds, s, reduced_motion)

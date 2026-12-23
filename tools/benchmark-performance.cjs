@@ -57,7 +57,7 @@ function sourceIdentity(project) {
     }
   }
   for (const directory of ['scripts', 'scenes', 'data']) visit(path.join(project, directory));
-  for (const file of ['project.godot', 'words.json', 'phrases.json', 'curriculum.json', 'voice-prompts.json']) {
+  for (const file of ['project.godot', 'words.json', 'curriculum.json', 'voice-prompts.json']) {
     const filename = path.join(project, file);
     if (fs.existsSync(filename)) files.push([file, hash(filename)]);
   }

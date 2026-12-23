@@ -2,7 +2,7 @@ const { expect } = require('@playwright/test');
 const THEME_IDS = ['spring', 'summer', 'autumn', 'winter', 'ocean', 'space', 'jungle', 'candy'];
 const THEME_COLORS = ['#effbef', '#fff4df', '#fff2e5', '#eef5ff', '#e7f8fa', '#f1edfb', '#f0f8e7', '#fff0f7'];
 const THEME_NAMES = THEME_IDS.map(id => id[0].toUpperCase() + id.slice(1));
-const MODES = ['word_jelly', 'match', 'memory', 'pop', 'phrase', 'jelly'];
+const MODES = ['word_jelly'];
 
 async function metrics(page) {
   return page.locator('#canvas').evaluate(canvas => {
@@ -36,7 +36,7 @@ function uiScale(bounds) {
 
 function modeRect(bounds, name) {
   const index = MODES.indexOf(name);
-  if (index < 0) throw new Error(`Unknown mode: ${name}. Use match, memory, pop, phrase, jelly or word_jelly.`);
+  if (index < 0) throw new Error(`Unknown mode: ${name}. Use word_jelly.`);
   const control = bounds.library?.controls?.find(item => item.name === `Mode_${name}`);
   if (!control) throw new Error(`Open the home screen before locating ${name}.`);
   const [x, y, width, height] = control.rect;
@@ -72,24 +72,14 @@ async function openModeMenu(page) {
   if (!bounds.library?.visible) {
     let home = headerPoint(bounds, 'mode');
     if (bounds.growth?.settlement?.visible) {
-      if (bounds.growth.result?.visible) home = resultPoint(bounds, 'home');
-      else {
-        const celebration = await celebrationState(page);
-        let action = celebration.active ? celebration.home : null;
-        if (!action) {
-          action = await page.evaluate(() => {
-            for (const selector of ['#pop-reward-status', '#jelly-reward-status']) {
-              const element = document.querySelector(selector);
-              const state = JSON.parse(element?.dataset.snapshot || '{}');
-              if (state.visible) return state.actions?.find(item => item.text === 'Home');
-            }
-            return null;
-          });
-        }
-        expect(action?.visible && !action.disabled, 'The settlement exposes its own available Home action.').toBe(true);
-        const [x, y, width, height] = action.rect;
-        home = { x: x + width / 2, y: y + height / 2 };
-      }
+      const action = await page.evaluate(() => {
+        const element = document.querySelector('#jelly-reward-status');
+        const state = JSON.parse(element?.dataset.snapshot || '{}');
+        return state.visible ? state.actions?.find(item => item.text === 'Home') : null;
+      });
+      expect(action?.visible && !action.disabled, 'The settlement exposes its own available Home action.').toBe(true);
+      const [x, y, width, height] = action.rect;
+      home = { x: x + width / 2, y: y + height / 2 };
     }
     await tap(page, home.x, home.y);
     await expect.poll(async () => {
@@ -98,7 +88,9 @@ async function openModeMenu(page) {
     }).toBe(true);
     const state = await page.locator('#game-status').evaluate(node => JSON.parse(node.dataset.jelly || '{}'));
     if (state.finish_confirmation?.visible) {
-      const [x, y, width, height] = state.finish_confirmation.confirm.rect;
+      await rendered(page);
+      const settledConfirm = await page.locator('#game-status').evaluate(node => JSON.parse(node.dataset.jelly || '{}').finish_confirmation);
+      const [x, y, width, height] = settledConfirm.confirm.rect;
       await tap(page, x + width / 2, y + height / 2);
       confirmedExit = true;
     }
@@ -149,7 +141,7 @@ async function waitForCampaignMap(page, options = {}) {
   let map, lastOffset, stable = 0;
   await expect.poll(async () => {
     map = await page.locator('#game-status').evaluate(node => JSON.parse(node.dataset.jelly || '{}').campaign_map);
-    if (!map?.visible || map.loading) return false;
+    if (!map?.visible || map.loading || !Array.isArray(map.stage_nodes)) return false;
     if (map.error) throw new Error(map.error);
     const number = options.stage || map.stage_nodes.find(item => item.unlocked && !item.best_stars)?.number || 99;
     const target = options.challenge ? map.challenge : map.stage_nodes.find(item => item.number === number);
@@ -204,10 +196,6 @@ async function waitForCampaignMap(page, options = {}) {
 
 async function chooseMode(page, name, options = {}) {
   await openModeMenu(page);
-  const paths = (await metrics(page)).library?.controls || [];
-  if (paths.some(item => item.name === 'GrowthPath' && item.visible !== false)) {
-    await activateLibraryControl(page, 'GrowthPath');
-  }
   modeRect(await metrics(page), name, options);
   await activateLibraryControl(page, `Mode_${name}`);
   await expect.poll(async () => (await metrics(page)).library?.visible).toBe(false);
@@ -241,8 +229,8 @@ async function chooseTheme(page, index) {
 }
 
 function contentBounds(bounds) {
-  const scale = uiScale(bounds), mode = bounds.library?.current, height = bounds.height * scale;
-  const shortHeader = (['jelly', 'word_jelly'].includes(mode) && height <= 440) || (['match', 'memory'].includes(mode) && height <= 360);
+  const scale = uiScale(bounds), height = bounds.height * scale;
+  const shortHeader = height <= 440;
   const padding = Math.ceil((shortHeader ? 4 : 12) / scale);
   const gap = Math.ceil((shortHeader || bounds.width * scale < 360 ? 4 : 8) / scale);
   const stackedHeader = bounds.width * scale < 520 || (bounds.width * scale < 600 && !shortHeader);
@@ -305,9 +293,7 @@ async function growthControl(page, name) {
   const visibleTarget = (item, state, bounds) => {
     if (!item) return null;
     const [left, top, width, height] = item.rect;
-    const inProfessionalScroll = state.library?.selected_family === 'professional' &&
-      !['GrowthBack', 'LibraryEveryday', 'LibraryProfessional'].includes(name);
-    const clip = (name.startsWith('AgeWord_') || inProfessionalScroll) && state.catalog?.viewport_rect ||
+    const clip = name.startsWith('AgeWord_') && state.catalog?.viewport_rect ||
       [0, 0, bounds.width, bounds.height];
     const [x, y, w, h] = clip;
     if (left < x - 1 || left + width > x + w + 1) return null;
@@ -384,7 +370,7 @@ async function worldControl(page, index) {
 }
 
 function headerIconRect(bounds, key = 'rewards') {
-  const name = { rewards: 'GrowthProgressButton', hint: 'Hint', voice: 'Voice', eye: 'StudyGarden', mode: 'Home' }[key];
+  const name = { rewards: 'GrowthProgressButton', mode: 'Home' }[key];
   if (!name) throw new Error(`Unknown header icon: ${key}`);
   return growthRect(bounds, name);
 }
@@ -530,7 +516,7 @@ async function visibleColorCount(page, png) {
   }, png.toString('base64'));
 }
 
-async function enterGame(scope, { home = false } = {}) {
+async function enterGame(scope, { home = false, mode = 'word_jelly', challenge = false } = {}) {
   await expect(scope.locator('#status')).toHaveAttribute('data-state', 'ready', { timeout: home ? 180000 : 60000 });
   const enter = scope.locator('#enter-game');
   await expect(enter).toBeVisible();
@@ -541,151 +527,21 @@ async function enterGame(scope, { home = false } = {}) {
   await expect(scope.locator('#status')).toBeHidden();
   await expect.poll(async () => (await metrics(scope)).library?.visible,
     { message: 'Entering the game opens the home screen before a mode is selected' }).toBe(true);
-  if (!home) await chooseMode(scope, 'match');
+  if (!home) await chooseMode(scope, mode, { challenge });
 }
 
-async function openGame(page, { reducedMotion = 'reduce', mode = 'match', expectedStatus = 'Find 5 word–picture pairs.', home = false, jellyDiagnostics = true } = {}) {
+async function openGame(page, { reducedMotion = 'reduce', mode = 'word_jelly', expectedStatus = '', home = false, jellyDiagnostics = true, challenge = false } = {}) {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   await page.emulateMedia({ reducedMotion });
   await page.goto(jellyDiagnostics ? '/?jellyDiagnostics=1' : '/');
-  await enterGame(page, { home });
-  if (!home) await expect(page.locator('#game-status')).toContainText(expectedStatus);
+  await enterGame(page, { home, mode, challenge });
+  if (!home && expectedStatus) await expect(page.locator('#game-status')).toContainText(expectedStatus);
   await rendered(page);
-  if (!home && mode !== 'match') await chooseMode(page, mode);
   return errors;
 }
 
-function boardPoint(bounds, index, { top: overrideTop } = {}) {
-  const { top: normalTop, x, width: areaWidth, height } = contentBounds(bounds);
-  const top = overrideTop === undefined ? normalTop : overrideTop;
-  if (!Number.isFinite(top) || top < 0 || top >= bounds.height) throw new Error('Invalid Match playfield top.');
-  const areaHeight = height - (top - normalTop);
-  const scale = uiScale(bounds);
-  const columns = wordBoardColumns(areaWidth, areaHeight, scale, 10, 10);
-  const rows = 10 / columns;
-  const gutter = Math.ceil(44 / scale), horizontalGap = columns === 2 ? gutter : 10;
-  const verticalGap = columns === 2 ? 10 : Math.min(gutter, Math.max(10, Math.floor(areaHeight - 88 / scale)));
-  const width = (areaWidth - (columns - 1) * horizontalGap) / columns;
-  const cellHeight = (areaHeight - (rows - 1) * verticalGap) / rows;
-  return { x: x + (index % columns) * (width + horizontalGap) + width / 2,
-    y: top + Math.floor(index / columns) * (cellHeight + verticalGap) + cellHeight / 2 };
-}
-
-async function discoverMatchCards(page) {
-  await expect(page.locator('#selection-status')).toBeEmpty();
-  const bounds = await metrics(page), cards = [];
-  for (let index = 0; index < 10; index++) {
-    const point = boardPoint(bounds, index);
-    await tap(page, point.x, point.y);
-    await expect(page.locator('#selection-status')).toHaveText(/^(Word|Picture): [a-z]+$/);
-    const [kind, word] = (await page.locator('#selection-status').textContent()).split(': ');
-    cards.push({ index, kind, word });
-    await tap(page, point.x, point.y);
-    await expect(page.locator('#selection-status')).toBeEmpty();
-  }
-  expect(new Set(cards.map(card => card.word)).size).toBe(5);
-  for (const word of new Set(cards.map(card => card.word))) {
-    expect(cards.filter(card => card.word === word).map(card => card.kind).sort()).toEqual(['Picture', 'Word']);
-  }
-  return cards;
-}
-
-async function matchWords(page) {
-  return [...new Set((await discoverMatchCards(page)).map(card => card.word))];
-}
-
-async function celebrationState(page) {
-  return page.locator('#game-status').evaluate(element => JSON.parse(element.dataset.celebration || '{}'));
-}
-
-async function acceptCelebration(page) {
-  // Keep the established helper name while callers migrate: the completed
-  // performance now reveals the real chest without an intermediary click.
-  await expect.poll(async () => {
-    const current = await celebrationState(page), result = (await metrics(page)).growth?.result;
-    const chest = result?.controls?.find(control => control.name === 'OpenSettlementChest');
-    return Boolean(!current.active && result?.visible && chest?.visible && !chest.disabled);
-  }, { timeout: 15000, message: 'The celebration reveals the chest directly inside settlement' }).toBe(true);
-  expect((await celebrationState(page)).action?.visible,
-    'The completed performance has no separate Open chest action.').not.toBe(true);
-  await expect(page.locator('#game-status')).toContainText('Hold the chest to open');
-}
-
-async function memoryMetrics(page) {
-  return metrics(page);
-}
-
-function wordBoardColumns(width, height, scale, columnGap, rowGap) {
-  const tallCardHeight = (height - rowGap * 4) / 5;
-  const wideCardWidth = (width - columnGap * 4) / 5;
-  return tallCardHeight * scale >= 44 && (width < height || wideCardWidth * scale < 112) ? 2 : 5;
-}
-
-function memoryLayout(bounds) {
-  const { top, x, width, height } = contentBounds(bounds), scale = uiScale(bounds);
-  const gap = Math.ceil(8 / scale);
-  const columns = wordBoardColumns(width, height, scale, gap, gap), rows = 10 / columns;
-  return { top, x, width, height, boardTop: top, gap, columns,
-    cardWidth: (width - gap * (columns - 1)) / columns,
-    cardHeight: (height - gap * (rows - 1)) / rows, eye: headerIconRect(bounds, 'eye') };
-}
-
-function memoryCardRect(bounds, index) {
-  const published = bounds.growth?.memory?.cards?.find(card => card.index === index)?.rect;
-  if (published) {
-    const [x, y, width, height] = published;
-    return { x, y, width, height };
-  }
-  const layout = memoryLayout(bounds), row = Math.floor(index / layout.columns);
-  const count = Math.min(layout.columns, 10 - row * layout.columns);
-  const inset = (layout.width - count * layout.cardWidth - (count - 1) * layout.gap) / 2;
-  return { x: layout.x + inset + index % layout.columns * (layout.cardWidth + layout.gap),
-    y: layout.boardTop + row * (layout.cardHeight + layout.gap), width: layout.cardWidth, height: layout.cardHeight };
-}
-
-function memoryPoint(bounds, index) {
-  const rect = memoryCardRect(bounds, index);
-  return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
-}
-
-function peekPoint(bounds) {
-  const rect = memoryLayout(bounds).eye;
-  return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
-}
-
-async function withMemoryPeek(page, revealed) {
-  const { memoryState, startObservation, startMatching } = require('./memory-flow.cjs');
-  if (!(await memoryState(page)).started) await startObservation(page);
-  else {
-    const bounds = await memoryMetrics(page), point = peekPoint(bounds);
-    await tap(page, point.x, point.y);
-  }
-  await expect(page.locator('#game-status')).toContainText(/Cards hide in \d+ seconds\./);
-  try {
-    await revealed(await memoryMetrics(page));
-  } finally {
-    // Keep shared visual/gameplay fixtures short; timer expiry is exercised by
-    // the dedicated countdown tests. Do not dismiss a modal opened by the callback.
-    if ((await metrics(page)).growth?.memory?.peek?.studying) {
-      await startMatching(page);
-    }
-  }
-  await rendered(page);
-}
-
-function resultPoint(bounds, key) {
-  const names = { chest: 'OpenSettlementChest', newAdventure: 'SettlementReplay', retry: 'RetrySettlementSave', home: 'SettlementHome' };
-  if (!names[key]) throw new Error(`Unknown result action: ${key}`);
-  const result = bounds.growth?.result;
-  const control = result?.controls?.find(item => item.name === names[key]);
-  if (!control?.rect) throw new Error(`Settlement control has no measured bounds: ${names[key]}`);
-  const [x, y, width, height] = control.rect;
-  return { x: x + width / 2, y: y + height / 2 };
-}
-
 module.exports = { THEME_NAMES, THEME_IDS, THEME_COLORS, MODES, metrics, tap, uiScale, modeRect, openModeMenu, libraryControl, activateLibraryControl, waitForCampaignMap, chooseMode, chooseTheme, contentBounds, collectionBounds, collectionHeaderRect, worldIconRect, worldControl, ageButtonRect, ageControl, headerPoint, headerIconRect, pipHeaderRect,
-  openRewards, rewardState, growthView, growthState, seedGrowth, seedPipLevel, growthControl, activateGrowthControl, rendered, observeAudio, enterGame, openGame, boardPoint, discoverMatchCards, matchWords,
-  memoryMetrics, memoryLayout, memoryCardRect, memoryPoint, peekPoint, withMemoryPeek, resultPoint, visibleColorCount,
-  celebrationState, acceptCelebration };
+  openRewards, rewardState, growthView, growthState, seedGrowth, seedPipLevel, growthControl, activateGrowthControl, rendered, observeAudio, enterGame, openGame,
+  visibleColorCount };

@@ -223,19 +223,20 @@ test('baseline snapshots preserve committed bytes and refuse existing or escapin
   fs.mkdirSync(repository);
   const git = args => execFileSync('git', args, { cwd: repository, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   git(['init', '--quiet']);
+  git(['config', 'core.autocrlf', 'false']);
+  git(['config', 'core.safecrlf', 'false']);
   for (const directory of ['scripts', 'scenes', 'data', 'assets', '.godot', 'tests/performance', 'tests/godot']) fs.mkdirSync(path.join(repository, directory), { recursive: true });
   const bytes = Buffer.from([0, 13, 10, 0xff, 0x80, 0x41]);
   fs.writeFileSync(path.join(repository, 'scripts/code.gd'), 'extends Node\n');
   fs.writeFileSync(path.join(repository, 'scenes/raw.bin'), bytes);
   fs.writeFileSync(path.join(repository, 'project.godot'), 'config_version=5\n');
   fs.writeFileSync(path.join(repository, 'words.json'), '[]\n');
-  fs.writeFileSync(path.join(repository, 'phrases.json'), '[]\n');
   fs.writeFileSync(path.join(repository, 'curriculum.json'), '{"tiers":[]}\n');
   fs.writeFileSync(path.join(repository, 'data/pip-growth-stages.json'), '{"stages":[]}\n');
   fs.writeFileSync(path.join(repository, 'voice-prompts.json'), '{}\n');
   fs.writeFileSync(path.join(repository, 'tests/performance/main_scene_benchmark.gd'), 'extends SceneTree\n');
   fs.writeFileSync(path.join(repository, 'tests/godot/player_flow_fixture.gd'), 'extends RefCounted\n');
-  git(['add', 'scripts', 'scenes', 'data', 'project.godot', 'words.json', 'phrases.json', 'curriculum.json', 'voice-prompts.json']);
+  git(['add', 'scripts', 'scenes', 'data', 'project.godot', 'words.json', 'curriculum.json', 'voice-prompts.json']);
   const commitOptions = ['-c', 'user.name=Benchmark Fixture', '-c', 'user.email=benchmark-fixture@example.invalid',
     '-c', 'commit.gpgsign=false', '-c', `core.hooksPath=${path.join(repository, 'no-test-hooks')}`];
   git([...commitOptions, 'commit', '--quiet', '-m', 'Create snapshot fixture']);
@@ -245,7 +246,7 @@ test('baseline snapshots preserve committed bytes and refuse existing or escapin
   assert.equal(manifest.commit, commit);
   assert.deepEqual(fs.readFileSync(path.join(manifest.snapshot_directory, 'scenes/raw.bin')), bytes);
   assert.equal(fs.readFileSync(path.join(manifest.snapshot_directory, 'scripts/code.gd'), 'utf8'), 'extends Node\n');
-  for (const relative of ['phrases.json', 'curriculum.json', 'data/pip-growth-stages.json']) {
+  for (const relative of ['curriculum.json', 'data/pip-growth-stages.json']) {
     assert.deepEqual(fs.readFileSync(path.join(manifest.snapshot_directory, relative)), fs.readFileSync(path.join(repository, relative)));
     assert(manifest.files.some(file => file.path === relative), `The frozen curriculum must include ${relative}`);
   }

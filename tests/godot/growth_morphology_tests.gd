@@ -247,9 +247,6 @@ func _test_bound_family_review_resolution() -> void:
 		withdrawn.erase("analysis")
 		check(not Growth.from_entry(decorated, withdrawn, sources).has("morphology"),
 			"A later withdrawal still discards even candidate-supplied graphs: " + id)
-		var phrase: Dictionary = Content.resolve_growth(Context.growth(age, "phrase"), [word], [id])
-		check(phrase.ok and phrase.words[0] == word,
-			"Review resolution preserves original contextual word and media: " + id)
 		var composition: Dictionary = Content.resolve_growth(Context.growth(age, "word_jelly"), [word])
 		check(composition.ok and composition.words[0].get("image", "") == word.get("image", ""),
 			"Reviewed spelling remains playable without inventing or replacing source artwork: " + id)

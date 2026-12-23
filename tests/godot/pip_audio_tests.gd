@@ -31,30 +31,22 @@ func _check_click_routes() -> void:
 	DirAccess.make_dir_recursive_absolute(directory)
 	var app = load("res://scenes/main.tscn").instantiate()
 	app.medal_progress = load("res://scripts/medal_progress.gd").new(directory + "/medals.cfg", directory + "/legacy.cfg")
-	app._mode_id = "match"
 	PlayerFlow.install(app, directory)
 	root.add_child(app)
 	await _settle()
 	app.set_reduced_motion(true)
-	PlayerFlow.enter_mode(app, "match")
+	PlayerFlow.enter_mode(app, "word_jelly")
 	app.audio.halt()
 	app.medal_progress.counts["spring-1"] = 1
 	app._refresh_collection()
-	# Prepare the result states before measuring whether companion input writes.
-	for mode in ["match", "memory"]:
-		app._mode_id = mode
-		PlayerFlow.earn_pair_chest(app)
-		check(app.medal_progress.finish_pair_round(mode, app._round_id), "Prepare a completed companion fixture")
-	app._mode_id = "match"
-	# Refreshing reduced motion schedules container layout before Pip can be hit.
 	await _settle()
 	var saved: Dictionary = _saved_files(directory)
 	var progress: Array = _progress(app)
 	var players: Array[Node] = app.audio.get_children()
 	app._update_duck()
-	check(app._mode_id == "match" and not app._mode_menu_open()
+	check(app._mode_id == "word_jelly" and not app._mode_menu_open()
 		and not app.collection_page.visible and app.duck.is_visible_in_tree(),
-		"The isolated learning fixture exposes the gameplay header after choosing Match from Home")
+		"The isolated learning fixture exposes the gameplay header after choosing Jelly Words from Home")
 	var trick_index: int = app._duck_trick_index
 	var header_voice_requests: int = _voice_requests(app)
 	await _tap(app.duck.get_global_rect().get_center())
@@ -72,38 +64,20 @@ func _check_click_routes() -> void:
 	check(app._mode_menu_open() and not app.audio.voice.playing
 		and app._duck_trick_index == trick_index and app.audio.voice.stream == header_voice_stream
 		and not PipAudio.has_pip_resources(app.audio),
-		"A real Home mouse click opens game modes without starting a duck greeting")
+		"A real Home mouse click opens Home without starting a duck greeting")
 	app._hide_mode_menu()
-	var before: int
-	var original_mode: String = app._mode_id
-	var playing_phase: String = app.model.phase
-	for mode in ["match", "memory"]:
-		app._mode_id = mode
-		await _show_result_companion(app)
-		app.set_reduced_motion(false)
-		before = _voice_requests(app)
-		app.duck.pressed.emit()
-		check(app.duck.is_manual_action_busy() and not app.audio.voice.playing
-			and not PipAudio.has_pip_resources(app.audio) and _voice_requests(app) == before,
-			mode + " result Pip keeps its visual trick without a quack")
-		app.duck.settle()
-	app._mode_id = original_mode
+	app.set_reduced_motion(false)
+	var before: int = _voice_requests(app)
+	app.duck.pressed.emit()
+	check(app.duck.is_manual_action_busy() and not app.audio.voice.playing
+		and not PipAudio.has_pip_resources(app.audio) and _voice_requests(app) == before,
+		"Jelly Words header Pip keeps its visual trick without a quack")
+	app.duck.settle()
 	app.set_reduced_motion(true)
-	await _show_result_companion(app)
-	for guard in ["_voice_mode", "_pop_speech_active"]:
-		app.audio.halt()
-		before = _voice_requests(app)
-		app.set(guard, true)
-		app.duck.pressed.emit()
-		check(not app.audio.voice.playing and _voice_requests(app) == before,
-			"Result Pip stays silent while " + guard + " owns the microphone")
-		app.set(guard, false)
-	app.model.phase = playing_phase
-	app._refresh()
-	await _show_result_companion(app)
 	before = _voice_requests(app)
 	app.duck.pressed.emit()
-	check(not app.audio.voice.playing and _voice_requests(app) == before, "Match result Pip reacts without a greeting")
+	check(not app.audio.voice.playing and _voice_requests(app) == before,
+		"Reduced-motion Pip reacts without a greeting")
 	app.on_page_hidden()
 	check(not app.audio.voice.playing and not app.audio.active,
 		"Backgrounding the page stops companion audio")
@@ -112,11 +86,9 @@ func _check_click_routes() -> void:
 	check(app.audio.active and app.audio.music.playing and not app.audio.voice.playing
 		and not app.audio.effect.playing,
 		"Returning to the page restores background music without replaying a stale greeting")
-	app.model.phase = playing_phase
-	app._refresh()
 	check(app.audio.get_children() == players, "All native Pip click routes keep the same audio players")
 	check(not PipAudio.has_pip_resources(app.audio), "No companion click or lifecycle route loads a Pip recording")
-	check(_progress(app) == progress, "Pip interactions leave lesson cards, rewards and learning progress unchanged")
+	check(_progress(app) == progress, "Pip interactions leave rewards and learning progress unchanged")
 	check(_saved_files(directory) == saved, "Pip greetings do not write or alter any saved progress")
 	app.audio.halt()
 	await create_timer(0.1).timeout
@@ -127,30 +99,12 @@ func _check_click_routes() -> void:
 	DirAccess.remove_absolute(directory)
 
 
-func _show_result_companion(app) -> void:
-	# Use a persisted chest reservation; chance outcomes have separate coverage.
-	PlayerFlow.earn_pair_chest(app)
-	app.model.phase = "won"
-	if app._mode_id == "memory":
-		app._memory.memory.phase = "won"
-	app._refresh()
-	PlayerFlow.finish_celebration(app)
-	app._layout()
-	await _settle()
-	app.audio.halt()
-	app.duck.settle()
-	app._update_duck()
-	check(app.duck.is_visible_in_tree() and not app._mode_menu_open(),
-		"The result fixture exposes Pip's companion interaction")
-
-
 func _voice_requests(app) -> int:
 	return app.audio._playback_requests.get(app.audio.voice, 0)
 
 
 func _progress(app) -> Array:
-	return [app.model.phase, (app.model.matched_ids.size() / 2), app.model.mistakes, app.model.hints_used,
-		app.model.cards.duplicate(true), app.model.lesson_words.duplicate(true), app.medal_progress.counts.duplicate(true),
+	return [app._word_jelly.game.phase, app._word_jelly.game.score(), app.medal_progress.counts.duplicate(true),
 		app.growth.snapshot(), app.growth._streaks.duplicate(true)]
 
 

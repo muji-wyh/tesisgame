@@ -62,11 +62,8 @@ func _init() -> void:
 	_visual.add_child(_medal)
 	_heading = Style.display_heading("", 60)
 	_caption = Style.label("Let's see what you earned.", 20)
-	_eyebrow = Style.label("ROUND ENDED", 11)
-	_eyebrow.add_theme_font_override("font", Style.HEADING_FONT)
-	_eyebrow.add_theme_color_override("font_color", Color("#64817a"))
-	_eyebrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_eyebrow.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_eyebrow = Style.label("", 11)
+	_eyebrow.hide()
 	_eyebrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_visual.add_child(_eyebrow)
 	for label: Label in [_heading, _caption]:
@@ -95,12 +92,12 @@ func begin(round_id: String, failed: bool, steady: bool) -> bool:
 	_caption.text = "Take a breath.\nYour next run is a fresh start." if failed else "Wonderful work!"
 	_medal.visible = not failed
 	_failure_panel.visible = failed
-	_eyebrow.visible = failed
+	_eyebrow.hide()
 	_glow.visible = not failed
 	_rays.visible = not failed
 	_shade.color = Color("#183a3e", 0.76) if failed else Color(0.06, 0.11, 0.19, 0.56)
 	_heading.add_theme_color_override("font_color", Style.INK if failed else Style.PAPER)
-	_caption.add_theme_color_override("font_color", Color("#57746d") if failed else Style.PAPER)
+	_caption.add_theme_color_override("font_color", Style.MUTED if failed else Style.PAPER)
 	_heading.add_theme_color_override("font_shadow_color", Color.TRANSPARENT if failed else Color(0.02, 0.08, 0.12, 0.75))
 	_glow.modulate = Color("#a8dacf") if failed else Color("#ffe2a3")
 	_rays.modulate = Color("#b3dbe9") if failed else Color("#ffe5a0")
@@ -151,9 +148,7 @@ func _layout() -> void:
 	_failure_bounds.position = (size - _failure_bounds.size) * 0.5
 	_failure_panel.position = _failure_bounds.position
 	_failure_panel.size = _failure_bounds.size
-	_eyebrow.position = _failure_bounds.position + Vector2(16.0 / s, minf(18.0 / s, _failure_bounds.size.y * 0.08))
-	_eyebrow.size = Vector2(maxf(1.0, _failure_bounds.size.x - 32.0 / s), minf(18.0 / s, _failure_bounds.size.y * 0.12))
-	_eyebrow.add_theme_font_size_override("font_size", maxi(1, roundi(11.0 / s)))
+	_failure_panel.add_theme_stylebox_override("panel", Style.parchment_panel(s, 0.0, 0.0))
 	var width: float = maxf(1.0, size.x - 40.0 / s)
 	if _failed:
 		width = maxf(1.0, _failure_bounds.size.x - 40.0 / s)
@@ -165,13 +160,16 @@ func _layout() -> void:
 	var height: float = heading_font.get_height(pixels) + 8.0 / s
 	_heading.add_theme_font_size_override("font_size", pixels)
 	_heading.position = Vector2((size.x - width) * 0.5, size.y * (0.48 if _failed else 0.58) - height * 0.5)
+	var caption_h: float = minf(62.0 / s, size.y * 0.20)
 	if _failed:
-		_heading.position.y = _failure_bounds.position.y + minf(45.0 / s, _failure_bounds.size.y * 0.22)
+		var gap: float = minf(12.0 / s, _failure_bounds.size.y * 0.05)
+		var group_h: float = height + gap + caption_h
+		_heading.position.y = _failure_bounds.position.y + maxf(16.0 / s, (_failure_bounds.size.y - group_h) * 0.48)
 	_heading.size = Vector2(width, height)
 	_caption.add_theme_font_size_override("font_size", maxi(1, floori(minf(18.0 / s, minf(width * 0.055, size.y * 0.08)))))
 	_caption.position = Vector2(_heading.position.x, _heading.position.y + height \
-		+ (minf(12.0 / s, _failure_bounds.size.y * 0.045) if _failed else 8.0 / s))
-	_caption.size = Vector2(width, minf(62.0 / s, size.y * 0.20))
+		+ (minf(12.0 / s, _failure_bounds.size.y * 0.05) if _failed else 8.0 / s))
+	_caption.size = Vector2(width, caption_h)
 	_medal.size = Vector2.ONE * minf(150.0 / s, minf(size.x * 0.32, size.y * 0.29))
 	_medal.position = Vector2(size.x * 0.5, size.y * 0.32) - _medal.size * 0.5
 	_medal.pivot_offset = _medal.size * 0.5

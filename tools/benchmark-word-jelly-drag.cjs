@@ -37,7 +37,7 @@ const fingerprint = project => {
       for (const child of fs.readdirSync(filename).sort()) collect(path.join(relative, child));
     } else files.push([relative.replaceAll('\\', '/'), hash(filename)]);
   };
-  for (const scope of ['scripts', 'scenes', 'data', 'project.godot', 'words.json', 'phrases.json', 'curriculum.json', 'voice-prompts.json']) collect(scope);
+  for (const scope of ['scripts', 'scenes', 'data', 'project.godot', 'words.json', 'curriculum.json', 'voice-prompts.json']) collect(scope);
   return crypto.createHash('sha256').update(JSON.stringify(files)).digest('hex');
 };
 const harness = [`tests/performance/${script}.gd`, 'tests/performance/jelly_drag_fixture.gd'];

@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { recordingTiming } = require('./bundled-audio.cjs');
 const { openGame, enterGame, metrics, headerPoint, openRewards, growthView, activateGrowthControl, observeAudio,
-  tap, rendered, discoverMatchCards, boardPoint, celebrationState, acceptCelebration } = require('./game-ui.cjs');
+  rendered } = require('./game-ui.cjs');
 
 function hash(source) {
   let value = 2166136261;
@@ -127,8 +127,7 @@ test('loading Pip plays the three supplied recordings without repeats or overlap
   expect(maximum, 'Rapid clicks never stack voices.').toBeLessThanOrEqual(1);
   if (backend.supported) expect(maximum, 'A real recording played during the burst.').toBe(1);
   await duck.click();
-  await enterGame(page);
-  await expect(page.locator('#game-status')).toContainText('Find 5 word–picture pairs.');
+  await enterGame(page, { home: true });
   await expect.poll(() => page.evaluate(() => pipMediaObservation.players.every(player => player.paused && player.currentTime < 0.01)),
     { message: 'Leaving the loader pauses and rewinds every Pip player.' }).toBe(true);
   const count = await page.evaluate(() => pipMediaObservation.events.length);
@@ -147,46 +146,19 @@ async function saves(page) {
     records: ['wordBuddies.medalProgress', 'growWithPip.growth.v1'].map(key => [key, localStorage.getItem(key)]) }));
 }
 
-async function winMatch(page) {
-  const bounds = await metrics(page), cards = await discoverMatchCards(page);
-  const pairs = cards.filter(card => card.kind === 'Word').map(word =>
-    [word, cards.find(card => card.kind === 'Picture' && card.word === word.word)]
-  ).filter(([, picture]) => picture);
-  expect(pairs).toHaveLength(5);
-  for (const [index, [word, picture]] of pairs.entries()) {
-    const written = boardPoint(bounds, word.index), pictured = boardPoint(bounds, picture.index);
-    await tap(page, written.x, written.y);
-    await expect(page.locator('#selection-status')).toHaveText(`Word: ${word.word}`);
-    await tap(page, pictured.x, pictured.y);
-    await expect(page.locator('#game-status')).toContainText('Great match!');
-    await page.keyboard.press('Escape');
-    if (index === pairs.length - 1) await expect.poll(async () => (await celebrationState(page)).active).toBe(true);
-    else await expect(page.locator('#game-status')).toContainText('Find 5 word');
-  }
-  await acceptCelebration(page);
-  await rendered(page);
-}
-
 async function greetings(page) {
   // Native gameplay must never reuse any loading greeting, at any pitch.
   return page.evaluate(durations => audioObservation.playbacks.filter(sound => !sound.loop &&
     durations.some(duration => Math.abs(sound.duration - duration) <= 2 / sound.sampleRate)), samples.map(sample => sample.duration));
 }
 
-for (const reducedMotion of ['reduce', 'no-preference']) test(`Match result Pip and growth navigation stay quiet with motion ${reducedMotion}`, async ({ page, browserName }, testInfo) => {
-  // Include card discovery, a full win, the chest celebration and four gestures.
-  // Individual response assertions keep their normal ten-second deadlines.
+for (const reducedMotion of ['reduce', 'no-preference']) test(`Jelly Words Pip and growth navigation stay quiet with motion ${reducedMotion}`, async ({ page, browserName }, testInfo) => {
   test.setTimeout(150000);
-  // This test needs the earned-chest result surface, which has Pip's manual gestures.
-  // Two saved dry rounds make that result deterministic through the normal pity rule.
-  await page.addInitScript(() => localStorage.setItem('wordBuddies.medalProgress',
-    '[medals]\nversion=1\ncounts={}\n[pair_chests]\nversion=1\nstate={"match":{"dry_rounds":2,"round":{}},"memory":{"dry_rounds":0,"round":{}}}\n'));
   await observeAudio(page, { fingerprintBuffers: true, trackSourceLifecycle: true });
-  const errors = await openGame(page, { reducedMotion });
+  const errors = await openGame(page, { mode: 'word_jelly', reducedMotion });
   const available = await page.evaluate(() => audioObservation.available);
   if (browserName === 'chromium') expect(available, 'Chromium must exercise the real native audio path.').toBe(true);
   if (!available) testInfo.annotations.push({ type: 'audio capability', description: 'This WebKit runtime has no AudioContext; native direct input and progress checks still run, audible assertions are unavailable.' });
-  await winMatch(page);
   const original = await saves(page), bounds = await metrics(page), companion = headerPoint(bounds, 'pip');
   const musicTiming = recordingTiming('assets/audio/bgm/' + await page.locator('html').getAttribute('data-pip-theme') + '.wav');
   const screen = point => ({ x: bounds.x + point.x * bounds.scale, y: bounds.y + point.y * bounds.scale });
@@ -209,10 +181,10 @@ for (const reducedMotion of ['reduce', 'no-preference']) test(`Match result Pip 
     const played = await page.evaluate(from => audioObservation.playbacks.slice(from), before);
     expect(played.every(sound => sound.playbackRate === 1 &&
       Math.abs(sound.duration - musicTiming.seconds) <= musicTiming.importAllowance + 1 / sound.sampleRate),
-    'Match result gestures add no voices or effects; only the current background recording may continue.').toBe(true);
+    'Pip header taps add no voices or effects; only the current background recording may continue.').toBe(true);
   }
-  expect(await greetings(page), 'Match gameplay and results do not play any Pip greeting.').toEqual([]);
-  await page.screenshot({ path: testInfo.outputPath('pip-silent-match-results.png'), scale: 'css' });
+  expect(await greetings(page), 'Gameplay does not play any loading Pip greeting.').toEqual([]);
+  await page.screenshot({ path: testInfo.outputPath('pip-silent-gameplay.png'), scale: 'css' });
   await openRewards(page);
   expect((await growthView(page)).visible).toBe(true);
   await activateGrowthControl(page, 'GrowthBack');

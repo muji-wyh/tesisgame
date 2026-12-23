@@ -69,10 +69,15 @@ func _run() -> void:
 
 
 func _check_library(app) -> void:
-	app.choose_mode("match")
+	PlayerFixture.enter_mode(app, "word_jelly")
 	_click(app, app._mode_heading_button, "The header Home button")
 	check(app._mode_menu_open(), "Home opens through its real header action")
-	_click(app, app.theme_buttons[1], "The Home theme selector")
+	check(app._mode_panel.buttons.size() == 1
+		and app._mode_panel.grid.get_node_or_null("Mode_word_jelly") != null
+		and app._mode_panel.find_child("HomeCollection", true, false) != null
+		and app._mode_panel.find_child("LibrarySound", true, false) != null
+		and app.theme_buttons.all(func(button: Button) -> bool: return not button.is_visible_in_tree()),
+		"Home exposes only Jelly Words, Word library and Sound without a manual theme picker")
 	var count: int = app.audio.click_count
 	var cancel := InputEventAction.new()
 	cancel.action = "ui_cancel"
@@ -83,29 +88,30 @@ func _check_library(app) -> void:
 	app._show_mode_menu()
 	check(app.audio.click_count == count, "Programmatic Home changes do not add UI sounds")
 	_check_backdrop(app)
-	var memory_button := app._mode_panel.grid.get_node("Mode_memory") as Button
-	check(app._mode_menu_open() and memory_button.is_visible_in_tree() and not memory_button.disabled,
-		"The Memory card is available on Home before its click lifecycle check")
-	UiClick.bind_button(memory_button)
-	UiClick.bind_button(memory_button)
+	var jelly_button := app._mode_panel.grid.get_node("Mode_word_jelly") as Button
+	check(app._mode_menu_open() and jelly_button.is_visible_in_tree() and not jelly_button.disabled,
+		"The Jelly Words card is available on Home before its click lifecycle check")
+	UiClick.bind_button(jelly_button)
+	UiClick.bind_button(jelly_button)
 	await create_timer(0.12).timeout
 	var request: int = app.audio._playback_requests.get(app.audio.ui_click, 0)
 	var completions: Array[bool] = []
 	app.audio.ui_click.finished.connect(func() -> void: completions.append(true), CONNECT_ONE_SHOT)
-	_click(app, memory_button, "A Memory mode choice, even when bound repeatedly")
-	check(app._mode_id == "memory" and app.audio._playback_requests.get(app.audio.ui_click, 0) == request + 1,
-		"A mode change does not cancel its click request during gameplay shutdown")
+	_click(app, jelly_button, "A Jelly Words mode choice, even when bound repeatedly")
+	check(app._mode_id == "word_jelly" and app.audio._playback_requests.get(app.audio.ui_click, 0) == request + 1,
+		"Resuming Jelly Words does not cancel its click request")
 	await create_timer(0.2).timeout
-	check(completions.size() == 1, "A mode change lets its click reach a natural finish")
+	check(completions.size() == 1, "Resuming Jelly Words lets its click reach a natural finish")
 	app._show_mode_menu()
 	count = app.audio.click_count
 	app._mode_panel.sound_button.pressed.emit()
 	check(app.audio.muted and not app.audio.ui_click.playing and app.audio.click_count == count,
 		"Switching sound off immediately silences UI audio")
-	app.theme_buttons[2].pressed.emit()
-	check(app.audio.click_count == count, "Other settings remain silent while muted")
+	app._mode_panel.collection_button.pressed.emit()
+	check(app.audio.click_count == count, "Other Home controls remain silent while muted")
+	app._hide_collection()
 	_click(app, app._mode_panel.sound_button, "Switching sound back on")
-	app.choose_mode("match")
+	app.choose_mode("word_jelly")
 	await process_frame
 
 
@@ -176,59 +182,36 @@ func _check_growth_navigation(app) -> void:
 	count = app.audio.click_count
 	app._controller_accept()
 	check(app._mode_menu_open() and app.audio.click_count == count + 1, "Controller Accept follows the same menu click")
-	_click(app, app.theme_buttons[2], "The Home theme selector after a collection visit")
-	app.choose_mode("match")
+	_click(app, app._mode_panel.collection_button, "The Home Word library button after a collection visit")
+	_click(app, app._collection_back, "Returning Home from Word library")
+	app.choose_mode("word_jelly")
 
 
 func _check_gameplay_exclusions_and_results(app) -> void:
-	app.new_round(42, true, "", "match")
+	app.new_round(42, true, "", "word_jelly")
+	var view = app._word_jelly
+	view.set_process(false)
 	var count: int = app.audio.click_count
-	var first: Dictionary = app.model.cards[0]
-	app.cards[first.id].pressed.emit()
-	app._controller_back()
-	check(app.coin_wallet.credit("fixture:ui-click-hint", 4).ok, "Fund the gameplay hint sound fixture")
-	app.hint_button.pressed.emit()
-	check(app.model.hints_used == 1 and app.audio.click_count == count, "Match cards, deselection and paid hints keep their gameplay sounds only")
-	PlayerFixture.enter_mode(app, "memory")
-	PlayerFixture.start_memory(app)
-	app._memory.card_buttons[0].pressed.emit()
-	app._memory.study_button.pressed.emit()
-	app._memory.end_peek()
-	check(app.audio.click_count == count, "Memory cards and peeking have no menu click")
-	app.new_round(42, true, "", "match")
-	# Use a persisted chest reservation; chance outcomes have separate coverage.
-	preload("res://tests/godot/player_flow_fixture.gd").reserve_pair_chest(app)
-	for card in app.model.cards:
-		if card.kind == "word":
-			app.cards[card.id].pressed.emit()
-			app.cards[card.word.id + ":image"].pressed.emit()
-			app._continue_match()
+	view.drop_button.pressed.emit()
+	view.collect_button.pressed.emit()
+	check(app.audio.click_count == count, "Jelly Words board actions keep their gameplay sounds only")
+	view.game.finish_round()
 	await process_frame
 	await process_frame
-	check(app.model.phase == "won" and app.audio.click_count == count, "Completing a real Match board adds no UI clicks")
+	check(view.game.phase == "finished" and app.audio.click_count == count,
+		"Finishing a Jelly Words round adds no UI clicks")
 	PlayerFixture.finish_celebration(app)
-	check(not app._single_result.replay_button.disabled and app._single_result.replay_button.is_visible_in_tree(),
-		"An unopened chest offers Play again with automatic reward settlement")
-	count = app.audio.click_count
-	app._open_chest()
-	await process_frame
-	await process_frame
-	check(app.model.chest_state == "opened" and app._single_result.replay_button.is_visible_in_tree(),
-		"Opening and saving the chest reveals the result Play again action")
-	check(app.audio.click_count == count, "Opening the chest keeps its gameplay sounds without a UI click")
+	check(not app._jelly_rewards._back.disabled and app._jelly_rewards._back.is_visible_in_tree(),
+		"Jelly Words settlement exposes Play again")
 	await create_timer(0.12).timeout
 	var request: int = app.audio._playback_requests.get(app.audio.ui_click, 0)
 	var completions: Array[bool] = []
 	app.audio.ui_click.finished.connect(func() -> void: completions.append(true), CONNECT_ONE_SHOT)
-	_click(app, app._single_result.replay_button, "The result Play again button")
+	_click(app, app._jelly_rewards._back, "The result Play again button")
 	check(app.audio._playback_requests.get(app.audio.ui_click, 0) == request + 1,
 		"Play again does not cancel its click request while rebuilding the board")
 	await create_timer(0.2).timeout
 	check(completions.size() == 1, "Play again lets its click reach a natural finish")
-	PlayerFixture.enter_mode(app, "pop")
-	app._pop.set_process(false)
-	app._on_voice_state([false, false, "Microphone is unavailable."])
-	_click(app, app._pop._gate_back, "The Voice Pop Back action")
 
 
 func _check_lifecycle(app) -> void:

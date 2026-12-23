@@ -1,8 +1,11 @@
 # Gameplay reference
 
-**Pip's world** is an English vocabulary game with Match, Memory, Phrase Builder,
-single-player Voice Pop, Jelly Match and Jelly Words. It starts on Home, where players choose a game. There are no
-accounts, usernames, identity avatars, leaderboards or Pip's room.
+**Pip's world** is an English vocabulary game centered on **Jelly Words**
+(`word_jelly`), paired with Pip's permanent growth journey and Word Library.
+It starts on Home, where players launch Jelly Words or browse vocabulary. There
+are no accounts, usernames, identity avatars, leaderboards or Pip's room.
+(Match, Memory, Phrase Builder, Voice Pop, Jelly Match, Talk Quest, and
+Professional English have been retired.)
 
 ## Growing together
 
@@ -32,150 +35,40 @@ all its words are reachable without page controls, and nearby pictures load as
 the player scrolls. Future cohorts are clearly previews: browsing them cannot
 change the game's earned level or age.
 
-Word Library has **Everyday English** and **Professional English** categories.
-Professional vocabulary uses the same Pip's world Home and six games. Choose
-a career and module, then **Use this vocabulary** to return Home. Browsing alone
-does not change the active vocabulary or the paused round. A module still in
-preparation can be selected, but its games remain unavailable until its content
-is ready. The chosen vocabulary is remembered on this device independently of
-the last played round. Ready modules download their media when a game is chosen.
-
-The active professional vocabulary is identified on Home. Its Pip wears that
-career's dedicated outfit and shows a career level, derived from earned mastery
-of unique terms in that career using the usual level curve. Shared terms count
-once in each relevant career. Earned mastery survives later mistakes; viewing
-words and changing vocabulary award no experience. The gameplay header and
-reward celebrations keep the same career Pip. Returning to everyday vocabulary
-restores the saved everyday level, age, and appearance.
-
 Everyday Home leads with a larger, age-specific Pip and a shared-growth welcome. Its
 journey shows the current vocabulary cohort's mastered words and the next Pip
 appearance, independently of mastery levels. Completing all growth stages turns
-the journey into a recap without promising another appearance. The six games
-follow this welcome; vocabulary and sound choices remain secondary.
+the journey into a recap without promising another appearance. The **Jelly Words**
+game card follows this welcome; Word Library and sound choices remain secondary.
 
-Each Home game card shows a miniature example of its actual mechanic: linking
-a picture and word, turning Memory cards, speaking to pop a flying word card,
-ordering phrase pieces, merging a Jelly Match pair, or building and collecting
-a Jelly Words word. The Jelly Words card matches `cat` with its separate picture,
-then shows a chest fragment flying into a Royal chest, its lid opening, and a fan of
-gold coins. This shows the treasure reward alongside word construction.
-These decorative examples use fixed interface artwork and
-do not select curriculum words, load another age's vocabulary, or earn rewards.
-All six cards automatically loop silent demonstrations with staggered timing,
-readable result holds and soft resets. Pointer and keyboard focus still belong
-to the whole card. Hidden Home and background tabs pause the examples; returning
-resumes them. The system reduced-motion setting keeps every example static,
-including a completed word and open chest on the Jelly Words card.
-The reused artwork and source rights are recorded in the
+The Jelly Words Home card shows a miniature example of its actual mechanic:
+matching `cat` with its separate picture, then showing a chest fragment flying
+into a Royal chest, its lid opening, and a fan of gold coins. This decorative
+example uses fixed interface artwork and does not select curriculum words, load
+another age's vocabulary, or earn rewards. It automatically loops a silent
+demonstration with readable result holds and soft resets. Pointer and keyboard
+focus still belong to the whole card. Hidden Home and background tabs pause the
+example; returning resumes it. The system reduced-motion setting keeps the
+example static with a completed word and open chest. The reused artwork and
+source rights are recorded in the
 [mode illustration attribution](../assets/images/ui/modes/ATTRIBUTION.md).
-
-Vocabulary selection also supplies the setting: everyday words use Pip's garden,
-while professional vocabulary uses its workplace palette and available artwork.
-Saved treasure batches retain their original theme.
 
 See [growth rules and persistence](growth-system.md) and the
 [curriculum research](vocabulary/growth-curriculum.md) for the complete mapping.
 
-## Match
+## Shared settlement and Jelly controls
 
-Tap a word and its matching picture. A correct pair stays visible, linked and
-available for pronunciation. A mismatch resets both involved words' streaks;
-the player can correct it and continue until all five pairs match. There is no
-three-mistake loss or visible correct/error counter. Card positions stay stable.
+Jelly Words settles in a responsive modal over its completed board. Finishing or
+letting the full-board danger countdown expire first shows a 3.2-second end
+message over the frozen board, with a distinct acquired sound for danger expiry
+or ordinary completion, then opens settlement. No standalone result page is used.
 
-The Hint item costs 100, 150, then 200 coins, with every further purchase staying
-at 200. There is no per-round use limit; the button shows only its next coin price.
-Payment must save before matching partners are highlighted; insufficient coins
-or a save failure preserves the board, wallet and next price. Repeated input
-cannot charge again for an active hint. A new round resets the price to 100.
-Completed cards can replay
-the word without adding mastery. The optional microphone interface can select
-words through speech; it follows the same successful-pair boundary.
-
-## Memory
-
-Turn over two cards to find a word-picture pair. Correct pairs remain revealed;
-unmatched cards turn back after feedback. A correct pair credits its word once.
-A mismatch resets both involved words. There is no visible correct/error count.
-
-Click or tap the eye button to reveal every card. The first successful reveal in
-a round lasts 10 seconds; later reveals last 5 seconds. A countdown and glowing
-progress bar show the remaining time, then unmatched cards hide automatically.
-Releasing the pointer, touch, key or controller button, moving away, and changing
-focus do not shorten the reveal. Repeated activation during the countdown neither
-extends it nor charges again. Escape, Xbox B, Home, opening a collection, or a
-page/input interruption cancels the reveal. Looking at cards does not change mastery.
-The first reveal in a round is free; later reveals cost 100, 200, then 300
-coins, with further reveals staying at 300. The button shows the next price.
-A declined payment starts no countdown and does not advance the price or use count.
-
-## Phrase Builder
-
-Listen to a short phrase, then drag or tap the candidate word cards onto the
-answer line. Dragging an answer card reorders the line during the gesture.
-Candidates remain on a single horizontal rail; scrolling reveals longer banks.
-Words with authentic illustrations retain them in the candidate bank and answer.
-Contextual words such as articles and abstract concepts use clear text cards.
-
-The compact waveform bar replays the phrase. With sound muted it also displays
-the text. Individual cards retain word pronunciation. There are no spoken guide
-prompts or Pip calls. **Check answer** is available after every answer position
-has a word. Incomplete checks and moving cards do not affect mastery.
-
-Correct phrases credit every unique target word. Wrong phrases reset the target
-words and any chosen distractor, leaving unused candidates unchanged. The player
-can continue correcting without a failure limit. Pip briefly celebrates between
-questions; after three correct phrases the shared completion celebration begins.
-
-## Voice Pop
-
-Start the microphone, then say a live target word to pop it. There is no player
-picker. Speech matching, live captions, the round timer and combo time bonuses
-remain available. At the deadline, the board freezes behind the shared settlement
-modal, which shows the score, popped-word count and final earned chest. The
-standalone results page and its word-review controls have been removed.
-
-A successfully spoken live target credits its word once, even when recognition
-delivers repeated interim and final callbacks. An explicit final wrong answer
-bound to a live target resets that word. Silence, expiry, unbound speech and
-recognition errors do not reset mastery. Speech input stops before settlement
-opens. See [speech matching](voice-matching.md) for targeting details.
-
-Voice Pop gives each target a 35% chance of a chest marker. A marked hit earns
-one fragment; four unlock a chest and each additional five upgrade it. The
-round saves its final chest tier before opening settlement, including zero-chest
-rounds. Hold the chest to open it in the modal; Home and Play again automatically
-save and collect any unopened treasure before leaving. Play again waits for a new
-microphone gesture. Earlier saved multi-chest batches use the same durable claims.
-Progression and durable claims are described in
-[Voice Pop treasure](voice-pop-treasure.md).
-
-## Shared settlement
-
-Every game mode settles in a responsive modal over its completed board. Match,
-Memory and Phrase Builder retain their completion celebration inside that modal,
-then offer their existing chest and replay actions. Voice Pop shows its result
-immediately. Both Jelly modes first show a 3.2-second end message over the frozen
-board, with a distinct acquired sound for danger expiry or ordinary completion,
-then open settlement. No mode opens a standalone settlement page.
-
-## Shared Jelly controls and settlement
-
-Both Jelly modes begin with three rows. Their board stays within a bounded game
-area; the chest sits in the header and the controls adapt to leave room for play.
-The preview releases the next batch on demand without a cooldown. The sourced
+Jelly Words begins with three rows. Its board stays within a bounded game area;
+the chest sits in the header and the controls adapt to leave room for play. The
+preview releases the next batch on demand without a cooldown. The sourced
 panoramic sky has slow drift and daylight changes; Home, the notebook, page
 hiding and Finish confirmation pause play and scenery. Reduced motion keeps the
 sky still. See [Jelly sky](assets/jelly-sky.md) for the artwork and rendering.
-
-Jelly Match starts with ten seconds between automatic batches. Every four completed
-pairs reduce the next cycle's interval by one second, reaching a five-second
-minimum after twenty pairs. Jelly Words uses the collection-based progression
-described below. In both modes, each successfully dispatched batch fixes the
-interval for the following cycle, including a requested early batch. Completing
-matches or words never shortens the countdown already running in Next. Idle
-time does not raise difficulty; a new round restores the opening interval.
 
 The header's **Pause** control has two actions: tap to pause, or pull downward
 until it glows and sounds, then release to finish. Pause stays on the current

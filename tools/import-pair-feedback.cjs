@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
-const { RATE, fade, statistics, wave, importMetadata } = require('./import-pop-reference.cjs');
+const { RATE, fade, statistics, wave, importMetadata } = require('./audio-wave-utils.cjs');
 
 const SOURCE_SHA256 = '51807fedc4d376ef328570e067ce4f14571ef0e1316dc29278f3592cddb5a48f';
 const WINDOWS = [

@@ -45,6 +45,7 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_shade.color = Color(Style.INK, 0.50)
 	_shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	_shade.gui_input.connect(_on_shade_input)
 	add_child(_shade)
 	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_panel.name = "JellyRpgPanel"
@@ -60,7 +61,7 @@ func _init() -> void:
 	_heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_panel.add_child(_heading)
 	_subline = Style.label("", 13)
-	_subline.add_theme_color_override("font_color", Color("#51665e"))
+	_subline.add_theme_color_override("font_color", Style.MUTED)
 	_subline.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_subline.clip_text = true
 	_subline.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -160,6 +161,15 @@ func _select_tab(tab: String) -> void:
 	_layout()
 
 
+func _on_shade_input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	if (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed) \
+		or (event is InputEventScreenTouch and event.pressed):
+		close()
+		get_viewport().set_input_as_handled()
+
+
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
@@ -181,6 +191,21 @@ func _rebuild_content() -> void:
 		_build_bounties_tab(s)
 	else:
 		_build_codex_tab(s)
+	_wire_focus_chain()
+
+
+func _wire_focus_chain() -> void:
+	var tab_list: Array[Button] = []
+	for key: String in ["build", "relics", "bounties", "codex"]:
+		if _tab_buttons.has(key):
+			tab_list.append(_tab_buttons[key])
+	for idx in range(tab_list.size()):
+		var prev_btn: Button = tab_list[posmod(idx - 1, tab_list.size())]
+		var next_btn: Button = tab_list[(idx + 1) % tab_list.size()]
+		tab_list[idx].focus_neighbor_left = tab_list[idx].get_path_to(prev_btn)
+		tab_list[idx].focus_neighbor_right = tab_list[idx].get_path_to(next_btn)
+		tab_list[idx].focus_neighbor_top = tab_list[idx].get_path_to(_close_button)
+	_close_button.focus_neighbor_bottom = _close_button.get_path_to(tab_list[0]) if not tab_list.is_empty() else NodePath()
 
 
 func _card(fill: Color, border: Color, s: float) -> PanelContainer:
@@ -196,33 +221,34 @@ func _card(fill: Color, border: Color, s: float) -> PanelContainer:
 func _build_character_tab(s: float) -> void:
 	var profile: Dictionary = _data.get("profile", {})
 	var stats: Dictionary = profile.get("stats", {"wit": 10, "spark": 10, "tempo": 10, "fortune": 10})
-	var stats_card := _card(Color("#f8f5ea"), Color("#d6dfd3"), s)
-	var stats_box := VBoxContainer.new()
-	stats_box.add_theme_constant_override("separation", ceili(6.0 / s))
-	stats_card.add_child(stats_box)
-	var header := Style.label("Pip Attributes (Lv%d · Crown ★%d)" % [int(_data.get("pip_level", 0)), int(profile.get("prestige_rank", 0))], ceili(16.0 / s))
+	var crown_rank: int = int(profile.get("prestige_rank", 0))
+	var header_text: String = "Pip Attributes · Lv%d" % int(_data.get("pip_level", 0))
+	if crown_rank > 0:
+		header_text += " · Crown ★%d" % crown_rank
+	var header := Style.label(header_text, ceili(15.0 / s))
 	header.add_theme_font_override("font", Style.HEADING_FONT)
-	stats_box.add_child(header)
+	_body.add_child(header)
 	var stat_grid := GridContainer.new()
 	stat_grid.columns = 2
+	stat_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stat_grid.add_theme_constant_override("h_separation", ceili(8.0 / s))
 	stat_grid.add_theme_constant_override("v_separation", ceili(8.0 / s))
-	stats_box.add_child(stat_grid)
+	_body.add_child(stat_grid)
 	var stat_rows: Array = [
-		["WIT", str(int(stats.wit)), "Boss +%d%% dmg" % roundi(float(profile.get("boss_damage_bonus", 0.0)) * 100.0), Color("#25805d"), Color("#eaf7f1"), Color("#99cfb7")],
-		["SPARK", str(int(stats.spark)), "Skill %d%% charge" % roundi(float(profile.get("skill_charge_scale", 1.0)) * 100.0), Color("#6a46ab"), Color("#f2ecfa"), Color("#bfa8e3")],
-		["TEMPO", str(int(stats.tempo)), "Combo +%.1fs · Rescue +%.1fs" % [float(profile.get("combo_window_bonus", 0.0)), float(profile.get("danger_bonus", 0.0))], Color("#1f7796"), Color("#e8f5fa"), Color("#93c9db")],
-		["FORTUNE", str(int(stats.fortune)), "Treasure +%d%% · Coins +%d%%" % [roundi(float(profile.get("fragment_bonus", 0.0)) * 100.0), roundi(float(profile.get("clear_coin_bonus", 0.0)) * 100.0)], Color("#a86a17"), Color("#fff5e0"), Color("#e0ba6c")]
+		["WIT", str(int(stats.wit)), "Boss +%d%% dmg" % roundi(float(profile.get("boss_damage_bonus", 0.0)) * 100.0), Style.SCHOLAR_INK, Color("#eaf7f1"), Color("#99cfb7")],
+		["SPARK", str(int(stats.spark)), "Skill %d%% charge" % roundi(float(profile.get("skill_charge_scale", 1.0)) * 100.0), Style.HUNTER_INK, Color("#f2ecfa"), Color("#bfa8e3")],
+		["TEMPO", str(int(stats.tempo)), "Combo +%.1fs · Rescue +%.1fs" % [float(profile.get("combo_window_bonus", 0.0)), float(profile.get("danger_bonus", 0.0))], Style.TEMPO_INK, Color("#e8f5fa"), Color("#93c9db")],
+		["FORTUNE", str(int(stats.fortune)), "Treasure +%d%% · Coins +%d%%" % [roundi(float(profile.get("fragment_bonus", 0.0)) * 100.0), roundi(float(profile.get("clear_coin_bonus", 0.0)) * 100.0)], Style.AMBER_INK, Color("#fff5e0"), Color("#e0ba6c")]
 	]
 	for item: Array in stat_rows:
 		var tile := PanelContainer.new()
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var tile_box: StyleBoxFlat = Style.card_box(item[4], item[5], ceili(13.0 / s), maxi(1, roundi(1.4 / s)), 0.75, s)
+		var tile_box: StyleBoxFlat = Style.card_box(item[4], item[5], ceili(14.0 / s), maxi(1, roundi(1.4 / s)), 0.85, s)
 		tile_box.border_width_bottom = maxi(2, ceili(3.0 / s))
-		tile_box.content_margin_left = 10.0 / s
-		tile_box.content_margin_right = 10.0 / s
-		tile_box.content_margin_top = 7.0 / s
-		tile_box.content_margin_bottom = 7.0 / s
+		tile_box.content_margin_left = 12.0 / s
+		tile_box.content_margin_right = 12.0 / s
+		tile_box.content_margin_top = 8.0 / s
+		tile_box.content_margin_bottom = 8.0 / s
 		tile.add_theme_stylebox_override("panel", tile_box)
 		var cell := VBoxContainer.new()
 		cell.add_theme_constant_override("separation", ceili(2.0 / s))
@@ -232,13 +258,13 @@ func _build_character_tab(s: float) -> void:
 		badge.add_theme_font_override("font", Style.HEADING_FONT)
 		badge.add_theme_color_override("font_color", item[3])
 		badge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var value := Style.label(str(item[1]), ceili(17.0 / s))
+		var value := Style.label(str(item[1]), ceili(18.0 / s))
 		value.add_theme_font_override("font", Style.DISPLAY_FONT)
 		value.add_theme_color_override("font_color", item[3].darkened(0.18))
 		top_row.add_child(badge)
 		top_row.add_child(value)
-		var detail := Style.label(str(item[2]), ceili(11.0 / s))
-		detail.add_theme_color_override("font_color", Color("#4e615a"))
+		var detail := Style.label(str(item[2]), ceili(11.5 / s))
+		detail.add_theme_color_override("font_color", Style.MUTED)
 		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		cell.add_child(top_row)
 		cell.add_child(detail)
@@ -246,7 +272,7 @@ func _build_character_tab(s: float) -> void:
 		stat_grid.add_child(tile)
 
 	var current_stance: String = str(profile.get("stance", "scholar"))
-	var stance_heading := Style.label("Choose Adventure Stance & Active Skill (press E in battle)", ceili(14.0 / s))
+	var stance_heading := Style.label("Adventure Stance & Skill (press E in battle)", ceili(14.5 / s))
 	stance_heading.add_theme_font_override("font", Style.HEADING_FONT)
 	_body.add_child(stance_heading)
 	for stance: Dictionary in RpgCatalog.STANCES:
@@ -255,32 +281,27 @@ func _build_character_tab(s: float) -> void:
 		var card := _card(stance.tint if selected else Style.SURFACE, stance.accent if selected else Color("#cfd9d0"), s)
 		var card_box := card.get_theme_stylebox("panel") as StyleBoxFlat
 		if card_box != null:
-			card_box.border_width_left = ceili((5.5 if selected else 3.5) / s)
-			card_box.border_width_bottom = ceili((3.6 if selected else 2.6) / s)
-			card_box.border_color = stance.accent if selected else stance.accent.lerp(Color("#cfd9d0"), 0.45)
+			var bw: int = maxi(1, roundi((2.2 if selected else 1.4) / s))
+			card_box.set_border_width_all(bw)
+			card_box.border_width_bottom = ceili((3.8 if selected else 2.6) / s)
+			card_box.border_color = stance.accent if selected else stance.accent.lerp(Color("#cfd9d0"), 0.50)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", ceili(10.0 / s))
 		card.add_child(row)
 		var stance_icon_path: String = str(stance.get("icon", ""))
 		if not stance_icon_path.is_empty() and ResourceLoader.exists(stance_icon_path):
-			var icon_frame := PanelContainer.new()
-			var frame_box := Style.box(Color.WHITE, stance.accent.lightened(0.35), ceili(12.0 / s), maxi(1, roundi(1.4 / s)))
-			frame_box.border_width_bottom = maxi(2, roundi(2.5 / s))
-			frame_box.set_content_margin_all(4.0 / s)
-			icon_frame.add_theme_stylebox_override("panel", frame_box)
-			icon_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			var stance_icon := TextureRect.new()
 			stance_icon.texture = load(stance_icon_path)
-			stance_icon.custom_minimum_size = Vector2.ONE * 38.0 / s
+			stance_icon.custom_minimum_size = Vector2.ONE * 40.0 / s
+			stance_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			stance_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			stance_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			stance_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			icon_frame.add_child(stance_icon)
-			row.add_child(icon_frame)
+			row.add_child(stance_icon)
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info.add_theme_constant_override("separation", ceili(3.0 / s))
-		var name_lbl := Style.label("%s  ·  Active: %s" % [stance.name, stance.skill_name], ceili(15.0 / s))
+		var name_lbl := Style.label("%s · %s" % [stance.name, stance.skill_name], ceili(15.0 / s))
 		name_lbl.add_theme_font_override("font", Style.HEADING_FONT)
 		name_lbl.add_theme_color_override("font_color", stance.accent)
 		name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -297,8 +318,9 @@ func _build_character_tab(s: float) -> void:
 		btn.name = "SelectStance_" + sid
 		btn.text = "Active" if selected else "Equip"
 		btn.disabled = selected
+		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		Style.action_button(btn, stance.accent, not selected)
-		btn.custom_minimum_size = Vector2(88.0 / s, 44.0 / s)
+		btn.custom_minimum_size = Vector2(84.0 / s, 44.0 / s)
 		UiClick.bind_button(btn)
 		btn.pressed.connect(func() -> void: stance_selected.emit(sid))
 		row.add_child(btn)
@@ -306,7 +328,7 @@ func _build_character_tab(s: float) -> void:
 	# Boss Ascension selector for already-defeated story Bosses
 	var victories: Array = _data.get("boss_victories", [])
 	if not victories.is_empty():
-		var asc_title := Style.label("Pirate Boss Ascension (replay defeated Bosses for tokens & bounties)", ceili(14.0 / s))
+		var asc_title := Style.label("Boss Ascension · Replay for extra tokens", ceili(14.5 / s))
 		asc_title.add_theme_font_override("font", Style.HEADING_FONT)
 		asc_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_body.add_child(asc_title)
@@ -317,27 +339,31 @@ func _build_character_tab(s: float) -> void:
 			if bid < 1 or bid > BossCatalog.STAGES.size():
 				continue
 			var card := _card(Style.SURFACE, Style.EDGE, s)
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", ceili(8.0 / s))
-			card.add_child(row)
+			var col := VBoxContainer.new()
+			col.add_theme_constant_override("separation", ceili(6.0 / s))
+			card.add_child(col)
 			var lbl := Style.label("Stage %d · %s (Best: %s)" % [
 				BossCatalog.STAGES[bid - 1], BossCatalog.TITLES[bid - 1],
 				RpgCatalog.ascension_by_tier(int(cleared_tiers.get(str(bid), 0))).badge], ceili(13.0 / s))
-			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			lbl.add_theme_font_override("font", Style.HEADING_FONT)
 			lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			row.add_child(lbl)
+			col.add_child(lbl)
+			var tier_row := HBoxContainer.new()
+			tier_row.add_theme_constant_override("separation", ceili(6.0 / s))
+			col.add_child(tier_row)
 			var cur_tier: int = int(selected_tiers.get(str(bid), 0))
 			for t: int in [0, 1, 2]:
 				var tier_spec: Dictionary = RpgCatalog.ascension_by_tier(t)
 				var tbtn := Button.new()
 				tbtn.name = "BossAsc_%d_%d" % [bid, t]
 				tbtn.text = str(tier_spec.badge)
-				Style.action_button(tbtn, Color("#8c4fa8") if t > 0 else Style.GOOD, cur_tier == t)
+				tbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				Style.action_button(tbtn, Style.HUNTER_INK if t > 0 else Style.GOOD, cur_tier == t)
 				tbtn.custom_minimum_size = Vector2(68.0 / s, 44.0 / s)
 				tbtn.add_theme_font_size_override("font_size", ceili(12.0 / s))
 				UiClick.bind_button(tbtn)
 				tbtn.pressed.connect(func() -> void: ascension_selected.emit(bid, t))
-				row.add_child(tbtn)
+				tier_row.add_child(tbtn)
 
 
 func _build_relics_tab(s: float) -> void:
@@ -397,7 +423,7 @@ func _build_relics_tab(s: float) -> void:
 				up_btn.text = "Lv%d (%dc · %dt)" % [lv + 1, int(cost.coins), int(cost.tokens)]
 				var can_buy: bool = coins >= int(cost.coins) and tokens >= int(cost.tokens)
 				up_btn.disabled = not can_buy
-				Style.action_button(up_btn, Color("#b57622"), can_buy)
+				Style.action_button(up_btn, Style.AMBER_INK, can_buy)
 				up_btn.custom_minimum_size = Vector2(96.0 / s, 44.0 / s)
 				up_btn.add_theme_font_size_override("font_size", ceili(11.0 / s))
 				UiClick.bind_button(up_btn)
@@ -470,7 +496,7 @@ func _build_bounties_tab(s: float) -> void:
 		btn.name = "ClaimDeed_" + did
 		btn.text = "Done" if claimed else "Claim" if done else "Locked"
 		btn.disabled = not done
-		Style.action_button(btn, Color("#b57622") if done else Style.GOOD, done)
+		Style.action_button(btn, Style.AMBER_INK if done else Style.GOOD, done)
 		btn.custom_minimum_size = Vector2(84.0 / s, 44.0 / s)
 		UiClick.bind_button(btn)
 		btn.pressed.connect(func() -> void: deed_claimed.emit(did))
@@ -480,7 +506,7 @@ func _build_bounties_tab(s: float) -> void:
 func _build_codex_tab(s: float) -> void:
 	var profile: Dictionary = _data.get("profile", {})
 	var codex: Dictionary = profile.get("codex", {})
-	var intro := Style.label("Master words across 12 themes to awaken permanent Jelly World bonuses (%d / %d ★). Collecting a Mastered word also deals +15%% Boss damage & +5%% Skill charge!" % [
+	var intro := Style.label("Master words across 12 themes for permanent bonuses (%d / %d ★). Mastered words also deal +15%% Boss damage and +5%% Skill charge." % [
 		int(codex.get("stars", 0)), int(codex.get("max_stars", 36))], ceili(12.5 / s))
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	intro.add_theme_color_override("font_color", Style.MUTED)
@@ -497,7 +523,7 @@ func _build_codex_tab(s: float) -> void:
 		var star_marks: String = "★".repeat(stars) + "☆".repeat(3 - stars)
 		var title := Style.label("%s  %s  (%d/%d)" % [theme.name, star_marks, int(theme.mastered), int(theme.total)], ceili(14.0 / s))
 		title.add_theme_font_override("font", Style.HEADING_FONT)
-		var bonus_str: String = "25% -> 1★ · 60% -> 2★ · 100% -> 3★"
+		var bonus_str: String = "Unlock at 25% (1★) · 60% (2★) · 100% (3★)"
 		if stars > 0:
 			var val: float = float(theme.value)
 			var stat_key: String = str(theme.stat)

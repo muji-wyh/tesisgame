@@ -1,7 +1,7 @@
 extends RefCounted
 ## A round owns a copy of its learning identity, never a live Home preference.
 
-const MODES: Array[String] = ["match", "memory", "phrase", "pop", "jelly", "word_jelly"]
+const MODES: Array[String] = ["word_jelly"]
 const GROWTH_REVISION: String = "growth-v1"
 
 
@@ -10,23 +10,17 @@ static func growth(age: int, mode: String) -> Dictionary:
 		"curriculum_revision": GROWTH_REVISION, "mode": mode}
 
 
-static func professional(course: String, module: String, revision: String, mode: String) -> Dictionary:
-	return {"track": "professional", "course_id": course, "module_id": module,
-		"curriculum_revision": revision, "mode": mode}
-
-
 static func validate(value: Variant) -> String:
 	if not value is Dictionary:
 		return "Choose a learning path before starting a round."
 	for key in ["track", "course_id", "module_id", "curriculum_revision", "mode"]:
 		if not value.get(key) is String or not _valid_id(value[key]):
 			return "The learning context needs a valid %s." % key
-	if value.track not in ["growth", "professional"] or value.mode not in MODES:
+	if value.track != "growth" or value.mode not in MODES:
 		return "Choose an available learning path and game."
-	if value.track == "growth":
-		if value.course_id != "growth" or value.curriculum_revision != GROWTH_REVISION \
-			or value.module_id not in ["3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]:
-			return "Choose an available Growth age."
+	if value.course_id != "growth" or value.curriculum_revision != GROWTH_REVISION \
+		or value.module_id not in ["3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]:
+		return "Choose an available Growth age."
 	return ""
 
 

@@ -275,7 +275,7 @@ def main():
         manifest["source"]["title"] = "Frog, 50+ Monsters Bundle"
         manifest["source"]["fbx_sha256"] = SOURCE_SHA
         manifest["source"]["source_action_count"] = len(source_actions)
-        manifest["source"]["animation_inventory"] = "docs/assets/talk-quest-monsters.json, lpm-frog"
+        manifest["source"]["animation_inventory"] = "lpm-frog (retired talk-quest manifest)"
         manifest["model"]["facial_shapes"] = list(face_keys)
         manifest["model"]["material_adaptations"] = "Game-authored mint-jade skin and cream belly/spot finish; source eye surfaces and dark mouth retained."
         manifest["model"]["animation_origin"] = "Game-authored skeletal motion and blink/wink/wide-eye morphs on the acquired Frog; publisher clips are not relabeled."

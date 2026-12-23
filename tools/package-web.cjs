@@ -8,7 +8,6 @@ const { readChestReferenceAudio } = require('./chest-reference-audio.cjs');
 const { readChestKenneyAudio } = require('./chest-kenney-audio.cjs');
 
 const THEMES = ['spring', 'summer', 'autumn', 'winter', 'ocean', 'space', 'jungle', 'candy'];
-const POP_REFERENCE_IDS = ['quick', 'juicy', 'crisp'];
 
 function compressWebAsset(bytes, candidates = [], { compressionQuality = 11 } = {}) {
   if (!Number.isInteger(compressionQuality) || compressionQuality < 0 || compressionQuality > 11) {
@@ -38,61 +37,6 @@ function importedAudio(root, source) {
     throw new Error(`Expected an imported Godot audio resource: ${imported}`);
   }
   return { source: `res://${source}`, imported, bytes };
-}
-
-function collectPopReferenceAudio(root) {
-  const directory = path.join(root, 'assets/imported-audio/pop-reference');
-  if (!fs.existsSync(directory)) return [];
-  if (!fs.statSync(directory).isDirectory()) throw new Error('The optional Voice Pop reference bank must be a directory.');
-  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'docs/assets/voice-pop-reference-audio.json'), 'utf8'));
-  if (!Array.isArray(manifest.assets) || manifest.assets.length !== POP_REFERENCE_IDS.length) {
-    throw new Error('The Voice Pop reference bank must declare all three variants.');
-  }
-  const ids = [...POP_REFERENCE_IDS, 'launch'];
-  const expected = ids.map(id => `${id}.wav`).sort();
-  const present = fs.readdirSync(directory).filter(name => name.toLowerCase().endsWith('.wav')).sort();
-  if (JSON.stringify(present) !== JSON.stringify(expected)) {
-    throw new Error('The optional Voice Pop reference bank is incomplete or has unexpected WAVs; provide all three hit variants and the separate launch, or remove the bank.');
-  }
-  return [...manifest.assets, manifest.launch].map((asset, index) => {
-    const id = ids[index];
-    const source = `assets/imported-audio/pop-reference/${id}.wav`;
-    if (!asset || asset.id !== id || asset.destination !== source ||
-        !/^[a-f0-9]{64}$/.test(asset.sha256) || asset.sampleRate !== 44100 ||
-        asset.channels !== 1 || asset.bitDepth !== 16 ||
-        !Number.isFinite(asset.seconds) || asset.seconds < (id === 'launch' ? 0.10 : 0.20) || asset.seconds > (id === 'launch' ? 0.30 : 0.50)) {
-      throw new Error(`Invalid Voice Pop reference manifest entry: ${id}`);
-    }
-    const bytes = fs.readFileSync(path.join(root, source));
-    if (createHash('sha256').update(bytes).digest('hex') !== asset.sha256) {
-      throw new Error(`Voice Pop reference audio hash mismatch: ${source}`);
-    }
-    const invalid = () => { throw new Error(`Invalid mono PCM16 Voice Pop reference WAV: ${source}`); };
-    if (bytes.length < 44 || bytes.toString('ascii', 0, 4) !== 'RIFF' ||
-        bytes.toString('ascii', 8, 12) !== 'WAVE' || bytes.readUInt32LE(4) !== bytes.length - 8) invalid();
-    let format, samples;
-    for (let offset = 12; offset < bytes.length;) {
-      if (offset + 8 > bytes.length) invalid();
-      const name = bytes.toString('ascii', offset, offset + 4);
-      const length = bytes.readUInt32LE(offset + 4);
-      const end = offset + 8 + length;
-      if (end + length % 2 > bytes.length) invalid();
-      if (name === 'fmt ') {
-        if (format || length < 16) invalid();
-        format = bytes.subarray(offset + 8, end);
-      }
-      if (name === 'data') {
-        if (samples || length === 0 || length % 2) invalid();
-        samples = bytes.subarray(offset + 8, end);
-      }
-      offset = end + length % 2;
-    }
-    if (!format || !samples || format.readUInt16LE(0) !== 1 || format.readUInt16LE(2) !== 1 ||
-        format.readUInt32LE(4) !== 44100 || format.readUInt32LE(8) !== 88200 ||
-        format.readUInt16LE(12) !== 2 || format.readUInt16LE(14) !== 16 ||
-        Math.abs(samples.length / 88200 - asset.seconds) > 1 / 44100) invalid();
-    return importedAudio(root, source);
-  });
 }
 
 function collectPairFeedbackAudio(root) {
@@ -142,21 +86,7 @@ function collectChestKenneyAudio(root) {
 // Keep an explicit chest inventory so a missing cue cannot silently pass export.
 function collectRequiredAudio(root) {
   const prompts = JSON.parse(fs.readFileSync(path.join(root, 'voice-prompts.json'), 'utf8'));
-  const phrases = JSON.parse(fs.readFileSync(path.join(root, 'phrases.json'), 'utf8'));
-  if (!Array.isArray(phrases) || !phrases.length) {
-    throw new Error('The required phrase audio catalog must be a nonempty array.');
-  }
-  const phrasePaths = new Set();
-  for (const phrase of phrases) {
-    if (!phrase || typeof phrase.id !== 'string' || !/^[a-z]+(?:-[a-z]+)*$/.test(phrase.id) ||
-        phrase.audio !== `assets/audio/voice/phrase-${phrase.id}.wav` || phrasePaths.has(phrase.audio) ||
-        Object.hasOwn(prompts, `phrase-${phrase.id}`)) {
-      throw new Error('Each phrase needs a unique catalog ID and its own in-pack voice path.');
-    }
-    phrasePaths.add(phrase.audio);
-  }
   const sources = [
-    'assets/audio/sfx/pop-launch.wav',
     'assets/audio/pair-chest/discovery.wav',
     'assets/audio/coins/collect.wav',
     'assets/audio/coins/release.wav',
@@ -164,20 +94,18 @@ function collectRequiredAudio(root) {
     'assets/audio/fragments/arrive.wav',
     'assets/audio/jelly-finish/ready.ogg',
     'assets/audio/jelly-boss/bramble-laugh.ogg',
-    ...['downgrade', 'lost'].map(id => `assets/audio/memory-chest/${id}.wav`),
+    'assets/audio/memory-chest/lost.wav',
     ...['collect-pop', 'land', 'danger'].map(id => `assets/audio/jelly-match/${id}.wav`),
     ...Array.from({ length: 8 }, (_, index) => `assets/audio/jelly-match/collect-lv${index + 2}.wav`),
     ...['step', 'bright', 'crown'].map(id => `assets/audio/jelly-combo/${id}.wav`),
     ...['merge-snap', 'merge-thump', 'collect-charge', 'contact-snap', 'wrong-bounce'].map(id => `assets/audio/jelly-impact/${id}.wav`),
     ...['contact', 'merge-together-v3'].map(id => `assets/imported-audio/jelly-interaction/${id}.wav`),
     ...THEMES.map(id => `assets/audio/bgm/${id}.wav`),
-    ...Object.keys(prompts).map(id => `assets/audio/voice/${id}.wav`),
-    ...phrasePaths
+    ...Object.keys(prompts).map(id => `assets/audio/voice/${id}.wav`)
   ];
   const uiClick = readUiClickAudio(root);
   return [...sources.map(source => importedAudio(root, source)), importedAudio(root, uiClick.asset.destination),
-    ...collectPairFeedbackAudio(root), ...collectChestReferenceAudio(root), ...collectChestKenneyAudio(root),
-    ...collectPopReferenceAudio(root)];
+    ...collectPairFeedbackAudio(root), ...collectChestReferenceAudio(root), ...collectChestKenneyAudio(root)];
 }
 
 function removeRetiredVoiceAssets(directory) {
@@ -323,5 +251,5 @@ function packageWebExport(directory, vocabularyPacks = {}, { compressionQuality 
   return downloadBytes;
 }
 
-module.exports = { packageWebExport, collectRequiredAudio, collectPopReferenceAudio, collectPairFeedbackAudio,
+module.exports = { packageWebExport, collectRequiredAudio, collectPairFeedbackAudio,
   collectChestReferenceAudio, collectChestKenneyAudio, compressWebAsset };

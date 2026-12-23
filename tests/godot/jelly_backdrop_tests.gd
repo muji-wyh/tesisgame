@@ -190,7 +190,6 @@ func check_application(mode: String) -> void:
 	root.add_child(app)
 	await settle()
 	app.audio.set_muted(true)
-	app._jelly.set_process(false)
 	app._word_jelly.set_process(false)
 	Fixture.enter_mode(app, mode)
 	var backdrop = app._jelly_backdrop
@@ -284,9 +283,9 @@ func check_application(mode: String) -> void:
 	view.set_process(false)
 	check(view.game.phase == "playing", mode + ": Play again starts a new round")
 	await check_advances(backdrop, mode + " replay")
-	Fixture.enter_mode(app, "match")
-	check(app._mode_id == "match" and not backdrop.is_visible_in_tree(), mode + ": regular Match has no Jelly scenery")
-	await check_frozen(backdrop, mode + " after leaving the Jelly modes")
+	app._show_mode_menu()
+	check(app._mode_menu_open(), mode + ": returning Home pauses Jelly scenery")
+	await check_frozen(backdrop, mode + " after returning Home from Jelly Words")
 	app.audio.halt()
 	app.free()
 	await process_frame
@@ -300,7 +299,7 @@ func _run() -> void:
 	root.content_scale_size = Vector2i.ZERO
 	await check_standalone()
 	if not OS.get_cmdline_user_args().has("--render-backdrop-only"):
-		for mode: String in ["jelly", "word_jelly"]:
+		for mode: String in ["word_jelly"]:
 			await check_application(mode)
 	print("Jelly garden lifecycle: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)

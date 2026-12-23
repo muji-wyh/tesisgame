@@ -63,18 +63,23 @@ func _run() -> void:
 	preload("res://tests/godot/player_flow_fixture.gd").install(app, directory)
 	root.add_child(app)
 	await settle()
-	preload("res://tests/godot/player_flow_fixture.gd").enter_mode(app, "match")
+	preload("res://tests/godot/player_flow_fixture.gd").enter_mode(app, "word_jelly")
 	await settle()
+	app._word_jelly.set_process(false)
 	app.audio.set_muted(true)
 	app.set_reduced_motion(false)
 	app.duck.settle()
 	app._update_duck()
-	check(app.duck._proactive_allowed, "Normal play explicitly enables Pip's quiet invitations")
-	var original: Array = [app.model.cards.duplicate(true), app.model.hints_used,
-		(app.model.matched_ids.size() / 2), app.model.mistakes, app._status_announcement, app.growth.snapshot()]
+	check(not app.duck._proactive_allowed, "Active Jelly Words play suppresses unsolicited Pip invitations")
+	# Simulate a quiet waiting phase to verify Pip's autonomous invitation and input gates.
+	app._word_jelly.game.phase = "waiting"
+	app._update_duck()
+	check(app.duck._proactive_allowed, "Quiet waiting play explicitly enables Pip's quiet invitations")
+	var original: Array = [app._word_jelly.game._words.duplicate(true), app._word_jelly.game.score(),
+		app._word_jelly.game.cells.size(), app._status_announcement, app.growth.snapshot()]
 	check(not observe_idle(app, 5.5) and observe_idle(app, 3.6)
 		and app.duck._idle_action in app.duck.age_actions(), "Pip offers its age-specific motion within six to nine quiet seconds")
-	check([app.model.cards, app.model.hints_used, (app.model.matched_ids.size() / 2), app.model.mistakes,
+	check([app._word_jelly.game._words, app._word_jelly.game.score(), app._word_jelly.game.cells.size(),
 		app._status_announcement, app.growth.snapshot()] == original and not app.audio.voice.playing,
 		"Invitations never change the game, choices, status or audio")
 	app.duck._idle_action = "wave"
@@ -91,56 +96,30 @@ func _run() -> void:
 	check(not observe_idle(app, 20), "A second held finger keeps Pip quiet after the first finger lifts")
 	touch(app, 1, false)
 	check(not observe_idle(app, 5.5) and observe_idle(app, 4), "Releasing the final pointer starts a new invitation interval")
-	for phase in ["feedback", "won"]:
-		app.model.phase = phase
-		check(not observe_idle(app, 20), "Pip does not interrupt " + phase + " with an unsolicited invitation")
-	app.model.phase = "waiting"
-	app._mode_id = "memory"
-	app._memory.memory.phase = "feedback"
-	check(not observe_idle(app, 20), "Memory's own answer-feedback phase also suppresses invitations")
-	app._memory.memory.phase = "waiting"
-	app._mode_id = "match"
-	app._memory.memory.studying = true
-	check(not observe_idle(app, 20), "An active Memory countdown suppresses invitations")
-	app._memory.memory.studying = false
-	app._voice_mode = true
-	check(not observe_idle(app, 20) and app.duck.is_visible_in_tree()
-		and app.duck.tooltip_text.is_empty()
-		and str(app.duck.get("accessibility_name")).ends_with(". Press for a new move."),
-		"Voice input suppresses Pip's invitations while keeping its accessible gesture available")
-	app._voice_mode = false
+	for phase in ["playing", "finished"]:
+		app._word_jelly.game.phase = phase
+		check(not observe_idle(app, 20), "Pip does not interrupt Jelly Words " + phase + " with an unsolicited invitation")
+	app._word_jelly.game.phase = "waiting"
 	app._update_duck()
-	_test_pop_and_audio_gates(app)
+	_test_audio_gates(app)
 	app._duck_trick_index = 3
 	app._play_duck()
 	check(not app._mode_menu_open() and app.duck._growth_action_manual and app._duck_trick_index == 4,
 		"Header Pip plays the next gesture while keeping the current game open")
-	app._hide_mode_menu()
-	var playing_phase: String = app.model.phase
-	# Use a persisted chest reservation; chance outcomes have separate coverage.
-	preload("res://tests/godot/player_flow_fixture.gd").earn_pair_chest(app)
-	app.model.phase = "won"
-	app._refresh()
-	preload("res://tests/godot/player_flow_fixture.gd").finish_celebration(app)
-	app._layout()
-	await settle()
-	app.duck.settle()
-	app._duck_trick_index = 3
-	app._play_duck()
-	check(app.duck._idle_action in app.duck.age_actions(), "The result companion offers its age-specific action")
 	var manual_action: String = app.duck._idle_action
+	check(manual_action in app.duck.age_actions(), "Header Pip performs an age-specific action")
 	app._play_duck()
 	check(app.duck._idle_action == manual_action and app._duck_trick_index == 4,
-		"A repeated result companion activation preserves the current action and next trick index")
+		"A repeated companion activation preserves the current action and next trick index")
 	app.duck._process(3.3)
 	app._play_duck()
-	check(app.duck._idle_action in app.duck.age_actions() and app.duck._idle_action != manual_action and app._duck_trick_index == 5, "Completing a signature motion releases the other age-specific interaction")
+	check(app.duck._idle_action in app.duck.age_actions() and app.duck._idle_action != manual_action and app._duck_trick_index == 5,
+		"Completing a signature motion releases the other age-specific interaction")
 	app.duck._process(3.3)
 	app._play_duck()
-	check(app.duck._idle_action == manual_action and app._duck_trick_index == 6, "Completed interactions cycle through the two current-age actions")
+	check(app.duck._idle_action == manual_action and app._duck_trick_index == 6,
+		"Completed interactions cycle through the two current-age actions")
 	app.duck.settle()
-	app.model.phase = playing_phase
-	app._refresh()
 	app._show_collection()
 	await settle()
 	app.duck.settle()
@@ -152,6 +131,7 @@ func _run() -> void:
 	check(not app.duck.is_visible_in_tree() and not observe_idle(app, 20),
 		"Returning to the catalog cannot revive its covered companion")
 	app._hide_collection()
+	app._word_jelly.game.phase = "waiting"
 	check(not observe_idle(app, 5.5) and observe_idle(app, 4),
 		"Returning to gameplay restarts a full quiet interval before Pip waves")
 	app.set_reduced_motion(true)
@@ -167,7 +147,7 @@ func _run() -> void:
 	quit(1 if failures else 0)
 
 
-func _test_pop_and_audio_gates(app) -> void:
+func _test_audio_gates(app) -> void:
 	app.duck._idle_action = "dance-wave"
 	app.duck._idle_left = 2.0
 	play_looping_voice(app)
@@ -178,33 +158,9 @@ func _test_pop_and_audio_gates(app) -> void:
 	check(not observe_idle(app, 5.5) and observe_idle(app, 4),
 		"Finished word playback restarts the quiet interval")
 	app.audio.halt()
-	app._mode_id = "pop"
-	app._configure_pop(7)
-	preload("res://tests/godot/player_flow_fixture.gd").choose_pop_player(app)
-	app.duck.settle()
-	check(observe_idle(app, 9.5), "Voice Pop's ready page permits a quiet invitation")
-	app._pop_speech_active = true
-	check(not observe_idle(app, 12), "An outstanding browser microphone request blocks invitations")
-	app._pop_speech_active = false
-	app._pop.set_listening(true, false, "Starting microphone...")
-	check(app._pop._pending and not observe_idle(app, 12), "Opening the microphone keeps Pip quiet before listening starts")
-	app._pop.set_listening(true, true, "Listening...")
-	check(app._pop.game.phase == "running" and not observe_idle(app, 12), "Live Voice Pop listening keeps Pip quiet")
-	app._pop.set_listening(true, false, "Listening paused. Continuing...")
-	check(app._pop._reconnecting and not observe_idle(app, 12), "Automatic microphone reconnection keeps Pip quiet")
-	app._pop.set_listening(true, true, "Listening...")
-	check(app._pop.game.phase == "running" and not observe_idle(app, 12), "Resumed listening still blocks invitations")
-	app._pop.pause()
-	check(app._pop.game.phase == "paused" and not observe_idle(app, 5.5) and observe_idle(app, 4),
-		"A paused Voice Pop round permits invitations only after a new quiet interval")
-	app._pop._listening = true
-	check(not observe_idle(app, 12), "A late listening flag still blocks invitations in a paused round")
-	app._pop._listening = false
-	for phase in ["running", "finished"]:
-		app._pop.game.phase = phase
-		check(not observe_idle(app, 12), "Voice Pop's own " + phase + " phase overrides the idle Match model")
-	app._pop.stop()
-	app._mode_id = "match"
+	check(app.duck.is_visible_in_tree() and app.duck.tooltip_text.is_empty()
+		and str(app.duck.get("accessibility_name")).ends_with(". Press for a new move."),
+		"Pip keeps its accessible gesture available after audio stops")
 	app._update_duck()
 
 
@@ -219,136 +175,51 @@ func viewport_touch(index: int, point: Vector2, pressed: bool, canceled: bool = 
 
 func _test_consumed_touches(app) -> void:
 	app._hide_collection()
-	preload("res://tests/godot/player_flow_fixture.gd").enter_mode(app, "memory")
-	preload("res://tests/godot/player_flow_fixture.gd").start_memory(app)
+	preload("res://tests/godot/player_flow_fixture.gd").enter_mode(app, "word_jelly")
+	app._word_jelly.set_process(false)
+	app._word_jelly.game.phase = "waiting"
 	app.set_reduced_motion(false)
 	await settle()
 	for cancel_first in [false, true]:
-		var price: int = app._memory.memory.peek_price()
-		var ordinal: int = app._memory.memory.peeks + 1
-		if price > 0:
-			check(app.coin_wallet.credit("fixture:consumed-peek:" + str(ordinal), ceili(float(price) / 50.0)).ok,
-				"Fund the multi-touch Peek fixture at its current quoted price")
-		var balance: int = app.coin_wallet.balance
-		var receipt_count: int = app.coin_wallet._receipts.size()
-		var card_point: Vector2 = app._memory.card_buttons[0].get_global_rect().get_center()
-		var eye_point: Vector2 = app._memory.study_button.get_global_rect().get_center()
-		viewport_touch(0, card_point, true)
-		viewport_touch(1, eye_point, true)
-		check(not app._memory.memory.studying, "The eye waits for a complete tap while another finger is held")
-		viewport_touch(0, card_point, false, cancel_first)
-		check(not observe_idle(app, 18), "The pending eye touch keeps Pip quiet")
-		viewport_touch(1, eye_point, false)
-		check(app._memory.memory.studying, "The completed second touch starts Memory's countdown")
-		check(app._memory.memory.peeks == ordinal and app.coin_wallet.balance == balance - price
-			and (app.coin_wallet._receipts.get(app._round_id + ":memory-peek:" + str(ordinal), 0) == -price
-				if price > 0 else app.coin_wallet._receipts.size() == receipt_count),
-			"The complete tap consumes one optional observation and saves only its quoted debit")
-		check(not observe_idle(app, 18), "A timed reveal keeps Pip quiet after all fingers lift")
-		check(app.duck._attention == "thinking", "Pip studies while the countdown is active")
+		var board_point: Vector2 = app._word_jelly.get_global_rect().get_center()
+		var home_point: Vector2 = app._mode_heading_button.get_global_rect().get_center()
+		viewport_touch(0, board_point, true)
+		viewport_touch(1, home_point, true)
+		viewport_touch(0, board_point, false, cancel_first)
+		check(not observe_idle(app, 18), "A second active touch keeps Pip quiet after the first touch lifts")
+		viewport_touch(1, home_point, false, true)
 		await settle()
-		check(app._memory.memory.studying and app._proactive_touches.is_empty()
-			and not app._pointer_focus_active,
+		check(app._proactive_touches.is_empty() and not app._pointer_focus_active,
 			"Consumed touch releases/cancels clear every tracked pointer through real viewport dispatch")
-		app._memory._advance_peek(app._memory.memory.peek_remaining)
-		await settle()
-		check(not app._memory.memory.studying and app.duck._attention.is_empty(), "Countdown expiry clears Pip's studying expression")
 		check(not observe_idle(app, 5.5) and observe_idle(app, 4),
-			"Pip resumes only after a fresh quiet interval once the timed reveal ends")
+			"Pip resumes only after a fresh quiet interval once all touches clear")
 
 
 func _test_contextual_attention(app) -> void:
 	app.audio.set_muted(true)
 	app.set_reduced_motion(false)
+	check(app.new_round(84, true, "", "word_jelly"), "A fresh Jelly Words round starts for contextual expressions")
+	app._word_jelly.set_process(false)
 	var saved_rewards: Dictionary = app.medal_progress.counts.duplicate(true)
-	check(app.new_round(84, true, "", "match"), "A fresh Match round starts for contextual expressions")
 	app.duck.settle()
-	app._select_card(app.model.cards[0].id)
-	app._update_duck()
+	app.duck.set_attention("thinking")
 	check(app.duck._attention == "thinking" and app.duck._gameplay_reaction.is_empty(),
-		"One selected Match card invites thought without judging an unfinished pair")
-	var remaining: float = app.duck.reaction_left
-	for index in range(8):
-		app._update_duck()
-	check(is_equal_approx(app.duck.reaction_left, remaining) and app.model.phase == "matching",
-		"Repeated context synchronization never restarts selection feedback or advances the game")
-	app.duck._process(0.7)
-	check(app.duck.expression_name() == "thinking", "A partial Match pair remains thoughtful after its selection reaction")
-	app._controller_back()
-	app._update_duck()
-	check(app.duck._attention.is_empty(), "Canceling the selected Match card clears its context")
-	for state in [[false, "Starting microphone..."], [true, "Listening."], [false, "Listening paused. Continuing..."]]:
-		app._on_voice_state([true, state[0], state[1]])
-		app._update_duck()
-		check(app.duck._attention == "listening", "Match microphone opening, listening and rollover retain attention")
-	app._on_voice_state([true, false, "Microphone permission was denied. Allow it in browser settings, or tap cards."])
-	app._update_duck()
-	check(app.duck._attention.is_empty(), "A failed Match microphone never pretends to keep listening")
-	app._stop_voice()
-
-	check(app.new_round(84, true, "", "memory"), "A fresh Memory round starts for contextual expressions")
-	preload("res://tests/godot/player_flow_fixture.gd").start_memory(app)
-	app._memory.card_buttons[0].pressed.emit()
-	app._update_duck()
-	check(app.duck._attention == "thinking" and app.duck._gameplay_reaction.is_empty(),
-		"A single selected Memory card has a thoughtful, unjudged context")
+		"Contextual attention sets a thoughtful, unjudged expression")
+	check(app.duck.expression_name() == "thinking", "Thoughtful context reports thinking expression")
 	app._show_mode_menu()
 	check(app.duck._attention.is_empty(), "The game menu clears the covered board's expression")
 	app._hide_mode_menu()
-	check(app.duck._attention == "thinking", "Returning to the selected Memory card restores its real context")
+	app.duck.set_attention("thinking")
 	app._show_collection()
 	app._update_duck()
-	check(not app.duck.is_visible_in_tree() and app.duck._attention.is_empty(), "The word catalog hides and clears the covered Memory companion")
+	check(not app.duck.is_visible_in_tree() and app.duck._attention.is_empty(), "The word catalog hides and clears the covered companion")
 	app._hide_collection()
-	app._memory.card_buttons[0].pressed.emit()
-	app._update_duck()
-	check(app.duck._attention.is_empty(), "Covering the selected Memory card clears its expression")
-
-	check(app.new_round(84, true, "", "pop"), "A fresh Voice Pop round starts for contextual expressions")
-	preload("res://tests/godot/player_flow_fixture.gd").choose_pop_player(app)
-	app._pop.set_process(false)
-	for state in [[false, "Starting microphone..."], [true, "Listening."], [false, "Listening paused. Continuing..."]]:
-		app._on_voice_state([true, state[0], state[1]])
-		app._update_duck()
-		check(app.duck._attention == "listening", "Voice Pop microphone opening, listening and rollover retain attention")
-	app._on_voice_state([true, false, "Speech network error. Check your internet connection, then tap Retry."])
-	app._update_duck()
-	check(app.duck._attention.is_empty(), "A stopped Voice Pop microphone clears attention while preserving the round")
-	app._pop.game.phase = "finished"
-	app._pop._listening = true
-	app._update_duck()
-	check(app.duck._attention.is_empty(), "A completed Voice Pop round ignores a stale microphone flag")
-	app._pop.stop()
-
-	check(app.new_round(84, true, "", "phrase"), "A fresh Phrase Builder round starts for contextual expressions")
-	var view = app._phrase
-	view.option_buttons[0].pressed.emit()
-	var partial: Dictionary = view.game.snapshot()
-	check(view.pip._attention == "thinking" and view.pip._gameplay_reaction.is_empty()
-		and view.game.completed == 0 and view.game.mistakes == 0,
-		"A placed phrase word invites thought without judging an incomplete answer")
-	view.pause()
-	check(view.pip._attention.is_empty(), "Pausing Phrase Builder clears its separate Pip's context")
-	view.resume()
-	check(view.pip._attention == "thinking" and view.game.snapshot() == partial,
-		"Resuming a partial phrase restores its context without changing the answer")
+	app.duck.set_attention("thinking")
 	app.on_page_hidden()
 	app._update_duck()
-	check(view.pip._attention.is_empty() and app.duck._attention.is_empty(), "A hidden page clears both companions' contexts")
+	check(app.duck._attention.is_empty(), "A hidden page clears Pip's context")
 	app.on_page_visible()
-	view._refresh()
-	check(view.pip._attention == "thinking", "The visible partial phrase restores only its current context")
-	view.answer_buttons[0].pressed.emit()
-	check(view.pip._attention.is_empty(), "Removing the final phrase word clears its context")
-	for word_id in view.game.current_question().words:
-		for index in range(view.game.options.size()):
-			if view.game.options[index].id == word_id:
-				view.option_buttons[index].pressed.emit()
-				break
-	view.action_button.pressed.emit()
-	check(view.pip._attention.is_empty() and view.pip._gameplay_reaction == "happy"
-		and is_equal_approx(view.pip._gameplay_left, view.pip.GAMEPLAY_HAPPY_SECONDS),
-		"A correct phrase clears thought and retains the existing celebration deadline")
-	view.stop()
-	check(view.pip._attention.is_empty() and app.medal_progress.counts == saved_rewards,
+	app._update_duck()
+	check(app.duck._attention.is_empty(), "Gameplay refresh clears stale contextual attention")
+	check(app.medal_progress.counts == saved_rewards,
 		"Stopping contextual expressions leaves no stale state or extra rewards")

@@ -41,8 +41,6 @@ func settle() -> void:
 func advance_app(app, delta: float) -> void:
 	app._word_jelly._process(delta)
 	app._advance_ui(delta)
-	if app._round_celebration_active():
-		Fixture.finish_celebration(app)
 	var room = app._jelly_rewards
 	room.advance_hold(delta)
 	for card: Dictionary in room._cards:
@@ -482,13 +480,8 @@ func _run() -> void:
 	check(first_state.stage_nodes[0].unlocked and not first_state.stage_nodes[1].unlocked,
 		"A new campaign exposes only its first frontier")
 	check(first_state.guide.visible and first_state.guide.stage == 1
-		and first_state.guide.age == app.growth.age and first_state.guide.course_id.is_empty(),
-		"The real map binds its Pip guide to saved growth and the requested learning scope")
-	var saved_request: Dictionary = app._campaign.request_context.duplicate(true)
-	app._campaign.request_context = {"track": "professional", "course_id": "retail", "module_id": "module01"}
-	check(app._campaign._map_state().pip_profile.course_id == "retail",
-		"Map wardrobe follows the pending career request, not the previously active round")
-	app._campaign.request_context = saved_request
+		and first_state.guide.age == app.growth.age,
+		"The real map binds its Pip guide to saved growth")
 	var saved_motion: bool = app.reduced_motion
 	check(app._campaign.map.show_chapter(2), "Browse a future chapter before changing the real app setting")
 	await settle()
@@ -629,7 +622,6 @@ func _run() -> void:
 		"Extra time refills the remaining-time bar without restoring an expired original-budget star")
 	app._pause_jelly()
 	check(app._jelly_pause_open() and view.game.paused, "A bound campaign stage supports inline pause")
-	app._campaign.context_key = "professional:retail:module03"
 	view.finish_button.finish_committed.emit()
 	check(not app._jelly_pause_open() and not view.game.paused and view.game.stage_ending(),
 		"A deliberate paused pull resumes the forced end sweep instead of deadlocking it behind pause")
@@ -637,10 +629,8 @@ func _run() -> void:
 		view._process(0.05)
 		if view.game.phase == "finished":
 			break
-	check(not app._campaign.store.pending("growth").is_empty()
-		and app._campaign.store.pending("professional:retail:module03").is_empty(),
-		"A departing round journals against its bound context, not a newly browsed campaign")
-	app._campaign.context_key = "growth"
+	check(not app._campaign.store.pending("growth").is_empty(),
+		"A departing round journals against its bound context")
 	for frame in range(180):
 		view._process(0.05)
 		app._advance_ui(0.05)

@@ -18,7 +18,7 @@ func settle() -> void:
 		await process_frame
 
 func _run() -> void:
-	for mode: String in ["match", "memory", "pop", "phrase", "jelly", "word_jelly"]:
+	for mode: String in ["word_jelly"]:
 		var container := Control.new()
 		container.hide()
 		var preview := Preview.new()

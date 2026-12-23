@@ -91,28 +91,10 @@ func _run() -> void:
 		app.free()
 		quit(1)
 		return
-	var saved_words: Array = app._word_jelly_stages.words.duplicate(true)
-	var saved_remaining: Array = app._word_jelly_stages.remaining.duplicate(true)
-	var saved_skills: Dictionary = app._jelly_stage_professional_skills.duplicate(true)
-	var professional_word: Dictionary = {"id": "practice:professional", "text": "warehouse", "track": "professional"}
-	app._word_jelly_stages.words.assign([professional_word])
-	app._word_jelly_stages.remaining.assign([professional_word])
-	app._jelly_stage_professional_skills = {"practice:professional": {
-		"read": {"streak": 1, "earned": false}, "match": {"streak": 2, "earned": false}}}
-	check(app._jelly_stage_snapshot().practice[0].current == 2
-		and not app._jelly_stage_snapshot().practice[0].mastered,
-		"Professional practice displays the strongest current skill streak without combining unrelated answers")
-	app._jelly_stage_professional_skills["practice:professional"].read = {"streak": 0, "earned": true}
-	check(app._jelly_stage_snapshot().practice[0].current == 3
-		and app._jelly_stage_snapshot().practice[0].mastered,
-		"Already earned professional mastery stays complete even after its current streak changes")
-	app._word_jelly_stages.words.assign(saved_words)
-	app._word_jelly_stages.remaining.assign(saved_remaining)
-	app._jelly_stage_professional_skills = saved_skills
 	check(view.snapshot().get("practice", {}).get("words", []).size() == 3,
 		"The real game displays each current stage word and its individual practice progress")
 	check(not app._reward_confetti.is_active(), "Opening a stage does not celebrate an unearned completion")
-	app._fragment_confetti_requested("word_jelly")
+	view._reward_presentation.confetti_requested.emit()
 	check(not app._reward_confetti.is_active(), "Chest acquisition and upgrades cannot request Jelly Words confetti")
 	await _capture("jelly-stage-opening")
 	var round_id: String = app._round_id
@@ -162,7 +144,7 @@ func _run() -> void:
 	app._advance_word_jelly_stages(0.1)
 	check(app._reward_confetti.snapshot().ages.size() == bursts,
 		"Refreshing or entering the next stage never repeats the completed stage's confetti")
-	app._fragment_confetti_requested("word_jelly")
+	view._reward_presentation.confetti_requested.emit()
 	check(app._reward_confetti.snapshot().ages.size() == bursts,
 		"Chest callbacks cannot add confetti after a stage celebration")
 	check(view.game.fragment_count == 3 and board_ids.all(func(id: int) -> bool: return not view.game.cell(id).is_empty()),

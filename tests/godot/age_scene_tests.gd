@@ -113,19 +113,17 @@ func _run() -> void:
 	Fixture.install(app, directory)
 	root.add_child(app)
 	await settle()
-	Fixture.enter_mode(app, "match")
+	Fixture.enter_mode(app, "word_jelly")
 	app.audio.set_muted(true)
 	app.set_reduced_motion(true)
-	check(app._mode_id == "match" and app.model.age_band_id == "3" and app.growth.level == 0 and app.growth.age == 0, "Every new learner begins with a playable age-3 Match round with Baby Pip")
+	check(app._mode_id == "word_jelly" and app.model.age_band_id == "3" and app.growth.level == 0 and app.growth.age == 0, "Every new learner begins with a playable age-3 Jelly Words round with Baby Pip")
 	for number in range(Growth.MASTERY_STREAK):
 		check(app.growth.record_attempt("notebook-seed-%d" % number, ["cat"], true).save_ok, "Isolated fixture records each correct practice event")
 	app._refresh_growth()
-	check(app.coin_wallet.credit("fixture:age-scene-hint", 4).ok, "Fund the hint preserved across age-page navigation")
-	app._request_hint()
-	app.cards[app.model.hint_ids[0]].pressed.emit()
-	var cards: Array = app.model.cards.duplicate(true)
-	var words: Array = app.model.lesson_words.duplicate(true)
-	var progress: Array = [app.model.selected_id, app.model.hints_used, app.model.phase, app.model.matched_ids.size(), app.model.mistakes]
+	app._word_jelly.set_process(false)
+	var round_id: String = app._round_id
+	var jelly_words: Array = app._word_jelly.game._words.duplicate(true)
+	var progress: Array = [app._word_jelly.game.phase, app._word_jelly.game.score(), app._word_jelly.game.cells.size()]
 	var rewards: Dictionary = app.medal_progress.counts.duplicate(true)
 	var source_words: Array = app.data.words.duplicate(true)
 	var growth_before: Dictionary = app.growth.snapshot().duplicate(true)
@@ -144,9 +142,9 @@ func _run() -> void:
 		await settle()
 		check_catalog(app, age_id)
 		check(button.has_focus() and app._age_scroll.scroll_horizontal == scroll, "Choosing a cohort preserves the age rail's focus and position")
-		check(app.model.cards == cards and app.model.lesson_words == words and app.model.age_band_id == "3"
-			and [app.model.selected_id, app.model.hints_used, app.model.phase, app.model.matched_ids.size(), app.model.mistakes] == progress,
-			"Browsing every age preserves the active round, selection and hints")
+		check(app._round_id == round_id and app._word_jelly.game._words == jelly_words and app.model.age_band_id == "3"
+			and [app._word_jelly.game.phase, app._word_jelly.game.score(), app._word_jelly.game.cells.size()] == progress,
+			"Browsing every age preserves the active round and board state")
 		check(app._age_notice.text.begins_with("Preview only") == (age > 3)
 			and app._age_buttons.values().filter(func(choice: Button) -> bool: return choice.button_pressed).size() == 1,
 			"Exactly one cohort is selected and future cohorts explain their locked preview")
@@ -176,22 +174,15 @@ func _run() -> void:
 	app._age_buttons["12"].pressed.emit()
 	check(app._catalog_age == 3, "A multi-touch gesture cannot change the notebook cohort")
 	app._collection_multi_touch = false
-	app._speech_debug_active = true
-	app._age_buttons["12"].pressed.emit()
-	check(app._catalog_age == 3, "A covered notebook cannot change while speech diagnostics own interaction")
-	app._speech_debug_active = false
 	app._hide_collection()
 	app._age_buttons["12"].pressed.emit()
 	check(app._catalog_age == 3 and not app.collection_page.visible, "Hidden age controls cannot reopen or change the notebook")
-	for mode in ["memory", "pop", "phrase", "match"]:
+	for mode in ["word_jelly"]:
 		check(app.new_round(31, false, "", mode), "Every mode can start at the earned learning level: " + mode)
 		await settle()
-		check(app.model.age_band_id == "3" and app.model.lesson_words.all(func(word: Dictionary): return int(word.min_age) <= 3), "Mode switching never adopts a future preview age")
-		if mode == "memory":
-			check(app._memory.memory.cards.size() == 10, "Memory retains its complete five-pair board")
-		elif mode == "phrase":
-			var ids: Array = app._phrase.game.current_question().words
-			check(ids.all(func(id: String): return app.data.words.any(func(word: Dictionary): return word.id == id and int(word.min_age) <= 3)), "Phrase Builder only teaches unlocked pictured and contextual words")
+		check(app.model.age_band_id == "3", "Mode switching never adopts a future preview age: " + mode)
+		check(app._word_jelly.game.phase == "playing" and app._word_jelly.game._words.all(func(word: Dictionary): return int(word.min_age) <= 3),
+			"Jelly Words starts at the earned learning age")
 	app._show_collection()
 	await settle()
 	app.growth._path = directory + "/missing/growth.cfg"

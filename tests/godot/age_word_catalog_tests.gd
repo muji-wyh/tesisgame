@@ -294,8 +294,8 @@ func _check_contextual_guidance(catalog: Catalog, words: Array) -> void:
 		button.pressed.emit()
 		await settle()
 		check(heard.size() == before + 1 and heard.back().id == contextual.id
-			and catalog.meaning_label.text.contains("Practice in Phrase Builder.")
-			and str(button.get("accessibility_name")).contains("Practice in Phrase Builder."),
+			and catalog.meaning_label.text.contains("Practice in Jelly Words.")
+			and str(button.get("accessibility_name")).contains("Practice in Jelly Words."),
 			"A context word explains its practice route while requesting only its own pronunciation")
 		check(catalog.get_global_rect().encloses(catalog.meaning_label.get_global_rect())
 			and catalog.scroll.size.y >= 20, "Contextual guidance fits and leaves usable word scrolling at " + str(dimensions))

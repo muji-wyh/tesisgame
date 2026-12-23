@@ -4,8 +4,6 @@ extends Control
 signal home_requested
 
 const Style = preload("res://scripts/ui_style.gd")
-const CompanionResult = preload("res://scripts/round_settlement.gd")
-const CompanionCelebration = preload("res://scripts/round_celebration.gd")
 const RewardRoom = preload("res://scripts/pop_reward_room.gd")
 
 var panel: Panel
@@ -99,8 +97,7 @@ func _layout() -> void:
 	# Keep the reward close to its result and actions, even on a large canvas.
 	# A wide, short viewport still needs room for the two-column arrangement.
 	var landscape: bool = size.x * s >= 600 and size.y * s < 480
-	var companion_result: bool = _room is CompanionResult or _room is CompanionCelebration \
-		or (_room is RewardRoom and not _room._result_context.is_empty())
+	var companion_result: bool = _room is RewardRoom and not _room._result_context.is_empty()
 	var chest_height: float = 460.0 if companion_result else 540.0
 	var result_boss: bool = _room is RewardRoom and _room.wants_result_boss()
 	if result_boss:

@@ -42,7 +42,7 @@ func _run() -> void:
 	await settle()
 	check(not app._mode_menu_open(), "The real home menu closes before the gameplay publication check")
 	app.library_publications.clear()
-	app._celebration_publish_left = 0.05
+	app._publish_left = 0.05
 	for tick in range(40):
 		app._advance_ui(0.025)
 	check(app.library_publications.is_empty(),
@@ -55,7 +55,7 @@ func _run() -> void:
 	check(app._mode_menu_open() and not app.library_publications.is_empty() and app.library_publications.back(),
 		"Opening Home explicitly publishes the visible library")
 	app.library_publications.clear()
-	app._celebration_publish_left = 0.05
+	app._publish_left = 0.05
 	app._advance_ui(0.025)
 	check(app.library_publications.is_empty(), "Visible Home retains its existing 50 ms publication interval")
 	app._advance_ui(0.025)

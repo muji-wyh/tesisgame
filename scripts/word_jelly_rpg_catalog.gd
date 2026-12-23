@@ -2,6 +2,7 @@ extends RefCounted
 ## RPG definitions for Jelly World: stances, 8 Boss relics, Challenge boons,
 ## Boss ascension tiers, and pure Pip stat derivation. Zero scene dependencies.
 
+const Style = preload("res://scripts/ui_style.gd")
 const Data = preload("res://scripts/game_data.gd")
 const BossCatalog = preload("res://scripts/word_jelly_boss_catalog.gd")
 
@@ -11,7 +12,7 @@ const STANCES: Array[Dictionary] = [
 		"name": "Spark Scholar",
 		"badge": "SPARK",
 		"icon": "res://assets/images/ui/jelly-rpg/stance-scholar.webp",
-		"accent": Color("#2a8c76"),
+		"accent": Style.SCHOLAR_INK,
 		"tint": Color("#e4f6ef"),
 		"summary": "Combo & board chain specialist",
 		"passive": "Manual upgrades +1 charge · Lv3+ collects can chain-upgrade 1 neighbor",
@@ -23,7 +24,7 @@ const STANCES: Array[Dictionary] = [
 		"name": "Compass Hunter",
 		"badge": "HUNTER",
 		"icon": "res://assets/images/ui/jelly-rpg/stance-hunter.webp",
-		"accent": Color("#6d4da6"),
+		"accent": Style.HUNTER_INK,
 		"tint": Color("#eee8fa"),
 		"summary": "Boss counterplay & burst specialist",
 		"passive": "Dodges give 2x Boss charge · POWER! strikes deal 1.35x and pierce 1 ward/clone",
@@ -35,7 +36,7 @@ const STANCES: Array[Dictionary] = [
 		"name": "Treasure Seeker",
 		"badge": "LOOT",
 		"icon": "res://assets/images/ui/jelly-rpg/stance-seeker.webp",
-		"accent": Color("#b57622"),
+		"accent": Style.AMBER_INK,
 		"tint": Color("#fcf3dc"),
 		"summary": "Fragment & coin snowball specialist",
 		"passive": "+15% treasure fragments · 2x leftover fragment coins · Rank A+ coin bursts",
@@ -53,7 +54,7 @@ const RELICS: Array[Dictionary] = [
 		"stage": 3,
 		"name": "Thaw Bell",
 		"icon": "res://assets/images/ui/jelly-rpg/relic-thaw-bell.webp",
-		"accent": Color("#3b8db8"),
+		"accent": Style.TEMPO_INK,
 		"levels": [
 			"Freeze -35% · Dodge/thaw +1.5s combo",
 			"Freeze -50% · Dodge/thaw +2.2s combo",
@@ -71,7 +72,7 @@ const RELICS: Array[Dictionary] = [
 		"stage": 5,
 		"name": "Clarity Lens",
 		"icon": "res://assets/images/ui/jelly-rpg/relic-clarity-lens.webp",
-		"accent": Color("#7c53a8"),
+		"accent": Style.HUNTER_INK,
 		"levels": [
 			"Ink -40% · Clearing ink grants +4 Boss charge",
 			"Ink -55% · Clearing ink grants +6 Boss charge",
@@ -89,7 +90,7 @@ const RELICS: Array[Dictionary] = [
 		"stage": 7,
 		"name": "Master Key",
 		"icon": "res://assets/images/ui/jelly-rpg/relic-master-key.webp",
-		"accent": Color("#c48a28"),
+		"accent": Style.AMBER_INK,
 		"levels": [
 			"1 match breaks up to 2 locks at once",
 			"Breaks all locks and +5 Boss charge on unlock",
@@ -107,7 +108,7 @@ const RELICS: Array[Dictionary] = [
 		"stage": 9,
 		"name": "Truth Prism",
 		"icon": "res://assets/images/ui/jelly-rpg/relic-truth-prism.webp",
-		"accent": Color("#6d52b8"),
+		"accent": Style.HUNTER_INK,
 		"levels": [
 			"Lv3+ hit disperses all clones & deals 30% bleed damage",
 			"Lv3+ hit disperses all clones & deals 45% bleed damage",
@@ -125,7 +126,7 @@ const RELICS: Array[Dictionary] = [
 		"stage": 18,
 		"name": "Gale Feather",
 		"icon": "res://assets/images/ui/jelly-rpg/relic-gale-feather.webp",
-		"accent": Color("#2d8f6e"),
+		"accent": Style.SCHOLAR_INK,
 		"levels": [
 			"Broken sky -50% · Manual Next adds +2.0s combo",
 			"Broken sky -65% · Manual Next adds +2.5s combo",
@@ -143,7 +144,7 @@ const RELICS: Array[Dictionary] = [
 		"stage": 36,
 		"name": "Echo Clasp",
 		"icon": "res://assets/images/ui/jelly-rpg/relic-echo-clasp.webp",
-		"accent": Color("#1d839b"),
+		"accent": Style.TEMPO_INK,
 		"levels": [
 			"Returned snatched jelly carries +1 fragment",
 			"Returned snatched jelly carries +2 fragments",
@@ -161,7 +162,7 @@ const RELICS: Array[Dictionary] = [
 		"stage": 63,
 		"name": "Aegis Crest",
 		"icon": "res://assets/images/ui/jelly-rpg/relic-aegis-crest.webp",
-		"accent": Color("#c25a34"),
+		"accent": Style.WRONG,
 		"levels": [
 			"POWER! strike breaks all wards & stuns Pirate 2.5s",
 			"POWER! strike breaks all wards & stuns Pirate 3.5s",
@@ -179,7 +180,7 @@ const RELICS: Array[Dictionary] = [
 		"stage": 99,
 		"name": "Word Compass",
 		"icon": "res://assets/jelly-boss/compass.webp",
-		"accent": Color("#c88e24"),
+		"accent": Style.AMBER_INK,
 		"levels": [
 			"Start with full Pip skill · +15% clear coins",
 			"Start with full Pip skill · +22% clear coins & +10% Boss dmg",
@@ -214,7 +215,7 @@ const CHALLENGE_BOONS: Array[Dictionary] = [
 		"name": "Supernova Blast",
 		"tag": "BLAST",
 		"icon": "res://assets/images/ui/jelly-rpg/boon-supernova.webp",
-		"accent": Color("#d9534f"),
+		"accent": Style.WRONG,
 		"desc": "All collection blasts expand +2 power tiers (Lv1 fires like Lv3, Lv7+ clears whole board!)"
 	},
 	{
@@ -222,7 +223,7 @@ const CHALLENGE_BOONS: Array[Dictionary] = [
 		"name": "Hyper Charge",
 		"tag": "SKILL",
 		"icon": "res://assets/images/ui/jelly-rpg/boon-hyper-charge.webp",
-		"accent": Color("#6d4da6"),
+		"accent": Style.HUNTER_INK,
 		"desc": "Pip's Companion Skill charges 2.2x faster and instantly refills +50% right now!"
 	},
 	{
@@ -230,7 +231,7 @@ const CHALLENGE_BOONS: Array[Dictionary] = [
 		"name": "Chrono Flow",
 		"tag": "TIME",
 		"icon": "res://assets/images/ui/jelly-rpg/boon-chrono-flow.webp",
-		"accent": Color("#2a8c76"),
+		"accent": Style.SCHOLAR_INK,
 		"desc": "+5.0s combo timer and +4 extra seconds refunded on every completed Challenge wave!"
 	},
 	{
@@ -238,7 +239,7 @@ const CHALLENGE_BOONS: Array[Dictionary] = [
 		"name": "Golden Cascade",
 		"tag": "LOOT",
 		"icon": "res://assets/images/ui/jelly-rpg/boon-golden-cascade.webp",
-		"accent": Color("#c88e24"),
+		"accent": Style.AMBER_INK,
 		"desc": "+60% treasure fragment chance and double combo coin payouts for the whole run!"
 	},
 	{
@@ -246,7 +247,7 @@ const CHALLENGE_BOONS: Array[Dictionary] = [
 		"name": "Giant Leap",
 		"tag": "MERGE",
 		"icon": "res://assets/images/ui/jelly-rpg/boon-giant-leap.webp",
-		"accent": Color("#2f7fb8"),
+		"accent": Style.TEMPO_INK,
 		"desc": "Every manual word merge immediately jumps +1 extra merge level (up to your cap)!"
 	},
 	{
@@ -254,7 +255,7 @@ const CHALLENGE_BOONS: Array[Dictionary] = [
 		"name": "Chain Echo",
 		"tag": "COMBO",
 		"icon": "res://assets/images/ui/jelly-rpg/boon-chain-echo.webp",
-		"accent": Color("#c45892"),
+		"accent": Color("#9c336c"),
 		"desc": "Every action gives +2 combo XP and +3 wrong-merge grace shields!"
 	},
 	{
@@ -262,7 +263,7 @@ const CHALLENGE_BOONS: Array[Dictionary] = [
 		"name": "Arcane Wand",
 		"tag": "MAGIC",
 		"icon": "res://assets/images/ui/jelly-rpg/boon-arcane-wand.webp",
-		"accent": Color("#7c4ec4"),
+		"accent": Style.HUNTER_INK,
 		"desc": "Auto Merge capacity +4 and every Challenge wave clear auto-merges 2 free pairs!"
 	},
 	{
@@ -270,7 +271,7 @@ const CHALLENGE_BOONS: Array[Dictionary] = [
 		"name": "Treasure Frenzy",
 		"tag": "COINS",
 		"icon": "res://assets/images/ui/jelly-rpg/boon-treasure-frenzy.webp",
-		"accent": Color("#d4871e"),
+		"accent": Style.AMBER_INK,
 		"desc": "Every collected merged word adds +15 bonus coins and +30% chance of a free fragment!"
 	},
 	{
@@ -278,7 +279,7 @@ const CHALLENGE_BOONS: Array[Dictionary] = [
 		"name": "Lightning Hands",
 		"tag": "SPEED",
 		"icon": "res://assets/images/ui/jelly-rpg/boon-lightning-hands.webp",
-		"accent": Color("#228b94"),
+		"accent": Style.TEMPO_INK,
 		"desc": "Every manual Next drop extends combo +4.0s and instantly grants +20% Pip Skill energy!"
 	}
 ]

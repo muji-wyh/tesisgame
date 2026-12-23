@@ -8,11 +8,6 @@ func _initialize() -> void:
 func _verify() -> void:
 	var failures := 0
 	var required := OS.get_cmdline_user_args()
-	# Verify the initial raw pack before any deferred pack can supply or replace
-	# a missing domain resource. The report is created only for an exact closure.
-	if _verify_professional_domain(required) != 0:
-		quit(1)
-		return
 	var words: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://words.json"))
 	if not words is Array or words.size() < 5:
 		printerr("The startup pack must contain a playable vocabulary index.")
@@ -140,9 +135,7 @@ func _verify() -> void:
 		if stream == null or stream.get_length() <= 0.0:
 			printerr("Word pronunciation is missing from the mounted vocabulary packs: " + word.audio)
 			failures += 1
-	failures += _verify_phrases(words)
 	failures += _verify_growth()
-	failures += _verify_professional_pip()
 	failures += _verify_growth_morphology(words)
 	failures += _verify_word_motion(catalog.words)
 	if required.has("--audio-manifest"):
@@ -206,45 +199,24 @@ func _verify() -> void:
 		printerr("The supplied menu click is missing or invalid in the startup pack: " + ui_click_path)
 		failures += 1
 	for path in ["res://assets/audio/voice/wrong.wav", "res://assets/audio/voice/loss.wav",
-		"res://assets/audio/sfx/wrong.wav", "res://assets/audio/sfx/loss.wav", "res://assets/audio/sfx/match-voice-hit.wav"]:
+		"res://assets/audio/sfx/wrong.wav", "res://assets/audio/sfx/loss.wav", "res://assets/audio/sfx/match-voice-hit.wav",
+		"res://assets/audio/sfx/pop-launch.wav", "res://phrases.json",
+		"res://scripts/voice_pop.gd", "res://scripts/voice_pop_model.gd", "res://scripts/speech_words.gd",
+		"res://scripts/phrase_data.gd", "res://scripts/phrase_game.gd", "res://scripts/phrase_game_model.gd",
+		"res://scripts/hint_link.gd", "res://scripts/pair_chest_reward.gd",
+		"res://scripts/memory_garden.gd", "res://scripts/memory_game_model.gd",
+		"res://scripts/memory_peek_button.gd", "res://scripts/memory_peek_countdown.gd",
+		"res://scripts/memory_reward_badge.gd", "res://scripts/word_card.gd",
+		"res://scripts/card_motion.gd", "res://scripts/match_connections.gd",
+		"res://scripts/priced_icon_button.gd", "res://scripts/round_settlement.gd",
+		"res://scripts/round_celebration.gd",
+		"res://scripts/word_play.gd", "res://scripts/pirate_asset_preview.gd",
+		"res://scenes/pirate_asset_preview.tscn",
+		"res://assets/audio/memory-chest/downgrade.wav",
+		"res://assets/images/ui/controls/eye.svg", "res://assets/images/ui/controls/refresh.svg"]:
 		if ResourceLoader.exists(path) or FileAccess.file_exists(path):
-			printerr("A retired Match sound is still bundled: " + path)
+			printerr("A retired mode asset or script is still bundled: " + path)
 			failures += 1
-	if required.has("--require-pop-slices"):
-		required.remove_at(required.find("--require-pop-slices"))
-		var paths: Array = load("res://scripts/game_audio.gd").POP_SLICE_PATHS
-		for path in paths:
-			var slice: AudioStream = load(path) if ResourceLoader.exists(path) else null
-			if slice == null or slice.get_length() < 0.25 or slice.get_length() > 0.42:
-				printerr("A random Voice Pop slice is missing or invalid in the startup pack: " + path)
-				failures += 1
-		print("Voice Pop: %d random slice sounds checked in the startup pack." % paths.size())
-	if required.has("--require-pop-reference"):
-		required.remove_at(required.find("--require-pop-reference"))
-		var controller = load("res://scripts/game_audio.gd").new()
-		root.add_child(controller)
-		var paths: Array = controller.POP_REFERENCE_PATHS
-		if paths.size() != 3 or controller._pop_slice_paths != paths:
-			printerr("The complete Voice Pop reference bank must be selected in the startup pack.")
-			failures += 1
-		for path in paths:
-			var slice: AudioStreamWAV = (load(path) as AudioStreamWAV) if ResourceLoader.exists(path) else null
-			if slice == null or slice.mix_rate != 44100 or slice.stereo \
-				or slice.format != AudioStreamWAV.FORMAT_16_BITS or slice.loop_mode != AudioStreamWAV.LOOP_DISABLED \
-				or slice.get_length() < 0.20 or slice.get_length() > 0.50:
-				printerr("A Voice Pop reference slice is missing or invalid in the startup pack: " + path)
-				failures += 1
-		controller.free()
-		print("Voice Pop: %d reference slice variants checked and selected in the startup pack." % paths.size())
-	if required.has("--require-pop-slice"):
-		required.remove_at(required.find("--require-pop-slice"))
-		var path := "res://assets/imported-audio/pop-slice.wav"
-		var effect: AudioStream = load(path) if ResourceLoader.exists(path) else null
-		if effect == null or effect.get_length() < 0.06 or effect.get_length() > 0.15:
-			printerr("The imported Voice Pop slice sound is missing or invalid in the startup pack.")
-			failures += 1
-		else:
-			print("Voice Pop slice sound is bundled for immediate playback.")
 	if required.is_empty() or required.size() % 2 != 0:
 		printerr("Pass every required audio source and imported resource path to verify the bundled audio.")
 		failures += 1
@@ -285,39 +257,6 @@ func _verify() -> void:
 	quit(1 if failures else 0)
 
 
-func _verify_professional_domain(required: PackedStringArray) -> int:
-	var paths: Dictionary = {}
-	for flag: String in ["--professional-domain-manifest", "--professional-domain-proof"]:
-		var index: int = required.find(flag)
-		if index < 0 or index + 1 >= required.size() or required.count(flag) != 1:
-			printerr("Pass a fresh Professional domain manifest and proof path.")
-			return 1
-		paths[flag] = required[index + 1]
-		required.remove_at(index + 1)
-		required.remove_at(index)
-	if FileAccess.file_exists(paths["--professional-domain-proof"]):
-		printerr("Professional domain pack proof already exists; refuse to reuse it.")
-		return 1
-	var manifest: Variant = JSON.parse_string(FileAccess.get_file_as_string(paths["--professional-domain-manifest"]))
-	var helper_path: String = get_script().resource_path.get_base_dir().path_join("professional_domain_pack_verifier.gd")
-	var helper: Variant = load(helper_path)
-	if helper == null:
-		printerr("Professional domain pack verifier could not be loaded.")
-		return 1
-	var result: Dictionary = helper.verify(manifest)
-	if result.get("ok") != true:
-		printerr(str(result.get("error", "Professional domain pack verification failed.")))
-		return 1
-	var output := FileAccess.open(paths["--professional-domain-proof"], FileAccess.WRITE)
-	if output == null:
-		printerr("Professional domain pack proof could not be created.")
-		return 1
-	output.store_string(JSON.stringify(result))
-	output.close()
-	print("Professional domain: %d exact generated resources and embedded descriptor pin verified." % result.generated_inventory.size())
-	return 0
-
-
 func _verify_vocabulary_packs(path: String, words: Array) -> int:
 	var supplied: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	var catalog: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/vocabulary-packs.json"))
@@ -327,7 +266,6 @@ func _verify_vocabulary_packs(path: String, words: Array) -> int:
 		return 1
 	var failures := 0
 	var deferred: Dictionary = {}
-	var phrases: Array = JSON.parse_string(FileAccess.get_file_as_string("res://phrases.json"))
 	for age in range(3, 13):
 		var id := str(age)
 		if not supplied.packs.has(id) or not catalog.ages.has(id):
@@ -335,22 +273,14 @@ func _verify_vocabulary_packs(path: String, words: Array) -> int:
 			return 1
 		var cohort: Dictionary = catalog.ages[id]
 		var expected_words: Dictionary = {}
-		var expected_phrases: Array[String] = []
 		var expected_sources: Dictionary = {}
 		for word: Dictionary in words:
 			if int(word.min_age) == age:
 				expected_words[str(word.id)] = true
-		for phrase: Dictionary in phrases:
-			if int(phrase.min_age) == age:
-				expected_phrases.append(str(phrase.id))
-				expected_sources["res://" + str(phrase.audio)] = true
-				for word_id: String in phrase.words:
-					expected_words[word_id] = true
 		var word_ids: Array = expected_words.keys()
 		word_ids.sort()
-		expected_phrases.sort()
-		if cohort.get("word_ids") != word_ids or cohort.get("phrase_ids") != expected_phrases:
-			printerr("An age pack must contain its exact cohort and complete phrase dependencies: " + id)
+		if cohort.get("word_ids") != word_ids:
+			printerr("An age pack must contain its exact cohort: " + id)
 			failures += 1
 		for word: Dictionary in words:
 			if expected_words.has(str(word.id)):
@@ -372,7 +302,7 @@ func _verify_vocabulary_packs(path: String, words: Array) -> int:
 		expected_paths.sort()
 		actual_paths.sort()
 		if expected_paths != actual_paths:
-			printerr("An age must load precisely its cohort and phrase media: " + id)
+			printerr("An age must load precisely its cohort media: " + id)
 			failures += 1
 	for bundle: String in supplied.packs:
 		for source: String in supplied.packs[bundle].sources:
@@ -492,52 +422,11 @@ func _verify_word_library(words: Array) -> int:
 	return failures
 
 
-func _verify_phrases(words: Array) -> int:
-	var failures := 0
-	var phrase_data = load("res://scripts/phrase_data.gd")
-	var game_data = load("res://scripts/game_data.gd")
-	if phrase_data == null or not FileAccess.file_exists("res://phrases.json"):
-		printerr("The startup pack must contain the Phrase Builder catalog and loader.")
-		return 1
-	var phrases: Array[Dictionary] = phrase_data.entries()
-	for age in range(3, 13):
-		var age_band: String = str(age)
-		if phrase_data.for_age(age_band).size() < 3:
-			printerr("The startup pack needs at least three valid phrases for age level " + age_band + ".")
-			failures += 1
-	var vocabulary: Dictionary = {}
-	for word: Dictionary in words:
-		vocabulary[str(word.id)] = word
-	for phrase: Dictionary in phrases:
-		var phrase_words: PackedStringArray = []
-		for word_id: String in phrase.words:
-			if not vocabulary.has(word_id):
-				printerr("A phrase references a word missing from the startup pack: " + phrase.id + " / " + word_id)
-				failures += 1
-				continue
-			var word: Dictionary = vocabulary[word_id]
-			phrase_words.append(str(word.text))
-			if game_data.word_age(word) > game_data.word_age(phrase):
-				printerr("A phrase exceeds its vocabulary age level: " + phrase.id + " / " + word_id)
-				failures += 1
-		if " ".join(phrase_words) != phrase.text or (not phrase.picture_id.is_empty() and not vocabulary.has(phrase.picture_id)):
-			printerr("A phrase has inconsistent text or a missing picture reference: " + phrase.id)
-			failures += 1
-		var audio_path: String = "res://" + str(phrase.audio)
-		var stream: AudioStream = load(audio_path) if ResourceLoader.exists(audio_path) else null
-		if stream == null or stream.get_length() <= 0.0:
-			printerr("A whole-phrase recording is missing or invalid in the startup pack: " + audio_path)
-			failures += 1
-	print("Phrase Builder: %d phrases, vocabulary references, age levels, and whole-phrase recordings checked in the startup pack." % phrases.size())
-	return failures
-
-
 func _verify_excluded_content_absent() -> int:
 	var failures := 0
 	var build_only_sources := ["res://assets/fonts/Nunito-600.ttf", "res://assets/fonts/Nunito-800.ttf",
 		"res://assets/images/mascots/outfits/wardrobe.svg", "res://assets/coins/prepare.py",
 		"res://assets/coins/manifest.json", "res://assets/coins/review-contact.png",
-		"res://data/professional/sources.json", "res://data/professional/domain-policy/decisions.json",
 		"res://scripts/medal_view.gd", "res://scripts/medal_view.gdc", "res://scripts/medal_view.gd.remap"]
 	var build_only_imports := ["Nunito-600.ttf-", "Nunito-800.ttf-", "wardrobe.svg-", "review-contact.png-"]
 	var unused_media: Array[String] = []
@@ -590,13 +479,6 @@ func _verify_excluded_content_absent() -> int:
 				# interface assets may legitimately share a vocabulary basename.
 				var imported_path: String = "res://.godot/imported/%s-%s.ctex" % [source_path.get_file(), source_path.md5_text()]
 				historical_word_imports[imported_path] = true
-	var retired_phrase_audio := ["phrase-intro.wav", "phrase-try-again.wav", "phrase-complete.wav"]
-	# A curriculum phrase can reuse a former prompt filename (for example "try again").
-	# Its new recording is checked against the active phrase catalog, not used as guidance.
-	var active_phrases: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://phrases.json"))
-	if active_phrases is Array:
-		for phrase: Dictionary in active_phrases:
-			retired_phrase_audio.erase(str(phrase.get("audio", "")).get_file())
 	var pending: Array[String] = ["res://"]
 	while not pending.is_empty():
 		var directory: String = pending.pop_back()
@@ -613,8 +495,11 @@ func _verify_excluded_content_absent() -> int:
 				or path.get_extension() in ["blend", "blend1", "fbx"]:
 				printerr("Local preview or authoring source is unexpectedly bundled: " + path)
 				failures += 1
-			if path.contains("talk_quest") or path.contains("assets/audio/quest/"):
-				printerr("Retired Talk Quest content is still bundled: " + path)
+			if path.contains("talk_quest") or path.contains("assets/audio/quest/") \
+				or path.begins_with("res://assets/imported-audio/pop-reference/") \
+				or path.begins_with("res://assets/images/ui/memory/") \
+				or (path.begins_with("res://assets/audio/voice/phrase-") and (path.ends_with(".wav") or path.ends_with(".wav.import"))):
+				printerr("Retired mode content is still bundled: " + path)
 				failures += 1
 			var archived_reward: bool = path.begins_with("res://assets/chests/shared/rewards/") \
 				and (path.ends_with(".svg") or path.ends_with(".svg.import"))
@@ -623,24 +508,19 @@ func _verify_excluded_content_absent() -> int:
 				printerr("Archived chest audio or surprise artwork is still bundled: " + path)
 				failures += 1
 			var build_only: bool = build_only_sources.has(path.trim_suffix(".import").trim_suffix(".remap")) or path.begins_with("res://assets/images/words/")
-			build_only = build_only or path.begins_with("res://data/professional/provenance/") \
-				or path.begins_with("res://data/professional/schemas/") or path.begins_with("res://assets/audio/pip-growth/")
+			build_only = build_only or path.begins_with("res://data/professional/") or path.begins_with("res://assets/audio/pip-growth/")
 			if directory == "res://.godot/imported":
 				for prefix: String in build_only_imports:
 					build_only = build_only or file.begins_with(prefix)
 				build_only = build_only or historical_word_imports.has(path)
 				for prefix: String in unused_import_prefixes:
 					build_only = build_only or file.begins_with(prefix)
+				if file.begins_with("phrase-"):
+					printerr("Retired phrase audio import is still bundled: " + path)
+					failures += 1
 			if build_only:
 				printerr("A build-only source or imported copy is still bundled: " + path)
 				failures += 1
-			for filename: String in retired_phrase_audio:
-				var retired: bool = path.trim_suffix(".import") == "res://assets/audio/voice/" + filename
-				if directory == "res://.godot/imported":
-					retired = retired or file.begins_with(filename + "-")
-				if retired:
-					printerr("Retired Phrase Builder guide narration is still bundled: " + path)
-					failures += 1
 		for child: String in access.get_directories():
 			pending.append(directory.path_join(child))
 	print("Excluded content: complete startup pack inventory checked, %d remaining resources." % failures)
@@ -671,31 +551,6 @@ func _verify_growth() -> int:
 	if ages != [0, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]:
 		printerr("Pip artwork must follow the complete independent age sequence.")
 		failures += 1
-	return failures
-
-
-func _verify_professional_pip() -> int:
-	var path := "res://data/pip-professional.json"
-	if not FileAccess.file_exists(path):
-		printerr("The startup pack is missing the career Pip catalog.")
-		return 1
-	var catalog: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	if not catalog is Dictionary or catalog.get("schema_version") != 1 or not catalog.get("profiles") is Array or catalog.profiles.size() != 20:
-		printerr("The startup pack must contain all twenty career Pip wardrobes.")
-		return 1
-	var failures := 0
-	for profile: Dictionary in catalog.profiles:
-		for kind: String in ["regular", "idle", "parts", "expressions", "expressionHeads"]:
-			var texture_path: String = "res://" + str(profile.get("art", {}).get(kind, ""))
-			if not ResourceLoader.exists(texture_path, "Texture2D"):
-				printerr("A career Pip atlas is missing from the startup pack: " + texture_path)
-				failures += 1
-	var portrait_path := "res://assets/images/mascots/professional/pip-retail.png"
-	var portrait: Texture2D = load(portrait_path) if ResourceLoader.exists(portrait_path) else null
-	if portrait == null or portrait.get_size() != Vector2(1440, 360):
-		printerr("The integrated career Pip portrait cannot be loaded from the startup pack.")
-		failures += 1
-	print("Professional Pip: twenty career catalogs and 100 atlas paths checked in the startup pack.")
 	return failures
 
 

@@ -3,7 +3,8 @@ const fs = require('node:fs');
 const { metrics, tap, modeRect, openModeMenu, chooseMode,
   enterGame, openGame, openRewards, rendered, visibleColorCount } = require('./game-ui.cjs');
 
-test('Match, Memory and Voice Pop fit compact and desktop screens with Match selected on entry and reload', async ({ page }, testInfo) => {
+test('Jelly Words fits compact and desktop screens and reopens cleanly on reload', async ({ page }, testInfo) => {
+  test.setTimeout(180000);
   async function capture(name, { afterResize = false } = {}) {
     await rendered(page);
     const png = await page.screenshot({ path: testInfo.outputPath(`${name}.png`), scale: 'css' });
@@ -20,44 +21,26 @@ test('Match, Memory and Voice Pop fit compact and desktop screens with Match sel
       expect(pageColors, `${name}: the page must show the game.`).toBeGreaterThan(20);
     }
   }
-  await page.addInitScript(() => {
-    Object.defineProperty(window, 'SpeechRecognition', { configurable: true, value: undefined });
-    Object.defineProperty(window, 'webkitSpeechRecognition', { configurable: true, value: undefined });
-  });
-  const errors = await openGame(page, { mode: 'match' });
-  const status = page.locator('#game-status');
-  await expect(status).toContainText('Find 5 word');
-  await expect(page.locator('#speech-panel')).toBeHidden();
+  const errors = await openGame(page, { mode: 'word_jelly' });
   await expect(page.locator('#help')).not.toContainText('Repeat lesson');
   for (const viewport of [{ width: 320, height: 568 }, { width: 1280, height: 800 }]) {
     await page.setViewportSize(viewport);
     await rendered(page);
+    await openModeMenu(page);
     const bounds = await metrics(page);
-    const modes = [['match', 'Find 5 word'], ['memory', 'Start game'], ['pop', 'Voice Pop.']];
-    const targets = [];
-    for (const [index, [name, announcement]] of modes.entries()) {
-      await openModeMenu(page);
-      const rect = modeRect(await metrics(page), name);
-      targets.push(rect);
-      expect(rect.width * bounds.scale, `${name}: minimum touch width`).toBeGreaterThanOrEqual(44 - 0.01);
-      expect(rect.height * bounds.scale, `${name}: minimum touch height`).toBeGreaterThanOrEqual(44 - 0.01);
-      expect(bounds.x + rect.x * bounds.scale).toBeGreaterThanOrEqual(0);
-      expect(bounds.x + (rect.x + rect.width) * bounds.scale).toBeLessThanOrEqual(viewport.width + 0.01);
-      expect(bounds.y + rect.y * bounds.scale).toBeGreaterThanOrEqual(0);
-      expect(bounds.y + (rect.y + rect.height) * bounds.scale).toBeLessThanOrEqual(viewport.height + 0.01);
-      if (index) expect(rect.x >= targets[index - 1].x + targets[index - 1].width - 1 || rect.y >= targets[index - 1].y + targets[index - 1].height - 1).toBe(true);
-      await chooseMode(page, name);
-      await expect(status).toContainText(announcement);
-    }
-    await chooseMode(page, 'match');
-    await expect(status).toContainText('Find 5 word');
-    await capture(`three-modes-${viewport.width}`, { afterResize: true });
+    const rect = modeRect(bounds, 'word_jelly');
+    expect(rect.width * bounds.scale, 'word_jelly: minimum touch width').toBeGreaterThanOrEqual(44 - 0.01);
+    expect(rect.height * bounds.scale, 'word_jelly: minimum touch height').toBeGreaterThanOrEqual(44 - 0.01);
+    expect(bounds.x + rect.x * bounds.scale).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + (rect.x + rect.width) * bounds.scale).toBeLessThanOrEqual(viewport.width + 0.01);
+    expect(bounds.y + rect.y * bounds.scale).toBeGreaterThanOrEqual(0);
+    expect(bounds.y + (rect.y + rect.height) * bounds.scale).toBeLessThanOrEqual(viewport.height + 0.01);
+    await chooseMode(page, 'word_jelly');
+    await capture(`jelly-words-${viewport.width}`, { afterResize: true });
   }
   await page.reload();
-  await enterGame(page);
-  await expect(status).toContainText('Find 5 word');
+  await enterGame(page, { mode: 'word_jelly' });
   await expect(page.locator('#selection-status')).toBeEmpty();
-  await expect(page.locator('#speech-panel')).toBeHidden();
-  await capture('match-default-entry');
+  await capture('jelly-words-default-entry');
   expect(errors).toEqual([]);
 });

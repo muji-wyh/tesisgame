@@ -1,7 +1,6 @@
 # Game-ready Pirate
 
 Pirate is the active Jelly World Boss in tesisgame's GL Compatibility renderer.
-Open `res://scenes/pirate_asset_preview.tscn` to inspect the model and all actions.
 The supplied game-ready pack replaces Bramble in battle, on map markers, and in
 the finite Game over performance. Its source model and animation files match
 `Q:/uwok/boss/game-ready/tesisgame-pirate-pack.zip` as supplied on 2026-11-05.

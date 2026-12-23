@@ -3,7 +3,6 @@ extends SceneTree
 const Fixture = preload("res://tests/godot/player_flow_fixture.gd")
 const Growth = preload("res://scripts/growth_state.gd")
 const Badge = preload("res://scripts/growth_badge.gd")
-const Context = preload("res://scripts/learning_context.gd")
 var checks := 0
 var failures := 0
 
@@ -47,8 +46,10 @@ func _run() -> void:
 	root.add_child(app)
 	await settle()
 	check(app.growth.ready and app.growth.level == 0 and app.growth.age == 0, "A new device starts at Lv0 with Baby Pip without a player gate")
-	check(app.model.cards.size() == 10, "The real game starts with a playable Match board")
-	if app.model.cards.size() != 10:
+	Fixture.enter_mode(app, "word_jelly")
+	await settle()
+	check(app._mode_id == "word_jelly" and app._word_jelly.game.phase == "playing", "The real game starts with a playable Jelly Words board")
+	if app._word_jelly.game.phase != "playing":
 		app.queue_free()
 		quit(1)
 		return
@@ -56,10 +57,8 @@ func _run() -> void:
 	check(app._growth_button.is_visible_in_tree(), "Learning progress has a persistent entry")
 	await _responsive_badge(app)
 	check(app.find_child("LeaderboardOverlay", true, false) == null and app.find_child("PipsRoom", true, false) == null, "Identity and room views are absent")
-	await _match(app)
-	await _memory(app)
-	await _phrase(app)
-	await _pop(app)
+	await _word_jelly_learning(app)
+	await _word_jelly(app)
 	app._show_collection()
 	await settle()
 	check(app.collection_page.visible and app._age_catalog.word_count() == 80, "Notebook lists the complete current cohort")
@@ -71,7 +70,7 @@ func _run() -> void:
 	app._hide_collection()
 	app.on_page_hidden()
 	var saved: Dictionary = app.growth.snapshot().streaks.duplicate()
-	app._pop.game.word_attempted.emit("background", ["cat"] as Array[String], true)
+	app._word_jelly.word_attempted.emit("background", ["cat"] as Array[String], true)
 	check(app.growth.snapshot().streaks == saved, "Background callbacks cannot credit a word")
 	app.on_page_visible()
 	var reloaded = Growth.new(directory + "/growth.cfg")
@@ -103,9 +102,9 @@ func _age_milestones(directory: String) -> void:
 	check(app.growth.age == 3 and app.growth.level == 19 and app.growth.learning_age() == 4,
 		"Completing the real 80-word age-three set earns Age 3 independently of Lv19")
 	check(app._pip_age_description == "Age 3" and app.duck.growth_age == 3, "Pip wears the earned Age 3 appearance after promotion")
-	for mascot in [app.duck, app._phrase.pip, app._round_celebration.pip]:
-		check(mascot.growth_age == 3, "Every gameplay and celebration Pip follows earned age")
-	for mode: String in ["match", "memory", "phrase", "pop", "jelly"]:
+	for mascot in [app.duck, app._mode_panel.pip, app._jelly_rewards.pip]:
+		check(mascot.growth_age == 3, "Every gameplay, home and settlement Pip follows earned age")
+	for mode: String in ["word_jelly"]:
 		var opened: bool = app.new_round(813, false, "", mode)
 		if not opened and not app._pending_vocabulary_round.is_empty():
 			await settle()
@@ -237,7 +236,7 @@ func _badge_geometry(app, viewport_size: Vector2i, context: String) -> void:
 		and str(app.duck.get("accessibility_name")).contains(app.growth.snapshot().age_label)
 		and str(app.duck.get("accessibility_name")).contains("Press for a new move"),
 		"%s preserves Pip's reachable gesture action and announces age with the character" % context)
-	var targets: Array = [app.duck, badge, app._mode_heading_button, app._voice_button, app.hint_button, app._memory.study_button, app._storage_retry_button]
+	var targets: Array = [app.duck, badge, app._mode_heading_button, app._jelly_pause_button, app._storage_retry_button]
 	for index in range(targets.size()):
 		var target: Control = targets[index]
 		if not target.is_visible_in_tree():
@@ -260,14 +259,13 @@ func _responsive_badge(app) -> void:
 	check(app._growth_button.level_label.text == "Lv0" and app._growth_button.count_label.text == "0 / 1" and app.duck.growth_age == 0
 		and app._growth_bar.value == 0.0,
 		"A new device presents the first one-word level target independently of Baby age")
-	for mode: String in ["match", "memory", "phrase", "pop", "jelly"]:
+	for mode: String in ["word_jelly"]:
 		check(app.new_round(720, false, "", mode), "%s starts for growth HUD layout coverage" % mode)
 		for viewport_size: Vector2i in [Vector2i(320, 320), Vector2i(320, 568), Vector2i(390, 844), Vector2i(568, 320), Vector2i(844, 390), Vector2i(1366, 768)]:
 			root.size = viewport_size
 			await settle()
 			_badge_geometry(app, viewport_size, mode)
-			var playfield: Control = {"match": app._match_playfield, "memory": app._memory,
-				"phrase": app._phrase, "pop": app._pop, "jelly": app._jelly}[mode]
+			var playfield: Control = app._word_jelly
 			check(app._growth_button.get_global_rect().end.y <= playfield.get_global_rect().position.y,
 				"%s keeps the growth entry above its playable region at %s" % [mode, viewport_size])
 		root.size = Vector2i(320, 568)
@@ -279,7 +277,7 @@ func _responsive_badge(app) -> void:
 		app._hide_collection()
 		await settle()
 	root.size = Vector2i(1366, 768)
-	check(app.new_round(721, false, "", "match"), "Responsive checks restore a fresh Match round for learning assertions")
+	check(app.new_round(721, false, "", "word_jelly"), "Responsive checks restore a fresh Jelly Words round for learning assertions")
 	await settle()
 
 
@@ -287,13 +285,12 @@ func _load_failure(directory: String) -> void:
 	var app = load("res://scenes/main.tscn").instantiate()
 	Fixture.install(app, directory, "load-recovery.cfg")
 	app._presentation.path = directory + "/load-recovery-presentation.cfg"
-	app.professional_save_path = directory + "/load-recovery-professional.json"
 	var storage := UnreadableStorage.new()
 	app.growth._host = storage
 	root.add_child(app)
 	await settle()
 	app.audio.set_muted(true)
-	check(not app.growth.ready and app.model.cards.is_empty(), "An unreadable growth save blocks scored play")
+	check(not app.growth.ready and app._round_id.is_empty(), "An unreadable growth save blocks scored play")
 	check(app._growth_button.level_label.text == "Lv…" and app._growth_bar.value == 0.0,
 		"The persistent entry shows unavailable progress while the saved level cannot be loaded")
 	check(app._pip_age_description.is_empty(), "An unreadable save does not invent a starting Pip age")
@@ -304,92 +301,49 @@ func _load_failure(directory: String) -> void:
 		and home_retry.get("accessibility_description") == app.growth.error
 		and app._valid_focus(home_retry) and app._default_focus() == home_retry,
 		"The initial load failure explains recovery through a visible, accessible Retry saving action inside Home")
-	check(not app.new_round(101, false, "", "pop"), "Mode switching cannot bypass the growth load gate")
-	var course: Dictionary = app.professional.loader.catalog.course("retail")
-	app._select_learning_context(Context.professional(course.id, course.modules[0].id, course.curriculum_revision, "match"))
-	app.professional.phase = "failed"
-	app.professional.error = "Pictures could not be loaded."
-	app._refresh_learning_home()
-	app._refresh()
-	await settle()
-	check(not app.growth.ready and home_retry.is_visible_in_tree() and home_retry.text == "Retry"
-		and app._mode_panel._home_cancel.is_visible_in_tree()
-		and app._mode_panel._home_status.text == app.professional.error
-		and not app._mode_panel._home_retry_storage,
-		"Unreadable everyday progress cannot displace the independent professional retry and cancel actions")
-	app._select_learning_context(Context.growth(3, "match"))
-	await settle()
-	check(home_retry.is_visible_in_tree() and home_retry.text == "Retry saving" and app._mode_panel._home_retry_storage,
-		"Returning to everyday vocabulary restores its unresolved storage recovery action")
+	check(not app.new_round(101, false, "", "word_jelly"), "Mode switching cannot bypass the growth load gate")
 	storage.readable = true
 	home_retry.grab_focus()
 	check(home_retry.has_focus(), "Keyboard users can reach Home's storage recovery action")
 	home_retry.pressed.emit()
 	await settle()
-	check(app.growth.ready and app.model.cards.size() == 10 and not app._message.visible
+	check(app.growth.ready and not app._round_id.is_empty() and not app._message.visible
 		and not app._mode_panel._home_status_box.visible and not home_retry.visible,
 		"Successful retry loads progress before starting a playable board")
 	app.audio.halt()
 	app.queue_free()
 	await settle()
 
-func _match(app) -> void:
-	var word: Dictionary = app.model.lesson_words[0]
-	check(app.coin_wallet.credit("fixture:growth-match-hint", 4).ok, "Fund the paid hint used to verify mastery evidence")
-	app.hint_button.pressed.emit()
-	check(app.model.hints_used == 1 and app.growth.streak(word.id) == 0, "Purchased hints do not create evidence")
-	app.cards[word.id + ":word"].pressed.emit()
-	check(app.growth.streak(word.id) == 0, "First Match selection is neutral")
-	app.cards[word.id + ":image"].pressed.emit()
-	check(app.growth.streak(word.id) == 1, "Match pair credits its word once")
-	app.cards[word.id + ":image"].pressed.emit()
-	check(app.growth.streak(word.id) == 1, "Repeated Match presses cannot double-credit")
-	app._continue_match()
-	var first: Dictionary = app.model.lesson_words[1]
-	var second: Dictionary = app.model.lesson_words[2]
-	app.growth.record_attempt("seed-match", [first.id, second.id], true)
-	app.cards[first.id + ":word"].pressed.emit()
-	app.cards[second.id + ":image"].pressed.emit()
-	check(app.growth.streak(first.id) == 0 and app.growth.streak(second.id) == 0, "A wrong Match resets both involved words")
-	app._continue_match()
+func _word_jelly_learning(app) -> void:
+	check(app.new_round(928, false, "", "word_jelly"), "Jelly Words starts without changing earned level")
 	await settle()
-
-func _memory(app) -> void:
-	check(app.new_round(928, false, "", "memory"), "Memory starts without changing earned level")
-	await settle()
-	var view = app._memory
-	var word: Dictionary = view.memory.cards[0].word
-	var before: int = app.growth.streak(word.id)
-	view.start_button.pressed.emit()
-	check(view.memory.studying and view.memory.peek_duration == 10.0, "Memory Start opens the initial observation")
-	view.end_peek()
-	check(app.growth.streak(word.id) == before, "Memory observation is neutral")
-	var pair: Array[int] = []
-	for index in range(view.memory.cards.size()):
-		if view.memory.cards[index].word.id == word.id:
-			pair.append(index)
-	view.card_buttons[pair[0]].pressed.emit()
-	check(app.growth.streak(word.id) == before, "The concealed first Memory choice is neutral")
-	view.card_buttons[pair[1]].pressed.emit()
-	check(app.growth.streak(word.id) == mini(Growth.MASTERY_STREAK, before + 1), "Memory pair credits one unique word")
-	view.continue_feedback()
-	var next_word: Dictionary = view.memory.cards.filter(func(card: Dictionary) -> bool: return card.word.id != word.id)[0].word
-	var next_before: int = app.growth.streak(next_word.id)
+	var view = app._word_jelly
+	view.set_process(false)
+	var word: Dictionary = view.game._words[0]
+	var before: int = app.growth.streak(str(word.id))
+	view.word_attempted.emit("jelly-correct-1", [str(word.id)] as Array[String], true)
+	check(app.growth.streak(str(word.id)) == mini(Growth.MASTERY_STREAK, before + 1), "Jelly Words attempt credits one unique word")
+	var wrong_first: Dictionary = view.game._words[1]
+	var wrong_second: Dictionary = view.game._words[2]
+	app.growth.record_attempt("seed-jelly-wrong", [str(wrong_first.id), str(wrong_second.id)], true)
+	view.word_attempted.emit("jelly-wrong-1", [str(wrong_first.id), str(wrong_second.id)] as Array[String], false)
+	check(app.growth.streak(str(wrong_first.id)) == 0 and app.growth.streak(str(wrong_second.id)) == 0,
+		"A wrong Jelly Words attempt resets both involved words")
+	var next_word: Dictionary = view.game._words[1]
+	var next_before: int = app.growth.streak(str(next_word.id))
 	for index in range(next_before, Growth.MASTERY_STREAK - 1):
-		app.growth.record_attempt("seed-memory-mastery-%d" % index, [next_word.id], true)
+		app.growth.record_attempt("seed-jelly-mastery-%d" % index, [str(next_word.id)], true)
 	app._refresh_growth()
-	next_before = app.growth.streak(next_word.id)
+	next_before = app.growth.streak(str(next_word.id))
 	var progress_before: float = app._growth_bar.value
 	var storage := BlockedStorage.new()
 	storage.text = FileAccess.get_file_as_string(app.growth._path)
 	app.growth._host = storage
-	for index in range(view.memory.cards.size()):
-		if view.memory.cards[index].word.id == next_word.id:
-			view.card_buttons[index].pressed.emit()
+	view.word_attempted.emit("jelly-blocked-mastery", [str(next_word.id)] as Array[String], true)
 	await settle()
-	check(app.growth.streak(next_word.id) == next_before and app.growth.snapshot().pending_count == 1,
-		"A failed write holds the Memory answer without publishing false mastery")
-	check(app._storage_retry_button.is_visible_in_tree(), "Memory immediately exposes the shared Retry saving action")
+	check(app.growth.streak(str(next_word.id)) == next_before and app.growth.snapshot().pending_count == 1,
+		"A failed write holds the Jelly Words answer without publishing false mastery")
+	check(app._storage_retry_button.is_visible_in_tree(), "Jelly Words immediately exposes the shared Retry saving action")
 	check(app._growth_bar.value == progress_before,
 		"A failed mastery-answer save does not advertise mastery before it is committed")
 	for viewport_size: Vector2i in [Vector2i(320, 568), Vector2i(568, 320), Vector2i(844, 390)]:
@@ -402,46 +356,21 @@ func _memory(app) -> void:
 	await settle()
 	app.growth._host = null
 	app._storage_retry_button.pressed.emit()
-	check(app.growth.streak(next_word.id) == mini(Growth.MASTERY_STREAK, next_before + 1) and app.growth.snapshot().pending_count == 0,
-		"Retry saves the queued Memory answer exactly once")
+	check(app.growth.streak(str(next_word.id)) == mini(Growth.MASTERY_STREAK, next_before + 1) and app.growth.snapshot().pending_count == 0,
+		"Retry saves the queued Jelly Words answer exactly once")
 	check(app.growth.level == 1 and app._growth_button.level_label.text == "Lv1" and app.growth.age == 0 and app.duck.growth_age == 0 and is_equal_approx(app._growth_bar.value, 0.0),
 		"The first mastered word earns Lv1 while Baby Pip and the age cohort remain unchanged")
-	view.continue_feedback()
 
-func _phrase(app) -> void:
-	check(app.new_round(937, false, "", "phrase"), "Phrase Builder loads the ESL curriculum")
+func _word_jelly(app) -> void:
+	check(app.new_round(945, false, "", "word_jelly"), "Jelly Words starts without changing earned level")
 	await settle()
-	var view = app._phrase
-	var ids: Array = view.game.current_question().words
-	var before: Dictionary = app.growth.snapshot().streaks.duplicate()
-	view.action_button.pressed.emit()
-	check(app.growth.snapshot().streaks == before, "An incomplete phrase is neutral")
-	for id in ids:
-		for index in range(view.game.options.size()):
-			if view.game.options[index].id == id:
-				view.option_buttons[index].pressed.emit()
-	check(app.growth.snapshot().streaks == before, "Placing and hearing phrase words is neutral")
-	view.action_button.pressed.emit()
-	for id in ids:
-		check(app.growth.streak(id) == mini(Growth.MASTERY_STREAK, int(before.get(id, 0)) + 1), "A correct phrase credits " + id + " once")
+	var view = app._word_jelly
+	view.set_process(false)
+	var word: Dictionary = view.game._words[0]
+	var before: int = app.growth.streak(str(word.id))
+	view.word_attempted.emit("growth-jelly-1", [str(word.id)] as Array[String], true)
+	check(app.growth.streak(str(word.id)) == mini(Growth.MASTERY_STREAK, before + 1),
+		"Jelly Words credits a solved word once")
 	var after: Dictionary = app.growth.snapshot().streaks.duplicate()
-	view.action_button.pressed.emit()
-	check(app.growth.snapshot().streaks == after, "Repeated phrase confirmation cannot duplicate evidence")
-
-func _pop(app) -> void:
-	check(app.new_round(945, false, "", "pop"), "Voice Pop starts without player selection")
-	await settle()
-	var game = app._pop.game
-	check(game.start(), "Voice Pop's actual model begins a round")
-	var target: Dictionary = game.targets[0]
-	var before: int = app.growth.streak(target.word.id)
-	var event := {"event_id": "growth-pop", "round_id": game.round_id, "target_uid": target.uid,
-		"text": target.word.text, "stage": "interim", "received_at_ms": 1}
-	game.hit_speech_event(event)
-	check(app.growth.streak(target.word.id) == mini(Growth.MASTERY_STREAK, before + 1), "Voice Pop credits the successfully spoken target")
-	event.stage = "final"
-	game.hit_speech_event(event)
-	check(app.growth.streak(target.word.id) == mini(Growth.MASTERY_STREAK, before + 1), "Speech interim/final pair earns one credit")
-	var after: Dictionary = app.growth.snapshot().streaks.duplicate()
-	game.advance(60)
-	check(app.growth.snapshot().streaks == after, "Voice Pop expiry and silence never reset mastery")
+	view.word_attempted.emit("growth-jelly-1", [str(word.id)] as Array[String], true)
+	check(app.growth.snapshot().streaks == after, "Duplicate Jelly Words attempt receipts cannot double-credit")

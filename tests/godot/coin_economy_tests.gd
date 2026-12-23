@@ -48,29 +48,22 @@ func _run() -> void:
 
 
 func _test_economy_ladder() -> void:
-	var hints: Array[int] = []
-	var peeks: Array[int] = []
 	var auto: Array[int] = []
 	var family: Array[int] = []
 	var treasure: Array[int] = []
 	var extra_time: Array[int] = []
 	for use in range(5):
-		hints.append(Economy.match_hint_price(use))
-		peeks.append(Economy.memory_peek_price(use))
 		auto.append(Economy.powerup_price("auto_merge", use))
 		family.append(Economy.powerup_price("family_merge", use))
 		treasure.append(Economy.powerup_price("fragments", use))
 		extra_time.append(Economy.powerup_price("extra_time", use))
-	check(hints == [100, 150, 200, 200, 200], "Match starts accessible and charges more for repeated help")
-	check(peeks == [0, 100, 200, 300, 300], "Memory preserves a free first look and its existing capped ladder")
 	check(auto == [50, 100, 150, 150, 150], "Auto Merge charges its differentiated capped successful-use ladder at Lv1-5")
 	check(family == [25, 50, 75, 75, 75], "Family merge keeps the accessible 25/50/75 per-use price ladder")
 	check(treasure == [200, 300, 400, 400, 400], "Treasure is a smaller decision with increasing repeat prices")
 	check(extra_time == [100, 150, 200, 250, 300], "Extra time retains its independent fifty-coin repeat increment")
-	for price: int in hints + peeks + auto + family + treasure + extra_time:
+	for price: int in auto + family + treasure + extra_time:
 		check(price >= 0 and price % 25 == 0, "Every configured price fits the wallet's quarter-hundred purchase unit")
-	check(Economy.match_hint_price(-1) == 100 and Economy.memory_peek_price(-1) == 0
-		and Economy.powerup_price("auto_merge", -1) == 50
+	check(Economy.powerup_price("auto_merge", -1) == 50
 		and Economy.powerup_price("family_merge", -1) == 25, "Negative counters cannot discount a first purchase")
 	check(Economy.powerup_price("unknown", 0) == 0, "Unknown item kinds have no purchasable price")
 	for level in range(1, 10):

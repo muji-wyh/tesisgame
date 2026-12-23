@@ -561,7 +561,7 @@ func _run() -> void:
 		quit(1 if failures > 0 else 0)
 		return
 	await check_component()
-	for mode: String in ["jelly", "word_jelly"]:
+	for mode: String in ["word_jelly"]:
 		await check_gameplay(mode)
 	print("Jelly pull Finish: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures > 0 else 0)

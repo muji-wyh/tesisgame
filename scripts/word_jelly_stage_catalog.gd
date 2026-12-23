@@ -40,8 +40,7 @@ static func make_plan(number: int, pool: Array, age: int, seed: int,
 	for value: Variant in pool:
 		if not value is Dictionary or not _word_error(value).is_empty():
 			continue
-		var professional: bool = value.get("track", "") == "professional"
-		if not professional and value.get("min_age", 3) != age:
+		if value.get("min_age", 3) != age:
 			continue
 		var identity: String = _identity(value)
 		if seen_ids.has(value.id):

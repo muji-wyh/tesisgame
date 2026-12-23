@@ -109,14 +109,6 @@ func _run() -> void:
 		view.open(state, true)
 		await _settle(2)
 		_check_perch(view, 52)
-	var profiles: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/pip-professional.json")).profiles
-	for profile: Dictionary in profiles:
-		var state: Dictionary = _state(51)
-		state.pip_profile = {"course_id": str(profile.course_id), "level": 4}
-		view.open(state, true)
-		await _settle(2)
-		_check_perch(view, 52)
-		check(view.snapshot().guide.course_id == str(profile.course_id), "Resting retains the actual requested career wardrobe")
 	for dimensions: Vector2i in [Vector2i(1366, 768), Vector2i(393, 852)]:
 		await _resize(dimensions)
 		for age: int in [0, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]:
@@ -125,12 +117,6 @@ func _run() -> void:
 			view.open(state, true)
 			await _settle(2)
 			_check_supported_sleep_poses(view, "Age %d" % age)
-		for profile: Dictionary in profiles:
-			var state: Dictionary = _state(51)
-			state.pip_profile = {"course_id": str(profile.course_id), "level": 4}
-			view.open(state, true)
-			await _settle(2)
-			_check_supported_sleep_poses(view, str(profile.course_id))
 	await _resize(Vector2i(1366, 768))
 	view.open(_state(51), false)
 	await _settle()

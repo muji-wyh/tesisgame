@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-const { openGame, chooseMode, metrics, rendered, celebrationState } = require('./game-ui.cjs');
+const { openGame, chooseMode, metrics, rendered } = require('./game-ui.cjs');
 
 const jelly = page => page.locator('#game-status').evaluate(node => JSON.parse(node.dataset.jelly || '{}'));
 const room = page => page.locator('#jelly-reward-status').evaluate(node => JSON.parse(node.dataset.snapshot || '{}'));
@@ -19,7 +19,7 @@ function inside(rect, bounds) {
 
 test.use({ deviceScaleFactor: 1 });
 
-for (const mode of ['jelly', 'word_jelly']) {
+for (const mode of ['word_jelly']) {
   for (const pointer of ['mouse', 'touch']) {
     test(`${mode} Finish ${pointer} settles in a dialog over its frozen board`, async ({ page }, info) => {
       test.skip(info.project.name !== 'desktop-chromium', 'Private Chromium covers explicit mouse and native touch gestures once.');
@@ -37,9 +37,8 @@ for (const mode of ['jelly', 'word_jelly']) {
         window.finishSettlementFrames = [];
         const record = () => {
           const state = JSON.parse(status.dataset.jelly || '{}');
-          const celebration = JSON.parse(status.dataset.celebration || '{}');
           window.finishSettlementFrames.push({ phase: state.phase, result: state.result,
-            modal: state.game_over?.visible, celebration: celebration.active });
+            modal: state.game_over?.visible });
         };
         window.finishSettlementObserver = new MutationObserver(record);
         window.finishSettlementObserver.observe(status, { attributes: true });
@@ -60,7 +59,7 @@ for (const mode of ['jelly', 'word_jelly']) {
           await page.mouse.move(to.x, to.y, { steps: 4 });
         }
         await expect.poll(async () => (await jelly(page)).finish.pull.armed).toBe(true);
-        expect((await jelly(page)).finish.pull.label_text).toBe('Pull to\nfinish');
+        expect((await jelly(page)).finish.pull.label_text).toBe('Release to\nfinish');
         expect((await jelly(page)).phase, 'An armed pull waits for release').toBe('playing');
       } finally {
         if (session) {
@@ -78,7 +77,6 @@ for (const mode of ['jelly', 'word_jelly']) {
       expect(ended.finish_confirmation.visible, 'A deliberate pull needs no second confirmation').toBe(false);
       expect(ended.preview.enabled, 'The frozen board cannot release more jelly').toBe(false);
       expect(ended.danger.active).toBe(false);
-      expect((await celebrationState(page)).active, 'No celebration postpones settlement').toBe(false);
       expect(settlement).toMatchObject({ heading: 'Round complete', visible: true, chest_count: 0,
         scroll_max: 0, score_text: '0', empty_result: true, save_failed: false });
       expect(settlement.result_context).toMatchObject({ reason: 'finished', score: 0, fragment_count: 0, chest_count: 0 });
@@ -105,8 +103,8 @@ for (const mode of ['jelly', 'word_jelly']) {
         window.finishSettlementObserver.disconnect();
         return window.finishSettlementFrames;
       });
-      expect(frames.every(frame => !frame.result?.visible && !frame.celebration),
-        'Neither a standalone result page nor a celebration flashes during the transition').toBe(true);
+      expect(frames.every(frame => !frame.result?.visible),
+        'A standalone result page never flashes during the transition').toBe(true);
       await info.attach('finish-settlement-state.json', {
         body: JSON.stringify({ mode, pointer, viewport, ended, settlement, frames }, null, 2), contentType: 'application/json'
       });

@@ -35,7 +35,7 @@ function expectPreviewColumns(before, after, mode) {
 }
 
 function availablePair(state, mode) {
-  const tiles = state.tiles.filter(tile => tile.visible && tile.settled && (mode === 'jelly' || tile.mass === 1));
+  const tiles = state.tiles.filter(tile => tile.visible && tile.settled && tile.mass === 1);
   const pairs = [];
   for (const source of tiles) for (const target of tiles) {
     if (source.id === target.id) continue;
@@ -82,8 +82,7 @@ async function observeCycles(page) {
 }
 
 for (const { mode, initial, reduction, batch } of [
-  { mode: 'word_jelly', initial: 20, reduction: 2, batch: 5 },
-  { mode: 'jelly', initial: 10, reduction: 1, batch: 4 }
+  { mode: 'word_jelly', initial: 20, reduction: 2, batch: 5 }
 ]) {
   test(`${mode} difficulty preserves the current timer and gives the next faster packet a full cycle`, async ({ page }, info) => {
     test.setTimeout(150000);

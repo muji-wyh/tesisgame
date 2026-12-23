@@ -72,7 +72,7 @@ func make_app(mode: String):
 	await settle()
 	app.audio.set_muted(true)
 	app.set_reduced_motion(true)
-	for node in [app, app._jelly, app._word_jelly, app._round_celebration, app._jelly_rewards]:
+	for node in [app, app._word_jelly, app._jelly_rewards]:
 		node.set_process(false)
 	check(app._jelly_rewards.connect_storage(storage), mode + ": settlement uses the real reward persistence adapter")
 	check(app.new_round(51, false, "", mode, "", false), mode + ": a seeded board starts through GameUI")
@@ -138,7 +138,7 @@ func check_modal(app, mode: String, chests: int, reason: String = "danger") -> v
 	check(app._jelly_rewards_shown and room.is_visible_in_tree() and modal.is_ancestor_of(room)
 		and view.is_visible_in_tree() and not view.snapshot().result.visible and view.snapshot().result.retired,
 		mode + ": settlement stays inside the overlay above the frozen board")
-	check(not app._round_celebration.is_active() and room._heading.text == ("You earned a chest!" if chests > 0 else title)
+	check(room._heading.text == ("You earned a chest!" if chests > 0 else title)
 		and room.snapshot().result_context == app._round_result,
 		mode + ": interactive settlement keeps its actual round totals")
 	check(int(app._round_result.chest_count) == chests and room._cards.size() == chests,
@@ -284,7 +284,7 @@ func check_earned_result(mode: String, reason: String) -> void:
 	storage.reward_writable = true
 	room.retry_save()
 	await settle()
-	check(not room._save_failed and room.has_pending() and not app._round_celebration.is_active(),
+	check(not room._save_failed and room.has_pending(),
 		mode + ": Retry save preserves the earned chest without replaying an entrance")
 	check_modal(app, mode, 1, reason)
 	await check_keyboard(app, mode + " earned chest")
@@ -376,7 +376,7 @@ func complete_transition(app, mode: String, reason: String) -> void:
 func _run() -> void:
 	root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
 	root.size = Vector2i(393, 852)
-	for mode: String in ["jelly", "word_jelly"]:
+	for mode: String in ["word_jelly"]:
 		for reason: String in ["danger", "finished"]:
 			await check_zero_result(mode, reason)
 			await check_earned_result(mode, reason)

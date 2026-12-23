@@ -36,48 +36,19 @@ func _breakdown(value: Dictionary, quote: Dictionary, label: String) -> void:
 
 
 func _room_result(app, tier: int):
-	var room = app._pop_rewards if app._mode_id == "pop" else app._jelly_rewards
+	var room = app._jelly_rewards
 	check(room.connect_storage(app.get_meta("coin_test_storage")), "The completed room shares isolated durable storage")
-	var view = app._pop if app._mode_id == "pop" else app._active_jelly()
+	var view = app._active_jelly()
 	view.game.phase = "finished"
 	app._round_result = {"mode": app._mode_id, "score": 24, "chest_count": 1, "chest_tier": tier}
-	check(app._save_pop_round_reward() if app._mode_id == "pop" else app._save_jelly_round_reward(),
+	check(app._save_jelly_round_reward(),
 		"GameUI saves the final chest under its actual completed round identity")
-	if app._mode_id == "pop":
-		app._pop_rewards_shown = true
-	else:
-		app._jelly_rewards_shown = true
+	app._jelly_rewards_shown = true
 	room.set_result_context(app._round_result, room._configured_id)
 	app._refresh()
 	room.resume()
 	await settle()
 	return room
-
-
-func _single_quote(mode: String, action: String = "open") -> void:
-	var app = await make_app(mode)
-	_set_level(app, 99)
-	finish_single(app)
-	var tier: int = 6 if mode == "memory" else 1
-	var id: String = app._single_chest_receipt()
-	var quote: Dictionary = _quote(app, id, tier, 99)
-	check(app.coin_wallet.balance == 0 and not app._single_result.snapshot().coin_breakdown.visible,
-		mode + ": presentation reserves the quote without payment or replacing the hold instruction")
-	_set_level(app, 0)
-	app._refresh()
-	if action == "open":
-		open_single(app)
-		check_arrival(app, tier * 99)
-		_breakdown(app._single_result.snapshot().coin_breakdown, quote, mode)
-		app._on_chest_opened()
-	else:
-		var button = app._single_result.home_button if action == "home" else app._single_result.replay_button
-		button.pressed.emit()
-		check(not app._settlement_dialog_open() and app.coin_wallet.balance == tier * 99,
-			mode + ": " + action + " claims the unopened chest using its frozen quote")
-	check(app.coin_wallet.balance == tier * 99 and app.coin_wallet.chest_reward(id) == quote,
-		mode + ": stale opening callbacks neither reprice nor repeat the reward")
-	await dispose(app)
 
 
 func _room_quote(mode: String, action: String) -> void:
@@ -125,13 +96,10 @@ func _pending_room_reload(mode: String) -> void:
 	await dispose(app)
 	app = await make_app(mode, storage)
 	_set_level(app, 99)
-	room = app._pop_rewards if mode == "pop" else app._jelly_rewards
+	room = app._jelly_rewards
 	check(room.connect_storage(storage) and room.configure_saved(app.data.chests, false),
 		mode + ": a new app restores the saved unopened reward room")
-	if mode == "pop":
-		app._pop_rewards_shown = true
-	else:
-		app._jelly_rewards_shown = true
+	app._jelly_rewards_shown = true
 	app._refresh()
 	room.resume()
 	check(room._cards[0].reward_id == id and app.coin_wallet.balance == 0
@@ -144,32 +112,8 @@ func _pending_room_reload(mode: String) -> void:
 	await dispose(app)
 
 
-func _single_retry(mode: String, fail_coins: bool) -> void:
-	var app = await make_app(mode)
-	_set_level(app, 20)
-	finish_single(app)
-	var tier: int = 6 if mode == "memory" else 1
-	var id: String = app._single_chest_receipt()
-	var quote: Dictionary = _quote(app, id, tier, 20)
-	var storage = app.get_meta("coin_test_storage")
-	storage.coin_writable = not fail_coins
-	storage.medal_writable = fail_coins
-	open_single(app)
-	check(app._save_error and app.coin_wallet.balance == (0 if fail_coins else tier * 80),
-		mode + ": a failed single-chest save retains the exact committed portion")
-	_set_level(app, 99)
-	storage.coin_writable = true
-	storage.medal_writable = true
-	app._single_result.retry_button.pressed.emit()
-	check(not app._save_error and app.coin_wallet.balance == tier * 80
-		and app.coin_wallet.chest_reward(id) == quote,
-		mode + ": the real Retry button completes its original quote after a level change")
-	_breakdown(app._single_result.snapshot().coin_breakdown, quote, mode + " retry")
-	await dispose(app)
-
-
 func _room_retry(fail_coins: bool) -> void:
-	var app = await make_app("jelly")
+	var app = await make_app("word_jelly")
 	_set_level(app, 20)
 	var room = await _room_result(app, 3)
 	var storage = app.get_meta("coin_test_storage")
@@ -196,14 +140,14 @@ func _room_retry(fail_coins: bool) -> void:
 
 
 func _reservation_retry() -> void:
-	var app = await make_app("pop")
+	var app = await make_app("word_jelly")
 	_set_level(app, 20)
 	var storage = app.get_meta("coin_test_storage")
-	var room = app._pop_rewards
-	check(room.connect_storage(storage), "The pending Pop chest uses isolated reward storage")
+	var room = app._jelly_rewards
+	check(room.connect_storage(storage), "The pending Jelly Words chest uses isolated reward storage")
 	storage.coin_writable = false
 	room.configure("pip-quote-save-failure", 1, "spring", app.data.chests, false, 1)
-	app._pop_rewards_shown = true
+	app._jelly_rewards_shown = true
 	app._refresh()
 	room.resume()
 	var id: String = room._cards[0].reward_id
@@ -221,33 +165,37 @@ func _reservation_retry() -> void:
 
 func _pair_startup_retry() -> void:
 	var storage := Storage.new()
-	var app = await make_app("memory", storage)
+	var app = await make_app("word_jelly", storage)
 	_set_level(app, 99)
-	finish_single(app)
-	var id: String = app._single_chest_receipt()
+	var round_id: String = "legacy-memory-lv99"
+	var id: String = "pair:memory:" + round_id
+	check(not app.medal_progress.begin_memory_round(round_id).is_empty()
+		and app.medal_progress.finish_memory_round(round_id, 6, "spring"),
+		"Seed a historical Memory chest earned at Lv99")
+	check(app._reserve_chest_reward(id, 6).ok, "Freeze the Lv99 quote for the historical chest")
 	var quote: Dictionary = _quote(app, id, 6, 99)
 	await dispose(app)
 	storage.coin_writable = false
-	app = await make_app("phrase", storage)
+	app = await make_app("word_jelly", storage)
 	check(app._save_error and not app._progress_ready and app.coin_wallet.balance == 0,
-		"Startup retains the quoted Memory chest when its coin credit cannot save")
+		"Startup retains the quoted legacy chest when its coin credit cannot save")
 	storage.coin_writable = true
 	app._storage_retry_button.pressed.emit()
 	check(app._progress_ready and not app._save_error and app.coin_wallet.balance == 594
 		and app.medal_progress.pair_round("memory").settled and app.coin_wallet.chest_reward(id) == quote,
 		"Startup Retry pays the saved Lv99 quote even with the new app's Lv0 growth")
 	await dispose(app)
-	app = await make_app("phrase", storage)
+	app = await make_app("word_jelly", storage)
 	check(app.coin_wallet.balance == 594 and app.coin_wallet.chest_reward(id) == quote,
 		"A second startup cannot pay the recovered pair chest twice")
 	await dispose(app)
 
 
 func _fixed_payouts() -> void:
-	var app = await make_app("phrase")
+	var app = await make_app("word_jelly")
 	_set_level(app, 99)
-	var fixed: Dictionary = app._credit_coins("professional-or-collection", 2)
-	check(fixed.ok and fixed.amount == 100 and app.coin_wallet.chest_reward("professional-or-collection").is_empty(),
+	var fixed: Dictionary = app._credit_coins("non-chest-collection", 2)
+	check(fixed.ok and fixed.amount == 100 and app.coin_wallet.chest_reward("non-chest-collection").is_empty(),
 		"The shared non-chest callback keeps its original tier payout at Lv99")
 	check(app.coin_wallet.credit_amount("combo", 12).ok and app.coin_wallet.balance == 112,
 		"Arbitrary combo coin receipts do not receive a chest bonus")
@@ -260,14 +208,14 @@ func _fixed_payouts() -> void:
 
 
 func _unready_growth_retry() -> void:
-	var app = await make_app("pop")
+	var app = await make_app("word_jelly")
 	_set_level(app, 20)
 	var saved_growth: String = FileAccess.get_file_as_string(app.growth._path)
 	var broken := FileAccess.open(app.growth._path, FileAccess.WRITE)
 	broken.store_string("unreadable growth fixture")
 	broken.close()
 	app.growth.ready = false
-	var id: String = "professional:pending-chest-with-unready-growth"
+	var id: String = "pending-chest-with-unready-growth"
 	var first: Dictionary = app._reserve_chest_reward(id, 1)
 	check(not first.ok and not app.growth.ready and app.coin_wallet.chest_reward(id).is_empty(),
 		"A chest with no known quote waits for unavailable growth instead of silently using Lv0")
@@ -280,7 +228,7 @@ func _unready_growth_retry() -> void:
 	_quote(app, id, 1, 20)
 	var storage = app.get_meta("coin_test_storage")
 	storage.coin_writable = false
-	var draft_id: String = "professional:known-chest-draft"
+	var draft_id: String = "known-chest-draft"
 	var draft: Dictionary = app._reserve_chest_reward(draft_id, 1)
 	check(not draft.ok and draft.reward.get("total", 0) == 80,
 		"A failed quote write retains the known Lv20 draft")
@@ -297,107 +245,18 @@ func _unready_growth_retry() -> void:
 	await dispose(app)
 
 
-func _mixed_quote_and_medal_retry() -> void:
-	var app = await make_app("match")
-	_set_level(app, 20)
-	var storage = app.get_meta("coin_test_storage")
-	for index in range(app.model.lesson_words.size()):
-		if index == app.model.lesson_words.size() - 1:
-			check(app.model.chest_earned, "Match earned its chest before the final pair's storage interruption")
-			storage.medal_writable = false
-			storage.coin_writable = false
-		var word: Dictionary = app.model.lesson_words[index]
-		app.cards[str(word.id) + ":word"].pressed.emit()
-		app.cards[str(word.id) + ":image"].pressed.emit()
-		app.feedback_timer.stop()
-		app._continue_match()
-	check(app.model.phase == "won" and app._pair_save_failed and app._chest_quote_failed and app._save_error,
-		"A final Match pair can leave both its medal completion and chest quote waiting to save")
-	Fixture.finish_celebration(app)
-	check(app._single_result.retry_button.is_visible_in_tree(),
-		"The midround chest reveal finishes before the real modal Retry control is used")
-	storage.coin_writable = true
-	app._single_result.retry_button.pressed.emit()
-	check(not app._chest_quote_failed and app._pair_save_failed and app._save_error
-		and app._single_result.retry_button.is_visible_in_tree() and not app._single_result.retry_button.disabled
-		and app._single_result.home_button.disabled and app._single_result.replay_button.disabled,
-		"Recovering only the quote keeps the medal error and Retry action, with departure still blocked")
-	check(app.coin_wallet.balance == 0 and not app.medal_progress.pair_round("match").completed,
-		"Quote-only recovery cannot pay or acknowledge the blocked completed round")
-	_quote(app, app._single_chest_receipt(), 1, 20)
-	storage.medal_writable = true
-	app._single_result.retry_button.pressed.emit()
-	Fixture.finish_celebration(app)
-	check(not app._save_error and not app._pair_save_failed and app.model.chest_state == "closed",
-		"The later medal retry finishes recovery without automatically opening the chest")
-	open_single(app)
-	check(app.coin_wallet.balance == 80, "Opening after both stores recover pays the single original quote")
-	await dispose(app)
-
-
-func _phrase_quote_completion_retry(leave_pending: bool = false) -> void:
-	var app = await make_app("phrase")
-	_set_level(app, 20)
-	var storage = app.get_meta("coin_test_storage")
-	storage.coin_writable = false
-	var view = app._phrase
-	for question in range(3):
-		for id in view.game.current_question().words:
-			for index in range(view.game.options.size()):
-				if view.game.options[index].id == id:
-					view.option_buttons[index].pressed.emit()
-		view.action_button.pressed.emit()
-		view.pip.set_process(false)
-		if question < 2:
-			view.pip._process(view.pip.GAMEPLAY_HAPPY_SECONDS + 0.01)
-			view.action_button.pressed.emit()
-	check(view.completion_pending and app._chest_quote_failed and app._save_error
-		and not app._round_celebration_active() and app.coin_wallet.balance == 0,
-		"Phrase completion waits at its failed quote before the celebration or any payment")
-	storage.coin_writable = true
-	if leave_pending:
-		app._show_mode_menu()
-		check(app._mode_menu_open() and not view.completion_pending and app.coin_wallet.balance == 80,
-			"Home accepts a pending Phrase completion and claims its recovered quote exactly once")
-		_quote(app, app._single_chest_receipt(), 1, 20)
-		await dispose(app)
-		return
-	app._retry_reward_save()
-	check(not app._chest_quote_failed and not app._save_error and view.completion_pending
-		and app._round_celebration_active() and app.coin_wallet.balance == 0,
-		"Quote Retry resumes the pending Phrase celebration without opening or crediting its chest")
-	Fixture.finish_celebration(app)
-	check(not view.completion_pending and app.model.phase == "won" and app.model.chest_state == "closed"
-		and app.coin_wallet.balance == 0 and app.chest_button.is_visible_in_tree(),
-		"The resumed celebration hands off to the real closed chest with no automatic claim")
-	_quote(app, app._single_chest_receipt(), 1, 20)
-	open_single(app)
-	check(app.coin_wallet.balance == 80, "A later deliberate Phrase chest hold pays the recovered quote once")
-	await dispose(app)
-
-
 func _run() -> void:
 	root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
 	root.size = Vector2i(1000, 800)
-	for mode in ["match", "memory", "phrase"]:
-		await _single_quote(mode)
-	await _single_quote("memory", "replay")
-	await _single_quote("phrase", "home")
-	for mode in ["pop", "jelly", "word_jelly"]:
-		await _room_quote(mode, "open")
-		await _room_quote(mode, "replay" if mode != "pop" else "home")
+	await _room_quote("word_jelly", "open")
+	await _room_quote("word_jelly", "replay")
+	await _room_quote("word_jelly", "home")
 	for fail_coins in [true, false]:
 		await _room_retry(fail_coins)
-	for mode in ["pop", "jelly"]:
-		await _pending_room_reload(mode)
-	await _single_retry("memory", true)
-	await _single_retry("phrase", false)
+	await _pending_room_reload("word_jelly")
 	await _reservation_retry()
 	await _pair_startup_retry()
 	await _fixed_payouts()
 	await _unready_growth_retry()
-	await _mixed_quote_and_medal_retry()
-	await _phrase_quote_completion_retry()
-	await _phrase_quote_completion_retry(true)
 	print("Pip chest reward flow: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)

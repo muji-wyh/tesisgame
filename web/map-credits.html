@@ -5,20 +5,37 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pip's world art credits</title>
   <style>
+    :root {
+      color-scheme: light dark;
+      --credits-bg: #faf7ef;
+      --credits-text: #2e261f;
+      --credits-link: #29523f;
+      --credits-border: #dce2d7;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --credits-bg: #152e29;
+        --credits-text: #f4f3e7;
+        --credits-link: #b7d6aa;
+        --credits-border: #4a6559;
+      }
+    }
     /* Hide scrollbar chrome while preserving normal page and control scrolling. */
     * { scrollbar-width: none; -ms-overflow-style: none; }
     *::-webkit-scrollbar { display: none; width: 0; height: 0; }
     html { -webkit-overflow-scrolling: touch; }
-    body { margin: 0; background: #faf7ef; color: #392f26; font: 16px/1.65 system-ui, sans-serif; }
+    body { margin: 0; background: var(--credits-bg); color: var(--credits-text); font: 16px/1.65 system-ui, sans-serif; }
     main { max-width: 720px; margin: auto; padding: 32px 24px 64px; }
     h1 { line-height: 1.2; }
     h2 { margin-top: 32px; font-size: 20px; }
-    a { color: #365b49; text-underline-offset: 3px; }
-    a:focus-visible { outline: 3px solid #365b49; outline-offset: 4px; }
+    a { color: var(--credits-link); text-underline-offset: 3px; }
+    main > a:first-of-type { display: inline-flex; align-items: center; min-height: 44px; padding: 4px 0; font-weight: 700; }
+    a:focus-visible { outline: 3px solid var(--credits-link); outline-offset: 4px; border-radius: 4px; }
+    summary:focus-visible { outline: 3px solid var(--credits-link); outline-offset: 4px; border-radius: 4px; }
     .artwork-list { padding-left: 24px; }
     .artwork-list li { margin: 0 0 24px; overflow-wrap: anywhere; }
     .artwork-list p { margin: 6px 0; }
-    summary { cursor: pointer; }
+    summary { cursor: pointer; display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
   </style>
 </head>
 <body>
@@ -30,9 +47,9 @@
     <p>Unmodified <a href="https://github.com/twitter/twemoji/tree/v14.0.2">Twemoji 14.0.2</a>
       illustrations by Twitter, Inc. and other contributors, licensed under
       <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, appear in
-      game choices and the Voice Pop welcome screen.</p>
+      game choices.</p>
     <h2>Jelly garden</h2>
-    <p>The layered backgrounds in Jelly Match and Jelly Words use eight original
+    <p>The layered backgrounds in Jelly Words use eight original
       illustrations from Background Elements Remastered 1.0 by
       <a href="https://kenney.nl/">Kenney</a>, licensed under
       <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>.
@@ -126,19 +143,6 @@
         OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
         SOFTWARE.</p>
     </details>
-    <h2>Professional English career previews</h2>
-    <p>The static career pictures on Home use acquired models by
-      <a href="https://kenney.nl/assets">Kenney</a> and original unbranded models from
-      <a href="https://www.innerscene.com/tools/library">Innerscene</a>, under
-      <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>.
-      The Legal &amp; Paralegal room also uses Perhelion's
-      <a href="https://commons.wikimedia.org/wiki/File:Balanced_scale_of_Justice.svg">Balanced scale of Justice</a>
-      wall illustration under CC0 1.0.
-      Scene composition, placement, lighting and camera framing are authored for this game.
-      These pictures introduce the careers; individual vocabulary illustrations and complete
-      game themes are prepared separately.</p>
-    <p>The <a href="https://github.com/muji-wyh/tesisgame/blob/main/docs/assets/professional-themes.json">career preview source manifest</a>
-      records each model's creator, source, license and adaptation.</p>
     <h2>Vocabulary picture library</h2>
     <p>Vocabulary cards combine <a href="https://github.com/microsoft/fluentui-emoji/tree/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc">Microsoft Fluent Emoji</a>
       illustrations by Microsoft Corporation under the MIT License, Blender renders of

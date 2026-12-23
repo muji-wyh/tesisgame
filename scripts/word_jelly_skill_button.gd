@@ -43,7 +43,6 @@ func set_skill_state(state: Dictionary, accent: Color, steady: bool = false) -> 
 	_ready = bool(state.get("ready", false))
 	_skill_name = str(state.get("name", "Starburst"))
 	var pct: int = roundi(_energy)
-	tooltip_text = "%s (%d%%) — Press E when ready" % [_skill_name, pct]
 	set("accessibility_name", "%s. %d percent charged.%s" % [
 		_skill_name, pct, " Ready! Activate to trigger." if _ready else ""])
 	queue_redraw()

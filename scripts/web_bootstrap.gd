@@ -3,10 +3,10 @@ extends Node
 # Load dependencies before their users so each script compiles in its own frame.
 # Retain them until the main scene owns the preloads; the resource cache is weak.
 const SCRIPTS := [
-	"game_data", "ui_style", "icon_button", "game_model", "word_play", "card_motion", "word_card", "chest_sound_bank", "game_audio",
+	"game_data", "ui_style", "icon_button", "game_model", "chest_sound_bank", "game_audio",
 	"chest_feel", "chest_view", "medal_progress", "pip_outfits", "duck_mascot",
-	"scroll_momentum", "result_scroll", "review_scroll", "memory_game_model", "memory_garden",
-	"growth_state", "voice_pop_model", "voice_pop", "game_ui"
+	"scroll_momentum", "result_scroll", "review_scroll",
+	"growth_state", "game_ui"
 ]
 
 

@@ -24,7 +24,7 @@ test('the default plan runs every Godot and Node test file exactly once', () => 
 });
 
 test('overlapping selections do not repeat suites and vocabulary keeps its fixed frame rate', () => {
-  assert.deepEqual(createPlan(['all', 'chest-charge', 'voice-pop', 'pip-audio', 'all']), createPlan());
+  assert.deepEqual(createPlan(['all', 'chest-charge', 'word-jelly', 'pip-audio', 'all']), createPlan());
   const plan = createPlan(['ages']);
   assert.deepEqual(plan.godot.find(suite => suite.file.endsWith('/vocabulary_layout_tests.gd')).options,
     ['--fixed-fps', '60']);
@@ -62,7 +62,7 @@ test('the CLI lists the plan, rejects unknown groups and propagates engine start
   assert.match(invalid.stderr, /Unknown test group: missing-group/);
   assert.equal(invalid.stdout, '');
 
-  const failed = spawnSync(process.execPath, [runner, 'cards'], options);
+  const failed = spawnSync(process.execPath, [runner, 'pip-audio'], options);
   assert.equal(failed.status, 1);
   assert.match(failed.stderr, /Could not run Godot/);
   assert.doesNotMatch(failed.stdout, /Passed \d+ Godot suites/);

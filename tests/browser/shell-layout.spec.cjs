@@ -13,11 +13,6 @@ async function openShell(page) {
     .replace('$GODOT_CONFIG', JSON.stringify(config));
   await page.addInitScript(() => {
     localStorage.setItem('pipAndWords.presentation.v1', JSON.stringify({ muted: true }));
-    window.SpeechRecognition = class {
-      constructor() { window.shellSpeech = this; }
-      start() { setTimeout(() => this.onstart?.(), 0); }
-      abort() { setTimeout(() => this.onend?.(), 0); }
-    };
   });
   await page.route('**/shell-layout-test', route => route.fulfill({ contentType: 'text/html', body: shell }));
   await page.route('**/shell-review-engine.js', route => route.fulfill({ contentType: 'application/javascript', body: `
@@ -41,7 +36,7 @@ async function expectNoOverflow(page) {
 
 for (const viewport of [{ width: 1473, height: 1175 }, { width: 390, height: 844 },
   { width: 320, height: 568 }, { width: 568, height: 320 }, { width: 320, height: 320 }]) {
-  test(`maintained loading, recovery and speech remain readable at ${viewport.width}x${viewport.height}`, async ({ page }, testInfo) => {
+  test(`maintained loading and recovery remain readable at ${viewport.width}x${viewport.height}`, async ({ page }, testInfo) => {
     await page.setViewportSize(viewport);
     await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' });
     await page.clock.install({ time: new Date('2026-10-20T00:00:00Z') });
@@ -67,35 +62,6 @@ for (const viewport of [{ width: 1473, height: 1175 }, { width: 390, height: 844
     await page.screenshot({ path: testInfo.outputPath('ready.png'), scale: 'css' });
     await page.locator('#enter-game').click();
     await expect(page.locator('#status')).toBeHidden();
-    await page.evaluate(({ width, height }) => {
-      const panelWidth = Math.min(width - 32, 760);
-      window.wordBuddiesHost.speechBounds((width - panelWidth) / 2 / width, 24 / height, panelWidth / width, 112 / height);
-      window.wordBuddiesHost.speechMode(true);
-    }, viewport);
-    await page.clock.runFor(20);
-    await expect(page.locator('#speech-panel')).toHaveAttribute('data-state', 'listening');
-    await page.evaluate(() => {
-      document.getElementById('speech-transcript').textContent = 'I see a friendly little duck beside a bright red rocket and a cheerful turtle';
-    });
-    const privacy = await page.locator('#speech-notice').evaluate(element => ({
-      font: parseFloat(getComputedStyle(element).fontSize),
-      fits: element.scrollHeight <= element.clientHeight + 1,
-      bottom: element.getBoundingClientRect().bottom,
-      panelBottom: document.getElementById('speech-panel').getBoundingClientRect().bottom
-    }));
-    expect(privacy.font).toBeGreaterThanOrEqual(12);
-    expect(privacy.fits).toBe(true);
-    expect(privacy.bottom).toBeLessThanOrEqual(privacy.panelBottom);
-    await page.evaluate(() => window.shellSpeech.onerror?.({ error: 'not-allowed' }));
-    await expect(page.locator('#speech-panel')).toHaveAttribute('data-state', 'error');
-    const recovery = await page.locator('#speech-status').evaluate(element => ({
-      bottom: element.getBoundingClientRect().bottom,
-      bubbleBottom: element.closest('.speech-bubble').getBoundingClientRect().bottom,
-      privacyTop: document.getElementById('speech-notice').getBoundingClientRect().top
-    }));
-    expect(recovery.bottom, 'The complete microphone recovery instruction is visible.').toBeLessThanOrEqual(recovery.bubbleBottom + 1);
-    expect(recovery.bottom).toBeLessThanOrEqual(recovery.privacyTop);
-    await page.screenshot({ path: testInfo.outputPath('speech-recovery.png'), scale: 'css' });
     await page.evaluate(() => window.wordBuddiesHost.fail('The game could not start. Check your connection and try again.'));
     await expect(page.locator('#retry')).toBeVisible();
     await expect(page.locator('#retry')).toBeFocused();

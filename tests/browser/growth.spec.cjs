@@ -1,8 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const words = require('../../words.json');
-const { openGame, enterGame, metrics, tap, rendered, chooseMode, discoverMatchCards,
-  boardPoint, pipHeaderRect } = require('./game-ui.cjs');
-const { startObservation, startMatching, memoryCardTap } = require('./memory-flow.cjs');
+const { openGame, enterGame, metrics, tap, rendered, chooseMode,
+  pipHeaderRect } = require('./game-ui.cjs');
 
 const KEY = 'growWithPip.growth.v1';
 const MASTERY_STREAK = 3;
@@ -11,7 +10,6 @@ const GROWTH_BAR_RATIO_TOLERANCE = 0.01 / 100 / 2 + 1e-12;
 const cohort = words.filter(word => word.min_age === 3);
 const growth = page => page.locator('#growth-status').evaluate(node => JSON.parse(node.dataset.snapshot || '{}'));
 const view = page => page.locator('#growth-status').evaluate(node => JSON.parse(node.dataset.view || '{}'));
-const phrase = page => page.locator('#game-status').evaluate(node => JSON.parse(node.dataset.phrase || '{}'));
 
 async function seedRecord(page, record) {
   await page.addInitScript(({ key, record }) => {
@@ -33,39 +31,14 @@ async function seedCurrentState(page, { level = 0, age = 0, streaks = {}, master
 
 async function press(page, control) {
   expect(control?.visible).toBe(true);
-  if (control.word_id) control = await revealOption(page, control.word_id);
   const [x, y, width, height] = control.rect;
   await tap(page, x + width / 2, y + height / 2);
   await rendered(page);
 }
 
-async function revealOption(page, id) {
-  for (let attempt = 0; attempt < 24; attempt++) {
-    const state = await phrase(page), option = state.options.find(item => item.word_id === id);
-    const [x, , width] = option.rect, [left, top, bankWidth, bankHeight] = state.bank.rect;
-    if (x >= left - 0.5 && x + width <= left + bankWidth + 0.5) return option;
-    const direction = x < left ? -1 : 1, bounds = await metrics(page);
-    const centerX = bounds.x + (left + bankWidth / 2) * bounds.scale;
-    const centerY = bounds.y + (top + bankHeight / 2) * bounds.scale;
-    await page.mouse.move(centerX, centerY);
-    if (page.context().browser().browserType().name() === 'webkit') {
-      await page.mouse.down();
-      try { await page.mouse.move(centerX - direction * 80, centerY, { steps: 6 }); }
-      finally { await page.mouse.up(); }
-    } else await page.mouse.wheel(0, direction * 80);
-    await rendered(page);
-  }
-  throw new Error(`Could not reveal phrase option ${id}`);
-}
-
 async function pressNamed(page, name) {
   await expect.poll(async () => (await view(page)).controls?.some(control => control.name === name)).toBe(true);
   await press(page, (await view(page)).controls.find(control => control.name === name));
-}
-
-async function matchTap(page, card) {
-  const point = boardPoint(await metrics(page), card.index);
-  await tap(page, point.x, point.y);
 }
 
 async function expectHeaderBadge(page) {
@@ -178,14 +151,10 @@ test('partial growth remains accessible in every mode on desktop, narrow, and sh
   await seedLegacyCohort(page, 3, Object.fromEntries(mastered.map(word => [word.id, 6])));
   const errors = await openGame(page);
   const cases = [
-    { mode: 'match', width: 1366, height: 768 },
-    { mode: 'memory', width: 390, height: 844 },
-    { mode: 'phrase', width: 320, height: 640 },
-    { mode: 'pop', width: 844, height: 390 },
-    { mode: 'jelly', width: 1366, height: 768 },
-    { mode: 'jelly', width: 390, height: 844 },
-    { mode: 'jelly', width: 844, height: 390 },
-    { mode: 'match', width: 320, height: 568 }
+    { mode: 'word_jelly', width: 1366, height: 768 },
+    { mode: 'word_jelly', width: 390, height: 844 },
+    { mode: 'word_jelly', width: 844, height: 390 },
+    { mode: 'word_jelly', width: 320, height: 568 }
   ];
   for (const item of cases) {
     await page.setViewportSize({ width: item.width, height: item.height });
@@ -210,99 +179,12 @@ test('partial growth remains accessible in every mode on desktop, narrow, and sh
   expect(errors).toEqual([]);
 });
 
-test('real Match and Memory answers persist shared streaks while peek is neutral', async ({ page }) => {
-  test.setTimeout(150000);
-  await seedLegacyCohort(page, 3, Object.fromEntries(cohort.map(word => [word.id, 2])));
-  const errors = await openGame(page);
-  const cards = await discoverMatchCards(page);
-  const picture = cards.find(card => card.kind === 'Picture');
-  const wrong = cards.find(card => card.kind === 'Word' && card.word !== picture.word);
-  await matchTap(page, picture);
-  await matchTap(page, wrong);
-  await expect.poll(async () => (await growth(page)).streaks[picture.word] || 0).toBe(0);
-  expect((await growth(page)).streaks[wrong.word] || 0).toBe(0);
-  await expect(page.locator('#game-status')).toContainText('Find 5 word–picture pairs.');
-  await matchTap(page, picture);
-  await matchTap(page, cards.find(card => card.word === picture.word && card.kind === 'Word'));
-  await expect.poll(async () => (await growth(page)).streaks[picture.word]).toBe(1);
-  await chooseMode(page, 'memory');
-  const before = (await growth(page)).streaks;
-  const memory = await startObservation(page);
-  expect((await growth(page)).streaks).toEqual(before);
-  await startMatching(page);
-  expect((await growth(page)).streaks).toEqual(before);
-  const target = memory[0].word;
-  for (const card of memory.filter(card => card.word === target)) {
-    await memoryCardTap(page, card.index);
-  }
-  await expect.poll(async () => (await growth(page)).streaks[target]).toBe((before[target] || 0) + 1);
-  const saved = (await growth(page)).streaks;
-  await page.reload();
-  await enterGame(page);
-  await expect.poll(async () => (await growth(page)).streaks).toEqual(saved);
-  expect(errors).toEqual([]);
-});
-
-test('Phrase Builder credits all target words after correction and keeps unused distractors neutral', async ({ page }) => {
-  await seedLegacyCohort(page, 3, Object.fromEntries(cohort.map(word => [word.id, 2])));
-  const errors = await openGame(page, { mode: 'phrase' });
-  await expect.poll(async () => (await phrase(page)).phase).toBe('building');
-  const initial = await phrase(page);
-  const target = initial.target_ids;
-  const distractor = initial.options.find(option => !target.includes(option.word_id));
-  expect(distractor).toBeTruthy();
-  for (const id of [...target.slice(0, -1), distractor.word_id]) {
-    await press(page, (await phrase(page)).options.find(option => option.word_id === id));
-  }
-  await press(page, (await phrase(page)).action);
-  await expect.poll(async () => {
-    const state = await growth(page);
-    return target.map(id => state.streaks[id] || 0);
-  }).toEqual(target.map(() => 0));
-  await expect.poll(async () => (await phrase(page)).phase).toBe('building');
-  while ((await phrase(page)).answer.length) await press(page, (await phrase(page)).answers[0]);
-  for (const id of target) await press(page, (await phrase(page)).options.find(option => option.word_id === id));
-  await press(page, (await phrase(page)).action);
-  await expect.poll(async () => {
-    const state = await growth(page);
-    return target.map(id => state.streaks[id] || 0);
-  }).toEqual(target.map(() => 1));
-  expect((await growth(page)).streaks[distractor.word_id] || 0).toBe(0);
-  const unused = initial.options.find(option => !target.includes(option.word_id) && option.word_id !== distractor.word_id);
-  if (unused) expect((await growth(page)).streaks[unused.word_id]).toBe(2);
-  expect(errors).toEqual([]);
-});
-
-test('the first mastered word earns Lv1 and two more earn Lv2 while Pip remains a baby', async ({ page }) => {
-  await seedCurrentState(page, { streaks: Object.fromEntries(cohort.map(word => [word.id, MASTERY_STREAK - 1])) });
-  const errors = await openGame(page);
-  const cards = await discoverMatchCards(page);
-  const targets = [...new Set(cards.map(card => card.word))].slice(0, 3);
-  expect(targets).toHaveLength(3);
-  for (const [index, word] of targets.entries()) {
-    for (const card of cards.filter(card => card.word === word)) await matchTap(page, card);
-    await expect.poll(async () => (await growth(page)).lifetime_mastered).toBe(index + 1);
-    const current = await growth(page);
-    expect(current.level).toBe(index === 2 ? 2 : 1);
-    expect(current.age).toBe(0);
-    expect(current.learning_age).toBe(3);
-    expect(current.streaks[word]).toBe(MASTERY_STREAK);
-    await expectHeaderBadge(page);
-  }
-  await page.reload();
-  await enterGame(page);
-  await expect.poll(async () => (await growth(page)).level).toBe(2);
-  expect((await growth(page)).age).toBe(0);
-  expect((await growth(page)).lifetime_mastered).toBe(3);
-  expect(errors).toEqual([]);
-});
-
 test('existing six-answer saves adopt three-answer mastery without losing earned words or receipts', async ({ page }) => {
   const ids = cohort.slice(0, 6).map(word => word.id);
   const streaks = Object.fromEntries(ids.map((id, index) => [id, [3, 4, 5, 6, 2, 0][index]]));
   const masteredWords = [ids[3], ids[5]], receipt = 'previous-round:accepted-answer';
   await seedRecord(page, `[growth]\nversion=2\nlevel=1\nage=0\nstreaks=${JSON.stringify(streaks)}\nmastered_words=${JSON.stringify(masteredWords)}\nreceipts=["${receipt}"]\n`);
-  const errors = await openGame(page);
+  const errors = await openGame(page, { mode: 'word_jelly' });
   const current = await growth(page);
   expect(ids.slice(0, 4).map(id => current.streaks[id])).toEqual([3, 3, 3, 3]);
   expect(current.streaks[ids[4]]).toBe(2);
@@ -315,92 +197,11 @@ test('existing six-answer saves adopt three-answer mastery without losing earned
   expect(saved).toMatch(/version=4/);
   expect(saved).toContain(receipt);
   await page.reload();
-  await enterGame(page);
+  await enterGame(page, { mode: 'word_jelly' });
   const restored = await growth(page);
   expect(restored.streaks).toEqual(current.streaks);
   expect(restored.lifetime_mastered).toBe(5);
   expect(restored.level).toBe(3);
   expect(await page.evaluate(key => localStorage.getItem(key), KEY)).toBe(saved);
   expect(errors).toEqual([]);
-});
-
-test('mastering the complete age 3 cohort grows Pip while independent Lv progress survives a reload', async ({ page }, info) => {
-  const streaks = Object.fromEntries(cohort.map(word => [word.id, word.id === 'apple' ? MASTERY_STREAK - 1 : 6]));
-  await seedLegacyCohort(page, 3, streaks);
-  const errors = await openGame(page);
-  const before = await expectHeaderBadge(page);
-  expect(before.state.mastered).toBe(cohort.length - 1);
-  expect(before.state.lifetime_mastered).toBe(79);
-  expect(before.state.level).toBe(19);
-  expect(before.state.age).toBe(0);
-  expect(Math.abs(before.bar.value / before.bar.max_value - 1 / 7)).toBeLessThanOrEqual(GROWTH_BAR_RATIO_TOLERANCE);
-  expect(await page.evaluate(key => localStorage.getItem(key), KEY)).toMatch(/version=4/);
-  const cards = await discoverMatchCards(page);
-  const target = cards[0].word;
-  const pair = cards.filter(card => card.word === target);
-  expect(pair).toHaveLength(2);
-  // An unmastered word is more likely, not guaranteed, to be dealt. Once the
-  // actual board is known, prime an ordinary shared save with its target as the
-  // last unfinished word. The real answer rebases on that save, as in another tab.
-  const sharedStreaks = Object.fromEntries(cohort.map(word => [word.id,
-    word.id === target ? MASTERY_STREAK - 1 : MASTERY_STREAK]));
-  const masteredWords = cohort.filter(word => word.id !== target).map(word => word.id);
-  expect(masteredWords).toHaveLength(79);
-  const sharedSave = `[growth]\nversion=3\nlevel=19\nage=0\nstreaks=${JSON.stringify(sharedStreaks)}\nmastered_words=${JSON.stringify(masteredWords)}\nreceipts=[]\n`;
-  await page.evaluate(({ key, record }) => localStorage.setItem(key, record), { key: KEY, record: sharedSave });
-  expect(await page.evaluate(key => localStorage.getItem(key), KEY)).toBe(sharedSave);
-  for (const card of pair) await matchTap(page, card);
-  await expect.poll(async () => (await growth(page)).age).toBe(3);
-  const completed = await growth(page);
-  expect(completed.streaks[target]).toBe(MASTERY_STREAK);
-  expect(cohort.every(word => completed.streaks[word.id] === MASTERY_STREAK)).toBe(true);
-  const promoted = await expectHeaderBadge(page);
-  expect(promoted.layout.pip.age).toBe(3);
-  expect(promoted.state.level).toBe(19);
-  expect(promoted.state.learning_age).toBe(4);
-  expect(promoted.state.lifetime_mastered).toBe(80);
-  expect(promoted.state.total).toBe(words.filter(word => word.min_age === 4).length);
-  expect(promoted.state.mastered).toBe(0);
-  expect(Math.abs(promoted.bar.value / promoted.bar.max_value - 2 / 7)).toBeLessThanOrEqual(GROWTH_BAR_RATIO_TOLERANCE);
-  await pressNamed(page, 'GrowthProgressButton');
-  await expect.poll(async () => (await view(page)).catalog?.age_band).toBe('4');
-  await page.screenshot({ path: info.outputPath('age-three-level-nineteen.png'), scale: 'css' });
-  await page.reload();
-  await enterGame(page);
-  await expect.poll(async () => (await growth(page)).age).toBe(3);
-  expect((await growth(page)).level).toBe(19);
-  expect((await growth(page)).learning_age).toBe(4);
-  expect(errors).toEqual([]);
-});
-
-test('two open game tabs preserve each other\'s completed word practice', async ({ page, context }, info) => {
-  test.setTimeout(150000);
-  test.skip(info.project.name !== 'desktop-chromium', 'Cross-tab storage is covered once on desktop.');
-  await seedLegacyCohort(page, 3, Object.fromEntries(cohort.map(word => [word.id, 2])));
-  const errors = await openGame(page);
-  const other = await context.newPage();
-  try {
-    const otherErrors = await openGame(other);
-    await page.bringToFront();
-    const firstCards = await discoverMatchCards(page);
-    await other.bringToFront();
-    const secondCards = await discoverMatchCards(other);
-    const firstWord = firstCards[0].word;
-    const secondWord = secondCards.find(card => card.word !== firstWord).word;
-    await page.bringToFront();
-    for (const card of firstCards.filter(card => card.word === firstWord)) await matchTap(page, card);
-    await expect.poll(async () => (await growth(page)).streaks[firstWord]).toBe(3);
-    await other.bringToFront();
-    for (const card of secondCards.filter(card => card.word === secondWord)) await matchTap(other, card);
-    await expect.poll(async () => (await growth(other)).streaks[secondWord]).toBe(3);
-    expect((await growth(other)).streaks[firstWord]).toBe(3);
-    await page.bringToFront();
-    await page.reload();
-    await enterGame(page);
-    await expect.poll(async () => (await growth(page)).streaks[firstWord]).toBe(3);
-    expect((await growth(page)).streaks[secondWord]).toBe(3);
-    expect([...errors, ...otherErrors]).toEqual([]);
-  } finally {
-    await other.close();
-  }
 });

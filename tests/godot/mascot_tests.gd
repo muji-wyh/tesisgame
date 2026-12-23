@@ -58,7 +58,7 @@ func _run() -> void:
 		var directory := "user://duck-test-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()]
 		DirAccess.make_dir_recursive_absolute(directory)
 		app.medal_progress = load("res://scripts/medal_progress.gd").new(directory + "/medals.cfg", directory + "/legacy.cfg")
-		app._mode_id = "match"
+		app._mode_id = "word_jelly"
 		preload("res://tests/godot/player_flow_fixture.gd").install(app, directory)
 		# Keep this keyboard fixture independent of the inherited pointer position.
 		var pointer := InputEventMouseMotion.new()
@@ -67,58 +67,45 @@ func _run() -> void:
 		root.add_child(app)
 		await process_frame
 		await process_frame
-		preload("res://tests/godot/player_flow_fixture.gd").enter_mode(app, "match")
+		preload("res://tests/godot/player_flow_fixture.gd").enter_mode(app, "word_jelly")
 		await process_frame
 		await process_frame
+		app._word_jelly.set_process(false)
 		app.audio.halt()
 		app._update_duck()
 		check(app.duck.visible and not app.duck.speaking, "The board duck is idle without spoken audio")
 		_check_quiet_side_effects(app, directory)
-		var cards: Array = app.model.cards.duplicate(true)
+		var words_before: Array = app._word_jelly.game._words.duplicate(true)
+		var score_before: int = app._word_jelly.game.score()
 		app.duck.pressed.emit()
-		check(app.model.cards == cards and (app.model.matched_ids.size() / 2) == 0 and app.model.hints_used == 0,
+		check(app._word_jelly.game._words == words_before and app._word_jelly.game.score() == score_before,
 			"Playing Pip's gesture never changes game progress")
 		check(not app._mode_menu_open() and app.duck._growth_action_manual and not app.audio.voice.playing,
 			"The header Pip plays its silent gesture while keeping the current game open")
+		check(not PipAudio.has_pip_resources(app.audio),
+			"Header Pip performs its visual trick without a duck sound")
+		check(app.duck._idle_action in app.duck.age_actions(), "Pip performs its age-specific greeting")
 		app._hide_mode_menu()
-		var playing_phase: String = app.model.phase
-		# Use a persisted chest reservation; chance outcomes have separate coverage.
-		preload("res://tests/godot/player_flow_fixture.gd").earn_pair_chest(app)
-		app.model.phase = "won"
-		app._refresh()
-		preload("res://tests/godot/player_flow_fixture.gd").finish_celebration(app)
-		app._layout()
-		await process_frame
-		await process_frame
 		app.audio.halt()
 		app.duck.settle()
-		app.duck.pressed.emit()
-		check(app.model.cards == cards and (app.model.matched_ids.size() / 2) == 0 and app.model.hints_used == 0,
-			"Playing with the result companion never changes earned game progress")
-		check(not app.audio.voice.playing and not PipAudio.has_pip_resources(app.audio),
-			"Match result Pip performs its visual trick without a duck sound")
-		check(app.duck._idle_action in app.duck.age_actions(), "The result companion performs its age-specific greeting")
-		app.audio.halt()
-		app.duck.settle()
-		app.model.phase = playing_phase
 		app._refresh()
 		app._layout()
 		app.audio.interact(app.model.theme_id, false)
 		app.audio.cue("select")
 		app._update_duck()
 		check(not app.duck.speaking, "Sound effects do not make Pip pretend to speak")
-		app.audio.say("res://" + app.model.cards[0].word.audio)
+		app.audio.say("res://" + str(app._word_jelly.game._words[0].audio))
 		app._update_duck()
 		check(app.audio.voice.playing and app.duck.speaking, "Pip speaks with the actual pronunciation player")
-		var selected: String = app.model.cards[0].id
-		app.cards[selected].grab_focus()
-		app.cards[selected].pressed.emit()
+		app._pause_jelly()
+		await process_frame
+		check(app._jelly_pause_open(), "Pause opens cleanly with the mascot present")
 		var escape := InputEventKey.new()
 		escape.keycode = KEY_ESCAPE
 		escape.pressed = true
 		Input.parse_input_event(escape)
 		await process_frame
-		check(app.model.selected_id.is_empty(), "Escape still cancels a card with the mascot present")
+		check(not app._jelly_pause_open(), "Escape still resumes Jelly Words pause with the mascot present")
 		escape.pressed = false
 		Input.parse_input_event(escape)
 		app._show_collection()
@@ -130,6 +117,7 @@ func _run() -> void:
 		app._update_duck()
 		check(app.duck._idle_action.is_empty() and not app.audio.voice.playing,
 			"A hidden companion cannot start an action or greeting over the word catalog")
+		app.audio.interact(app.model.theme_id)
 		app.on_page_hidden()
 		check(not app.duck.speaking, "Hiding the page silences Pip along with the audio")
 		if app.duck.has_method("set_idle_paused"):
@@ -144,18 +132,12 @@ func _run() -> void:
 			check(not app.duck.is_processing() and app.audio.music.playing and not app.audio.voice.playing,
 				"The catalog keeps its covered companion suspended after foreground recovery")
 		app._hide_collection()
-		app._on_voice_state([true, true, "Listening"])
-		app._update_duck()
-		check(app.duck.is_visible_in_tree() and app.duck.get_parent() == app._header_duck_art_slot
-			and app.duck.tooltip_text.is_empty()
-			and str(app.duck.get("accessibility_name")).ends_with(". Press for a new move."),
-			"Match voice input retains the visible, named Pip gesture without a hover popup")
-		app._stop_voice()
 		app.audio.halt()
 		app._update_duck()
-		check(app.duck.is_visible_in_tree() and not app.duck.speaking
+		check(app.duck.is_visible_in_tree() and app.duck.get_parent() == app._header_duck_art_slot
+			and app.duck.tooltip_text.is_empty() and not app.duck.speaking
 			and str(app.duck.get("accessibility_name")).ends_with(". Press for a new move."),
-			"Leaving voice mode keeps Pip's quiet gesture available")
+			"Returning to gameplay keeps the visible, named Pip gesture without a hover popup")
 		for dimensions in [Vector2i(320, 320), Vector2i(390, 844), Vector2i(844, 390)]:
 			root.size = dimensions
 			await process_frame
@@ -384,8 +366,8 @@ func _check_quiet_side_effects(app, directory: String) -> void:
 
 
 func _quiet_state(app) -> Array:
-	return [app.model.cards.duplicate(true), app.model.phase, (app.model.matched_ids.size() / 2), app.model.mistakes,
-		app.model.hints_used, app.medal_progress.counts.duplicate(true),
+	return [app._word_jelly.game._words.duplicate(true), app._word_jelly.game.phase, app._word_jelly.game.score(),
+		app.medal_progress.counts.duplicate(true),
 		app.growth.snapshot(), app.growth._streaks.duplicate(true)]
 
 

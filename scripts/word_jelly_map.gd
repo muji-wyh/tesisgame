@@ -189,7 +189,6 @@ func _init() -> void:
 	_home = Icons.new()
 	_home.set("symbol", Icons.Symbol.HOME)
 	_home.accessibility_name = "Home. Back to game library"
-	_home.tooltip_text = "Home"
 	add_child(_home)
 	_home.pressed.connect(func() -> void: home_requested.emit())
 	_challenge = Button.new()
@@ -273,7 +272,7 @@ func _init() -> void:
 		button.set_meta("map_stage", number)
 		button.add_theme_font_override("font", Style.HEADING_FONT)
 		button.add_theme_color_override("font_color", Style.INK)
-		button.add_theme_color_override("font_disabled_color", Color("#6d7d7b"))
+		button.add_theme_color_override("font_disabled_color", Style.DISABLED_INK)
 		button.add_theme_color_override("font_hover_color", Style.INK)
 		button.add_theme_color_override("font_pressed_color", Style.GOOD)
 		button.focus_mode = Control.FOCUS_ALL
@@ -343,15 +342,15 @@ func _init() -> void:
 	_frontier_pill = _button("Stage 1", "Return to your current frontier stage")
 	_frontier_pill.name = "BackToFrontier"
 	_frontier_pill.z_index = 4
-	_frontier_pill.focus_mode = Control.FOCUS_NONE
+	_frontier_pill.focus_mode = Control.FOCUS_ALL
 	_frontier_pill.pressed.connect(func() -> void:
 		if _active and not _frontier_pill.disabled:
 			focus_frontier())
 	_frontier_pill.hide()
-	_rpg_pill = _button("Pip Pack", "Open Pip's RPG build, Boss Relics, Quests, and Word Codex")
+	_rpg_pill = _button("Adventurer Pack", "Open Pip's Adventurer Pack: build, relics, quests, and codex")
 	_rpg_pill.name = "JellyRpgEntry"
 	_rpg_pill.z_index = 4
-	_rpg_pill.focus_mode = Control.FOCUS_NONE
+	_rpg_pill.focus_mode = Control.FOCUS_ALL
 	_rpg_pill.pressed.connect(func() -> void:
 		if _active and not _rpg_pill.disabled:
 			rpg_requested.emit())
@@ -365,7 +364,6 @@ func _init() -> void:
 		dot.name = "ChapterJump%d" % (ch_idx + 1)
 		dot.focus_mode = Control.FOCUS_NONE
 		dot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		dot.tooltip_text = "Ch.%d %s" % [ch_idx + 1, Catalog.CHAPTERS[ch_idx]]
 		dot.accessibility_name = "Jump to Chapter %d %s" % [ch_idx + 1, Catalog.CHAPTERS[ch_idx]]
 		dot.pressed.connect(func() -> void: show_chapter(ch_idx + 1))
 		_chapter_rail.add_child(dot)
@@ -456,7 +454,6 @@ func configure(state: Dictionary, reduced_motion: bool = false) -> void:
 		_journey_camera_follow = false
 	_state = state.duplicate(true)
 	_pip.set_growth_age(int(state.get("pip_age", 0)))
-	_pip.set_professional_profile(state.get("pip_profile", {}))
 	_pip.set_reduced_motion(reduced_motion)
 	_pip.set_proactive_allowed(false)
 	var blocked: bool = bool(state.get("loading", false)) or not str(state.get("error", "")).is_empty()
@@ -488,7 +485,6 @@ func configure(state: Dictionary, reduced_motion: bool = false) -> void:
 		if item.boss.visible:
 			item.button.accessibility_name += " Pirate Boss encounter."
 			item.boss.accessibility_name = item.button.accessibility_name
-			item.boss.tooltip_text = "Pirate. Boss in stage %d" % number
 	_challenge.disabled = blocked
 	_challenge.focus_mode = Control.FOCUS_NONE if blocked else Control.FOCUS_ALL
 	_upgrades.disabled = blocked
@@ -504,8 +500,7 @@ func configure(state: Dictionary, reduced_motion: bool = false) -> void:
 		" An upgrade is ready." if affordable else ""]
 	_refresh_chapter_milestones(blocked)
 	_wallet.text = str(int(state.get("coins", 0)))
-	_wallet.tooltip_text = "%s saved coins" % _wallet.text
-	_wallet.set("accessibility_name", _wallet.tooltip_text)
+	_wallet.set("accessibility_name", "%s saved coins" % _wallet.text)
 	_status.text = str(state.get("error", "")) if not str(state.get("error", "")).is_empty() \
 		else "Loading stage %d..." % int(state.get("pending_stage", 0)) if state.get("loading", false) else ""
 	_status.add_theme_color_override("font_color", Style.WRONG if not str(state.get("error", "")).is_empty() else Style.INK)
@@ -758,6 +753,10 @@ func navigation_controls() -> Array[Control]:
 		controls.append(_challenge)
 	if _retry.visible:
 		controls.append(_retry)
+	if _frontier_pill.is_visible_in_tree() and not _frontier_pill.disabled:
+		controls.append(_frontier_pill)
+	if _rpg_pill.is_visible_in_tree() and not _rpg_pill.disabled:
+		controls.append(_rpg_pill)
 	for item: Dictionary in _nodes:
 		if item.button.is_visible_in_tree() and not item.button.disabled:
 			controls.append(item.button)
@@ -1090,20 +1089,21 @@ func _layout() -> void:
 	_frontier_pill.add_theme_stylebox_override("pressed",
 		Style.tactile_pill(Color("#e5f4ea"), Style.GOOD, 18.0, s, 4.0, true))
 	_frontier_pill.add_theme_font_size_override("font_size", ceili(13.0 / s))
-	_frontier_pill.size = Vector2(minf(132.0 / s, width * 0.45), 36.0 / s)
-	_frontier_pill.position = Vector2(left + (width - _frontier_pill.size.x) * 0.5,
-		_scroll.get_rect().end.y - _frontier_pill.size.y - 10.0 / s)
 	var rpg_ready: bool = _state.has("rpg_claimable")
 	var blocked: bool = bool(_state.get("loading", false)) or not str(_state.get("error", "")).is_empty()
 	_rpg_pill.visible = rpg_ready and not blocked and is_visible_in_tree()
 	_rpg_pill.disabled = blocked
+	var pill_h: float = ceilf(44.0 / s)
+	var bottom_y: float = _scroll.get_rect().end.y - pill_h - 10.0 / s
+	var pill_gap: float = 10.0 / s
+	var right_gutter: float = (_chapter_rail.size.x + 12.0 / s) if _chapter_rail.visible and _chapter_rail.position.x < left + width + 4.0 / s else 4.0 / s
 	if rpg_ready:
 		var claims: int = int(_state.get("rpg_claimable", 0))
 		var stance_badge: String = str(_state.get("rpg_stance_badge", "PACK"))
 		_rpg_pill.text = "%s · %d!" % [stance_badge, claims] if claims > 0 else stance_badge
 		_rpg_pill.accessibility_name = "Pip's Adventurer Pack. %s.%s" % [
 			stance_badge, " %d rewards ready to claim." % claims if claims > 0 else ""]
-		Style.action_button(_rpg_pill, Color("#b57622") if claims > 0 else Style.GOOD, claims > 0)
+		Style.action_button(_rpg_pill, Style.AMBER_INK if claims > 0 else Style.GOOD, claims > 0)
 		if claims > 0:
 			_rpg_pill.add_theme_stylebox_override("normal", Style.gold_button_box(s, false, false))
 			_rpg_pill.add_theme_stylebox_override("hover", Style.gold_button_box(s, true, false))
@@ -1111,10 +1111,17 @@ func _layout() -> void:
 			_rpg_pill.add_theme_color_override("font_color", Color("#563812"))
 			_rpg_pill.add_theme_constant_override("outline_size", 0)
 		_rpg_pill.custom_minimum_size = Vector2.ZERO
-		_rpg_pill.add_theme_font_size_override("font_size", ceili(12.5 / s))
-		_rpg_pill.size = Vector2(minf(132.0 / s, width * 0.38), 38.0 / s)
-		_rpg_pill.position = Vector2(left + width - _rpg_pill.size.x - 4.0 / s,
-			_scroll.get_rect().end.y - _rpg_pill.size.y - 10.0 / s)
+		_rpg_pill.add_theme_font_size_override("font_size", ceili((12.0 if narrow else 13.0) / s))
+		var max_rpg_w: float = minf(136.0 / s, (width - right_gutter - pill_gap - 8.0 / s) * 0.46)
+		_rpg_pill.size = Vector2(maxf(88.0 / s, max_rpg_w), pill_h)
+		_rpg_pill.position = Vector2(left + width - _rpg_pill.size.x - right_gutter, bottom_y)
+	var fp_max_w: float = minf(136.0 / s, (width - right_gutter - pill_gap - 8.0 / s) * 0.48)
+	_frontier_pill.size = Vector2(maxf(96.0 / s, fp_max_w), pill_h)
+	var centered_fp_x: float = left + (width - _frontier_pill.size.x) * 0.5
+	if _rpg_pill.visible and centered_fp_x + _frontier_pill.size.x + pill_gap > _rpg_pill.position.x:
+		_frontier_pill.position = Vector2(left + 4.0 / s, bottom_y)
+	else:
+		_frontier_pill.position = Vector2(centered_fp_x, bottom_y)
 	_cache_journey_route()
 	_position_guide()
 	_refresh_locks()
@@ -1386,10 +1393,15 @@ func _layout_chapter_rail(left: float, width: float, s: float) -> void:
 	var gap: float = 6.0 / s
 	var count: int = _chapter_dots.size()
 	var total_h: float = float(count) * dot_h + float(count - 1) * gap
+	var max_rail_h: float = maxf(80.0 / s, _scroll.size.y - 68.0 / s)
+	if total_h > max_rail_h:
+		dot_h = maxf(8.0 / s, (max_rail_h - float(count - 1) * 4.0 / s) / float(count))
+		gap = 4.0 / s
+		total_h = float(count) * dot_h + float(count - 1) * gap
 	var rail_x: float = minf(size.x - rail_w - 6.0 / s, left + width + 10.0 / s)
 	if rail_x + rail_w > size.x - 4.0 / s:
 		rail_x = size.x - rail_w - 6.0 / s
-	var rail_y: float = _scroll.position.y + maxf(10.0 / s, (_scroll.size.y - total_h) * 0.44)
+	var rail_y: float = _scroll.position.y + maxf(8.0 / s, (max_rail_h - total_h) * 0.44)
 	_chapter_rail.position = Vector2(rail_x, rail_y)
 	_chapter_rail.size = Vector2(rail_w, total_h)
 	for i in range(count):
@@ -1713,7 +1725,7 @@ func snapshot() -> Dictionary:
 			"last_stage": (_chapter_index + 1) * STAGES_PER_CHAPTER},
 		"guide": {"visible": _pip.is_visible_in_tree() and _scroll.get_global_rect().intersects(_pip.get_global_rect()),
 			"stage": highest + 1 if highest < 99 else 0,
-			"age": _pip.growth_age, "course_id": str(_pip.professional_profile.get("course_id", "")),
+			"age": _pip.growth_age,
 			"rect": _rect(_pip.get_global_rect()), "presentation": _pip.rest_snapshot(),
 			"journey": _journey_snapshot()},
 		"presentation": {"elapsed": _effect_elapsed, "hovered_stage": _hovered_stage, "pressed_stage": _pressed_stage,

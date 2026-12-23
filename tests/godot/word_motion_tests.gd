@@ -2,10 +2,7 @@ extends SceneTree
 
 const WordArt = preload("res://scripts/word_art.gd")
 const Data = preload("res://scripts/game_data.gd")
-const WordCard = preload("res://scripts/word_card.gd")
-const PhraseView = preload("res://scripts/phrase_game.gd")
 const JellyTile = preload("res://scripts/jelly_tile.gd")
-const PopView = preload("res://scripts/voice_pop.gd")
 const Catalog = preload("res://scripts/age_word_catalog.gd")
 
 var checks := 0
@@ -33,10 +30,7 @@ func _run() -> void:
 	_check_atlases()
 	_check_generated_profiles()
 	_check_clock()
-	_check_memory_card()
-	await _check_phrase()
 	_check_jelly()
-	await _check_pop()
 	await _check_notebook()
 	WordArt.set_reduced_motion(false)
 	print("Animated vocabulary: %d assertions, %d failures" % [checks, failures])
@@ -305,69 +299,6 @@ func _check_clock() -> void:
 	reused.free()
 
 
-func _check_memory_card() -> void:
-	var card := WordCard.new()
-	card.setup({"id": "walk:image", "kind": "image", "word": _word("walk")})
-	root.add_child(card)
-	card.position = Vector2(40, 40)
-	card.size = Vector2(150, 150)
-	card.set_back(Control.new())
-	card.set_face_up(false, false)
-	var atlas := card.picture.texture as AtlasTexture
-	check(atlas != null, "Match and Memory cards use the shared animated word picture")
-	if atlas != null:
-		_reset_clock()
-		WordArt.advance(0.1)
-		check(not card.picture.is_visible_in_tree() and atlas.region.position == Vector2.ZERO,
-			"A concealed Memory card neither reveals nor advances its illustration")
-		card.set_face_up(true, false)
-		WordArt.advance(0.1)
-		check(card.picture.is_visible_in_tree() and atlas.region.position != Vector2.ZERO,
-			"Revealing a Memory card resumes its real word animation")
-		var frame: Rect2 = atlas.region
-		card.set_face_up(false, false)
-		WordArt.advance(0.1)
-		check(not card.picture.is_visible_in_tree() and atlas.region == frame,
-			"Reconcealing the card stops its animation without leaking the answer")
-	card.free()
-
-
-func _check_phrase() -> void:
-	var view := PhraseView.new()
-	root.add_child(view)
-	view.size = Vector2(1000, 650)
-	var option := -1
-	for seed in range(32):
-		if not view.configure(data.words, "3", "spring", seed):
-			break
-		for index in range(view.game.options.size()):
-			if WordArt.CLIPS.has(str(view.game.options[index].id)):
-				option = index
-				break
-		if option >= 0:
-			break
-	check(option >= 0, "A real Phrase Builder word bank includes a reviewed action fixture")
-	if option >= 0:
-		view.set_process(false)
-		var original: Texture2D = view.option_buttons[option].icon
-		check(original is AtlasTexture, "The candidate button displays its animated vocabulary picture")
-		view.option_buttons[option].pressed.emit()
-		check(view.game.answer == [option] and view.answer_buttons[0].icon == original,
-			"Moving a candidate to the answer preserves its shared animation resource")
-		check(not view.option_buttons[option].visible and view.answer_buttons[0].is_visible_in_tree(),
-			"Only the placed answer copy remains visible")
-		if original is AtlasTexture:
-			_reset_clock()
-			WordArt.advance(0.1)
-			check(original.region.position != Vector2.ZERO,
-				"The answer remains bound to playback after its candidate is hidden")
-		view.answer_buttons[0].pressed.emit()
-		check(view.game.answer.is_empty() and view.option_buttons[option].icon == original,
-			"Returning an answer restores the same animated candidate")
-	view.queue_free()
-	await process_frame
-
-
 func _check_jelly() -> void:
 	var tile := JellyTile.new()
 	root.add_child(tile)
@@ -395,40 +326,6 @@ func _check_jelly() -> void:
 		check(tile._picture.visible and tile._label.visible and picture.region != frame,
 			"A fused jelly retains its animated picture alongside the readable word")
 	tile.free()
-
-
-func _check_pop() -> void:
-	var view := PopView.new()
-	root.add_child(view)
-	view.size = Vector2(900, 650)
-	var words: Array = data.words.filter(func(word: Dictionary) -> bool: return WordArt.CLIPS.has(str(word.id)))
-	view.configure(words, false, 71)
-	view.set_listening(true, true, "Listening.")
-	view.set_process(false)
-	view._listening_tick_usec = -1
-	check(not view.game.targets.is_empty(), "Voice Pop starts a real target using reviewed action words")
-	if not view.game.targets.is_empty():
-		var word: Dictionary = view.game.targets[0].word
-		var original: Texture2D = view._textures.get(str(word.id))
-		check(original is AtlasTexture, "Voice Pop's custom drawing uses the animated picture cache")
-		_reset_clock()
-		WordArt.advance(0.1)
-		var frame: Rect2 = original.region if original is AtlasTexture else Rect2()
-		view.receive_transcript(str(word.text))
-		check(view._bursts.size() == 1, "A recognized animated word creates one real slice effect")
-		if not view._bursts.is_empty() and original is AtlasTexture:
-			var frozen := view._bursts[0].picture as AtlasTexture
-			check(frozen != null and frozen != original and frozen.region == frame,
-				"Both slice halves capture an independent copy of the exact impact frame")
-			WordArt.advance(0.1)
-			check(frozen != null and frozen.region == frame and frozen.atlas == original.atlas,
-				"A sliced target preserves its exact pose without duplicating the decoded atlas")
-	view._cache_texture(_word("apple"))
-	WordArt.advance(0.1)
-	check(not view.is_word_art_visible("apple") and not WordArt.cache_snapshot().resident_ids.has("apple"),
-		"Voice Pop cannot animate an old cached word that is absent from its drawn targets")
-	await process_frame
-	view.free()
 
 
 func _check_notebook() -> void:

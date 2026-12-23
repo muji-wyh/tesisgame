@@ -16,7 +16,6 @@ test('the full native Web pack audit owns a bounded dense-asset timeout without 
   assert.match(verification, /verify_web_pack\.gd/);
   assert.match(verification, /--audio-manifest/);
   assert.match(verification, /--vocabulary-manifest/);
-  assert.match(verification, /--professional-domain-proof/);
   assert.match(verification, /\], \{ timeout: 1800000 \}\);/);
   const runner = fs.readFileSync(path.join(__dirname, '..', 'tools', 'run-godot.cjs'), 'utf8');
   assert.match(runner, /timeout = 180000/);
@@ -161,17 +160,17 @@ test('changes to the chest milestone artwork validator reject an older export', 
   assert.throws(() => verifyBuildReceipt(root), /Stale Web build.*prepare-chest-milestone-art\.cjs/);
 });
 
-test('editing or deleting the phrase catalog rejects an older export', t => {
+test('editing or deleting the vocabulary catalog rejects an older export', t => {
   const { root, write, record } = fixture(t);
-  write('phrases.json', '[{"id":"red-apple","text":"red apple"}]');
+  write('words.json', '[{"id":"apple","text":"apple"}]');
   const receipt = record();
-  assert.ok(receipt.sources.some(file => file.path === 'phrases.json'),
-    'The raw phrase catalog participates in the exact source inventory');
-  write('phrases.json', '[{"id":"green-apple","text":"green apple"}]');
-  assert.throws(() => verifyBuildReceipt(root), /Stale Web build.*phrases\.json/);
+  assert.ok(receipt.sources.some(file => file.path === 'words.json'),
+    'The raw vocabulary catalog participates in the exact source inventory');
+  write('words.json', '[{"id":"pear","text":"pear"}]');
+  assert.throws(() => verifyBuildReceipt(root), /Stale Web build.*words\.json/);
   record();
-  fs.unlinkSync(path.join(root, 'phrases.json'));
-  assert.throws(() => verifyBuildReceipt(root), /Stale Web build.*phrases\.json/);
+  fs.unlinkSync(path.join(root, 'words.json'));
+  assert.throws(() => verifyBuildReceipt(root), /Stale Web build.*words\.json/);
 });
 
 test('changed or missing deployed files fail verification even when source inputs are unchanged', t => {

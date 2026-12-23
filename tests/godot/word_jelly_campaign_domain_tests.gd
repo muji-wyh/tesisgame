@@ -93,15 +93,13 @@ func _run() -> void:
 		_test_failed_host_writes()
 		_test_stale_snapshots_and_races()
 		_test_store_input_validation()
-		_test_context_limit()
 		_test_unavailable_and_malformed_saves()
 		_test_native_atomic_storage()
 	print("Word Jelly campaign domain: %d assertions, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
 
 
-func _word(index: int, part_count: int = 1, picture: bool = true, age: int = 6,
-		professional: bool = false) -> Dictionary:
+func _word(index: int, part_count: int = 1, picture: bool = true, age: int = 6) -> Dictionary:
 	var pieces: Array[String] = []
 	if part_count == 2:
 		pieces.assign(["bright"])
@@ -134,18 +132,14 @@ func _word(index: int, part_count: int = 1, picture: bool = true, age: int = 6,
 			"text": text, "kind": "atomic" if part_count == 1 else "phrase",
 			"review": {"status": "reviewed", "reviewer": "automated-test-fixture"},
 			"parts": parts, "nodes": nodes, "roots": [root_id]}}
-	if professional:
-		word.track = "professional"
-		word.course_id = "retail"
-		word.module_id = "workplace"
 	return word
 
 
 func _pool(count: int = 24, part_count: int = 1, picture: bool = true,
-		age: int = 6, professional: bool = false) -> Array:
+		age: int = 6) -> Array:
 	var result: Array = []
 	for index in range(count):
-		result.append(_word(index, part_count, picture, age, professional))
+		result.append(_word(index, part_count, picture, age))
 	return result
 
 
@@ -247,9 +241,6 @@ func _test_pool_scope_and_validation() -> void:
 	check(plan.ok and plan.words.size() == 5 and plan.words.all(
 		func(word: Dictionary) -> bool: return int(word.min_age) == 6),
 		"New growth recipes use the selected age and do not exclude lifetime-mastered words")
-	var professional: Dictionary = _catalog.make_plan(99, _pool(7, 1, true, 12, true), 6, 41)
-	check(professional.ok and professional.words.size() == 7,
-		"Professional module terms do not acquire an unrelated growth-age filter")
 	var duplicate: Dictionary = _word(0).duplicate(true)
 	duplicate.id = "campaign:alternate-sense"
 	duplicate.morphology.lexeme_id = duplicate.id
@@ -812,21 +803,11 @@ func _test_progress_replays_and_contexts() -> void:
 		and store.queue_result("growth", "round:failed-two", _result(second, "blocked", 0))
 		and store.complete_result("growth", "round:failed-two") and store.frontier("growth") == 2
 		and store.best_stars("growth", 2) == 0, "An overflow result preserves frontier and gives no best-star clear")
-	var context: String = "professional:retail:workplace"
-	check(store.frontier(context) == 1 and store.highest_cleared(context) == 0
-		and not store.available(context, 2) and store.best_stars(context, 1) == 0,
-		"Growth and professional career/module progress are independent and never age-keyed")
-	var professional: Dictionary = _catalog.make_plan(1, _pool(6, 1, false, 12, true), 6, 12)
-	check(store.reserve_plan(context, professional)
-		and store.queue_result(context, "round:professional", _result(professional))
-		and store.complete_result(context, "round:professional") and store.frontier(context) == 2
-		and store.frontier("growth") == 2 and store.recipe("growth", 1) == _catalog.to_recipe(plan),
-		"A professional clear advances only its own module and cannot overwrite growth recipes")
 	var reloaded = _store(host)
 	check(reloaded.load_state() and reloaded.best_stars("growth", 1) == 3
-		and reloaded.highest_cleared(context) == 1
-		and reloaded.frontier("professional:retail:another-module") == 1,
-		"Best replay ratings and isolated module frontiers survive reload together")
+		and reloaded.highest_cleared("growth") == 1
+		and reloaded.recipe("growth", 1) == _catalog.to_recipe(plan),
+		"Best replay ratings and frozen recipes survive reload together")
 
 
 func _test_all_99_unlocks() -> void:
@@ -892,11 +873,11 @@ func _test_pending_journal_and_recovery() -> void:
 	check(recovered.complete_result("growth", "round:pending") and host.writes == writes,
 		"A completed same-round retry acknowledges its bounded recent receipt without a write")
 	var challenge: Dictionary = _plan(0, true)
-	var context: String = "professional:retail:workplace"
+	var context: String = "growth"
 	check(recovered.queue_result(context, "round:challenge", _result(challenge, "exit", 0))
-		and recovered.complete_result(context, "round:challenge") and recovered.frontier(context) == 1
-		and recovered.highest_cleared(context) == 0 and recovered.best_stars(context, 1) == 0,
-		"Challenge settlement clears its journal without granting a numbered unlock or star reward")
+		and recovered.complete_result(context, "round:challenge") and recovered.frontier(context) == 2
+		and recovered.highest_cleared(context) == 1 and recovered.best_stars(context, 1) == 2,
+		"Challenge settlement clears its journal without granting a numbered unlock or changing stars")
 	var fractional: Dictionary = _result(challenge, "timeout", 0)
 	fractional["challenge_stage"] = 6
 	fractional["challenge_previous_best"] = 5
@@ -975,20 +956,21 @@ func _test_stale_snapshots_and_races() -> void:
 	var plan: Dictionary = _plan()
 	first.reserve_plan("growth", plan)
 	var saved: String = host.text
-	check(not stale.reserve_plan("professional:retail:workplace", plan) and not stale.error.is_empty()
-		and stale.recipe("professional:retail:workplace", 1).is_empty() and host.text == saved,
-		"A stale tab cannot replace a newer campaign with a different context's older snapshot")
-	check(stale.load_state() and stale.reserve_plan("professional:retail:workplace", plan),
-		"Explicit reload permits an independent context mutation without losing the newer recipe")
+	check(not stale.queue_result("growth", "round:stale-tab", _result(plan)) and not stale.error.is_empty()
+		and stale.pending("growth").is_empty() and host.text == saved,
+		"A stale tab cannot replace a newer campaign with an older snapshot")
+	check(stale.load_state() and stale.queue_result("growth", "round:stale-tab", _result(plan)),
+		"Explicit reload permits an independent mutation without losing the newer recipe")
 	saved = host.text
 	check(not first.queue_result("growth", "round:stale", _result(plan)) and host.text == saved
 		and first.pending("growth").is_empty(), "Even a previously valid tab must reload after another tab writes")
+	check(stale.complete_result("growth", "round:stale-tab"), "Complete the stale-tab clear before testing races")
 	first.load_state()
 	var concurrent := MemoryHost.new()
 	concurrent.text = host.text
 	var other = _store(concurrent)
 	other.load_state()
-	other.reserve_plan("professional:retail:another-module", plan)
+	other.reserve_plan("growth", _plan(2))
 	var concurrent_text: String = concurrent.text
 	host.race_text = concurrent_text
 	check(not first.queue_result("growth", "round:race", _result(plan))
@@ -1000,7 +982,7 @@ func _test_stale_snapshots_and_races() -> void:
 	host.fail_read = true
 	var calls: int = host.calls
 	check(not first.complete_result("growth", "round:race") and not first.error.is_empty()
-		and host.calls == calls and host.text == saved and first.highest_cleared("growth") == 0,
+		and host.calls == calls and host.text == saved and first.highest_cleared("growth") == 1,
 		"Unavailable reads never look like fresh storage and cannot start a conditional completion write")
 	check(not first.load_state() and not first.ready and host.text == saved,
 		"A failed reload disables mutations while preserving the previous durable snapshot")
@@ -1018,9 +1000,9 @@ func _test_store_input_validation() -> void:
 	store.load_state()
 	var plan: Dictionary = _plan()
 	for context: String in ["", "growth:6", "professional", "professional:retail",
-		"professional::workplace", "professional:retail:", "growth\n", " growth", "x".repeat(513)]:
+		"professional:retail:workplace", "professional::workplace", "professional:retail:", "growth\n", " growth", "x".repeat(513)]:
 		check(not store.reserve_plan(context, plan) and not store.error.is_empty() and host.text == null,
-			"Context identity must be growth or a stable professional career/module pair, never an age key")
+			"Context identity must be growth, never an age key or retired context")
 	check(not store.reserve_plan("growth", _plan(2)) and not store.error.is_empty() and host.text == null,
 		"A locked future recipe cannot be reserved or used to jump the frontier")
 	check(store.reserve_plan("growth", plan), "Reserve the valid result-validation fixture")
@@ -1049,23 +1031,6 @@ func _test_store_input_validation() -> void:
 	check(not store.complete_result("growth", "round:never-queued") and not store.error.is_empty()
 		and store.frontier("growth") == 1 and host.text == saved,
 		"Completion cannot manufacture a result or unlock a stage without a saved journal")
-
-
-func _test_context_limit() -> void:
-	var host := MemoryHost.new()
-	var store = _store(host)
-	store.load_state()
-	var plan: Dictionary = _plan()
-	for index in range(256):
-		check(store.reserve_plan("professional:career:module-%d" % index, plan),
-			"Each valid context below the 256-context cap can reserve independently")
-	var saved: String = host.text
-	check(not store.reserve_plan("professional:career:module-over-limit", plan)
-		and not store.error.is_empty() and host.text == saved,
-		"The context count limit rejects overflow without dropping an existing module")
-	var reloaded = _store(host)
-	check(reloaded.load_state() and not reloaded.recipe("professional:career:module-255", 1).is_empty(),
-		"The exact supported context cap remains loadable without losing the final module")
 
 
 func _load_quietly(store) -> bool:
@@ -1152,7 +1117,7 @@ func _test_native_atomic_storage() -> void:
 	check(store.reserve_plan("growth", plan) and FileAccess.file_exists(path),
 		"A native recipe reservation durably saves through atomic staging")
 	var saved: String = FileAccess.get_file_as_string(path)
-	check(not stale.reserve_plan("professional:retail:workplace", plan) and not stale.error.is_empty()
+	check(not stale.reserve_plan("growth", plan) and not stale.error.is_empty()
 		and FileAccess.get_file_as_string(path) == saved,
 		"Native conditional snapshots reject stale writes just like browser tabs")
 	check(DirAccess.make_dir_absolute(path + ".pending") == OK, "Block native journal staging with an isolated directory")

@@ -512,7 +512,7 @@ func _draw() -> void:
 	elif disabled and not celebrating:
 		fill = Color("#f0f2ec")
 		accent = Color("#b8bfb4")
-		ink = Color("#64736b")
+		ink = Style.MUTED
 	elif not _affordable and not celebrating:
 		accent = accent.lerp(Color("#b5b3aa"), 0.25)
 	elif is_hovered():

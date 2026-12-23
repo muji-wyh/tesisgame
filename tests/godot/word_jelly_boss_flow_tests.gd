@@ -27,8 +27,6 @@ func settle() -> void:
 func advance(app, delta: float) -> void:
 	app._word_jelly._process(delta)
 	app._advance_ui(delta)
-	if app._round_celebration_active():
-		Fixture.finish_celebration(app)
 	for card: Dictionary in app._jelly_rewards._cards:
 		if card.art.mode == "opening":
 			card.art._advance_animation(delta)

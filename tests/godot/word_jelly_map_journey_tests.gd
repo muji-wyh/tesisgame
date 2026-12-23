@@ -192,13 +192,9 @@ func _check_landing_handoff(view) -> void:
 
 
 func _check_wardrobes(view) -> void:
-	var profiles: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/pip-professional.json")).profiles
-	var course_id: String = str(profiles[0].course_id)
 	var cases: Array[Dictionary] = [
 		{"name": "Baby", "appearance": {"pip_age": 0}, "context": "growth"},
-		{"name": "Age 12", "appearance": {"pip_age": 12}, "context": "growth"},
-		{"name": course_id, "appearance": {"pip_profile": {"course_id": course_id, "level": 4}},
-			"context": "professional:%s:module03" % course_id}]
+		{"name": "Age 12", "appearance": {"pip_age": 12}, "context": "growth"}]
 	for item: Dictionary in cases:
 		await _start(view, 5, item.appearance, str(item.context))
 		var art: String = view._pip._outfit_dance_sheet.resource_path
@@ -211,12 +207,8 @@ func _check_wardrobes(view) -> void:
 			_check_sample(view, str(beat.phase), float(beat.elapsed))
 			check(view._pip._outfit_dance_sheet.resource_path == art,
 				"The %s wardrobe stays on the same acquired atlas through %s" % [str(item.name), str(beat.phase)])
-			if item.appearance.has("pip_profile"):
-				check(view.snapshot().guide.course_id == course_id,
-					"The professional journey retains its supplied career instead of borrowing an everyday appearance")
-			else:
-				check(view._pip.growth_age == int(item.appearance.pip_age),
-					"The everyday journey retains the supplied Baby or older Pip anatomy")
+			check(view._pip.growth_age == int(item.appearance.pip_age),
+				"The everyday journey retains the supplied Baby or older Pip anatomy")
 		_check_landing_handoff(view)
 
 
@@ -376,9 +368,9 @@ func _run() -> void:
 	view.configure(_journey_state(10), false)
 	_freeze(view)
 	_check_no_journey(view, "A lower saved frontier cannot be presented as forward progression")
-	view.configure(_journey_state(11, "professional:retail:module03"), false)
+	view.configure(_journey_state(11, "alternate-context"), false)
 	_freeze(view)
-	_check_no_journey(view, "Changing learning scope cannot inherit the previous context's journey")
+	_check_no_journey(view, "Changing campaign context cannot inherit the previous context's journey")
 	await _start(view, 9)
 	view.set_reduced_motion(true)
 	_freeze(view)

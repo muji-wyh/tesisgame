@@ -5,7 +5,7 @@ const Jelly = preload("res://scripts/word_jelly.gd")
 const Backdrop = preload("res://scripts/jelly_backdrop.gd")
 const Data = preload("res://scripts/game_data.gd")
 const Style = preload("res://scripts/ui_style.gd")
-const OUTPUT: String = "res://build/professional-english"
+const OUTPUT: String = "res://build/word-jelly-morphology"
 const SIZES: Array[Vector2i] = [Vector2i(320, 568), Vector2i(390, 844), Vector2i(844, 390), Vector2i(1280, 800)]
 
 var view: Control
@@ -218,7 +218,7 @@ func _run() -> void:
 	_check(view.game.spawn_elapsed == elapsed and identity == _board_identity(), "Safe pause preserves timer, identities, and footprints")
 	await _capture("safe-pause", Vector2i(180, 220))
 	var report: Dictionary = {"capture": "word-jelly-authored-morphology", "renderer": RenderingServer.get_video_adapter_name(),
-		"fixture_notice": "Automated spelling/layout fixtures use the existing cat image and audio. These captures do not establish Professional curriculum media readiness or editorial approval.",
+		"fixture_notice": "Automated spelling/layout fixtures use the existing cat image and audio.",
 		"checks": checks, "failures": failures, "captures": captures}
 	var file := FileAccess.open(OUTPUT + "/jelly-render-report.json", FileAccess.WRITE)
 	file.store_string(JSON.stringify(report, "\t") + "\n")

@@ -1,12 +1,6 @@
 {
   "routes": [
     {
-      "route": "/professional-media/*",
-      "headers": {
-        "Cache-Control": "public, max-age=31536000, immutable"
-      }
-    },
-    {
       "route": "/engine-*",
       "headers": {
         "Cache-Control": "public, max-age=31536000, immutable"

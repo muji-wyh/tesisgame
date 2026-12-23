@@ -56,7 +56,6 @@ optimized = {**model_record, **glb_metrics(model),
              'animation_origin': 'Locally authored object pivots, mouth and expression morphs; no skeletal bones',
              'renderer': 'Godot GL Compatibility',
              'actor': 'scripts/pirate_asset_actor.gd',
-             'preview_scene': 'scenes/pirate_asset_preview.tscn',
              'import_hook': record_file(folder / 'pirate_import.gd'),
              'color_adapter': record_file(ROOT / 'scripts/pirate_asset_color.gd'),
              'color_encoding': 'glTF stores linear COLOR_0; Godot converts the vertex palette once to sRGB storage for Compatibility and enables vertex-color albedo'}

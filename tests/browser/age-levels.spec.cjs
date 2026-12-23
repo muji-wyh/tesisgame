@@ -1,7 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const words = require('../../words.json');
 const { enterGame, openGame, openRewards, metrics, tap, rendered, ageControl,
-  boardPoint, chooseMode, matchWords, growthView, growthState, activateGrowthControl,
+  growthView, growthState, activateGrowthControl,
   observeAudio } = require('./game-ui.cjs');
 const { watchAudioRequests, expectRecording } = require('./bundled-audio.cjs');
 
@@ -18,12 +18,8 @@ async function saved(page) {
 
 test('all ten age catalogues preserve the current lesson and cannot unlock later words', async ({ page }, info) => {
   test.setTimeout(150000);
-  const errors = await openGame(page);
-  const lesson = await matchWords(page), initial = await saved(page);
-  expect(lesson.every(text => words.find(word => word.text === text)?.min_age === 3)).toBe(true);
-  const first = boardPoint(await metrics(page), 0);
-  await tap(page, first.x, first.y);
-  const selection = await page.locator('#selection-status').textContent();
+  const errors = await openGame(page, { mode: 'word_jelly' });
+  const initial = await saved(page);
   await openRewards(page);
   for (let id = 3; id <= 12; id++) {
     await age(page, id);
@@ -34,18 +30,14 @@ test('all ten age catalogues preserve the current lesson and cannot unlock later
     expect((await growthState(page)).age).toBe(0);
     expect((await growthState(page)).learning_age).toBe(3);
     expect(await saved(page)).toBe(initial);
-    expect(await page.locator('#selection-status').textContent()).toBe(selection);
   }
   await page.screenshot({ path: info.outputPath('age-12-preview.png'), scale: 'css' });
   await activateGrowthControl(page, 'GrowthBack');
-  await tap(page, first.x, first.y);
-  expect(await matchWords(page)).toEqual(lesson);
-  await chooseMode(page, 'memory');
   await page.reload();
-  await enterGame(page);
-  expect((await matchWords(page)).every(text => words.find(word => word.text === text)?.min_age === 3)).toBe(true);
+  await enterGame(page, { mode: 'word_jelly' });
   expect((await growthState(page)).level).toBe(0);
   expect((await growthState(page)).age).toBe(0);
+  expect((await growthState(page)).learning_age).toBe(3);
   expect(errors).toEqual([]);
 });
 

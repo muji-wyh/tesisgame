@@ -375,7 +375,7 @@ func _run() -> void:
 	check(words.size() == 2, "Both speech fixtures have production entries")
 	_check_merge_events()
 	_check_tile_taps()
-	_check_foundation01_speech_boundary()
+	_check_authored_speech_boundary()
 	_check_immediate_audio()
 	_check_pending_audio()
 	await _check_app_routes()
@@ -384,18 +384,25 @@ func _run() -> void:
 	quit(1 if failures else 0)
 
 
-func _check_foundation01_speech_boundary() -> void:
-	var document: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/professional/lexemes/foundation-module01.json"))
-	var entry: Dictionary = document.lexemes.filter(func(row: Dictionary) -> bool: return row.id == "signature.written-name.n")[0]
-	# The actual graph is bound to existing fixture media only to inspect events.
-	# This does not synthesize, play or approve a Foundation01 recording.
+func _check_authored_speech_boundary() -> void:
+	var entry_id: String = "fixture.signature"
 	var word: Dictionary = words[0].duplicate(true)
-	word.id = entry.id
-	word.text = entry.text
-	word.track = "professional"
-	word.practice_modes = entry.practice_modes.duplicate()
-	word.morphology = entry.morphology.duplicate(true)
-	word.erase("min_age")
+	word.id = entry_id
+	word.text = "signature"
+	word.morphology = {
+		"schema": 1, "id": "fixture:signature", "lexeme_id": entry_id, "text": "signature",
+		"kind": "morphological", "review": {"status": "reviewed", "reviewer": "automated-test-fixture"},
+		"parts": [
+			{"id": "p0", "canonical_id": "root:sign", "type": "root", "canonical": "sign", "surface": "sign"},
+			{"id": "p1", "canonical_id": "suffix:ate", "type": "suffix", "canonical": "-ate", "surface": "-ate"},
+			{"id": "p2", "canonical_id": "suffix:ure", "type": "suffix", "canonical": "-ure", "surface": "-ure"},
+		],
+		"nodes": [
+			{"id": "n0", "left": "p0", "right": "p1", "surface": "signate", "rule": "join", "break_offsets": [4.0]},
+			{"id": "n1", "left": "n0", "right": "p2", "surface": "signature", "rule": "final_e_drop", "break_offsets": [4.0, 6.0]},
+		],
+		"roots": ["n1"],
+	}
 	var view := Jelly.new()
 	root.add_child(view)
 	view.size = Vector2(1000, 720)
@@ -406,12 +413,12 @@ func _check_foundation01_speech_boundary() -> void:
 	view.word_requested.connect(func(payload: Dictionary): taps.append(payload.duplicate(true)))
 	view.word_attempted.connect(func(event_id: String, ids: Array[String], correct: bool): attempts.append([event_id, ids, correct]))
 	for reduced: bool in [false, true]:
-		check(view.configure([word], 3, Data.theme("spring"), data.chests, reduced, 42), "Actual signature graph configures with explicitly synthetic fixture media")
+		check(view.configure([word], 3, Data.theme("spring"), data.chests, reduced, 42), "Authored signature graph configures with fixture media")
 		view.set_process(false)
 		view.game.spawn_interval = 10000.0
 		view.game.cells.clear()
 		var pieces: Array[Dictionary] = []
-		for state: Dictionary in view.game._morphology.source_tiles(entry.morphology.id):
+		for state: Dictionary in view.game._morphology.source_tiles(word.morphology.id):
 			var tile: Dictionary = view.game._new_composition_tile(state)
 			var position: Vector2i = view.game._free_position(view.game._occupied(), int(tile.width), int(tile.height))
 			tile.column = position.x
@@ -437,7 +444,7 @@ func _check_foundation01_speech_boundary() -> void:
 		_advance(view, 2.0)
 		check(not view.game.collect(spelling_id), "A complete pictured spelling still needs its picture Jelly")
 		view._tap_tile(spelling_id)
-		check(taps.size() == 1 and taps[0].id == entry.id and attempts.is_empty(),
+		check(taps.size() == 1 and taps[0].id == entry_id and attempts.is_empty(),
 			"Tapping an authored complete spelling pronounces it before picture matching without granting mastery")
 		taps.clear()
 		var picture: Dictionary = view.game._new_picture_tile(word)
@@ -448,46 +455,45 @@ func _check_foundation01_speech_boundary() -> void:
 		view._sync_tiles()
 		_advance(view, 1.0)
 		check(view.game.try_merge(spelling_id, int(picture.id)) == "merged", "The completed signature spelling pairs with its exact picture")
-		check(requests.size() == 1 and requests[0].id == entry.id and requests[0].audio == word.audio, "Only the accepted picture fusion requests the exact completed-word fixture payload")
+		check(requests.size() == 1 and requests[0].id == entry_id and requests[0].audio == word.audio, "Only the accepted picture fusion requests the exact completed-word fixture payload")
 		_advance(view, 2.0)
 		check(requests.size() == 1 and taps.is_empty() and attempts.is_empty(), "Picture settlement never repeats pronunciation, collects or grants mastery automatically")
-	var atomic_count: int = 0
-	for atomic_entry: Dictionary in document.lexemes:
-		if atomic_entry.morphology.kind != "atomic":
-			continue
-		atomic_count += 1
-		word.id = atomic_entry.id
-		word.text = atomic_entry.text
-		word.morphology = atomic_entry.morphology.duplicate(true)
-		word.practice_modes = atomic_entry.practice_modes.duplicate()
-		check(view.configure([word], 3, Data.theme("spring"), data.chests, false, 42), "Actual atomic graph configures with explicitly synthetic fixture media: " + word.text)
-		view.set_process(false)
-		view.game.spawn_interval = 10000.0
-		view.game.cells.clear()
-		var whole: Dictionary = view.game._new_composition_tile(view.game._morphology.source_tiles(atomic_entry.morphology.id)[0])
-		whole.column = 0
-		whole.row = view.game.ROWS - int(whole.height)
-		view.game.cells.append(whole)
-		var picture: Dictionary = view.game._new_picture_tile(word)
-		picture.column = 1
-		picture.row = view.game.ROWS - 1
-		view.game.cells.append(picture)
-		view._sync_tiles()
-		view._layout()
-		_advance(view, 1.0)
-		requests.clear()
-		taps.clear()
-		attempts.clear()
-		view.credit_collection = func(_id: String, _coins: int) -> Dictionary: return {"ok": true}
-		check(not view.game.collect(int(whole.id)) and requests.is_empty() and taps.is_empty(), "An atomic text alone cannot collect or pronounce through collection: " + word.text)
-		check(view.game.try_merge(int(whole.id), int(picture.id)) == "merged", "An atomic Foundation01 text pairs with its picture: " + word.text)
-		var merged_id: int = int(view.game.fusions[0].result.id)
-		check(requests.size() == 1 and requests[0].id == word.id and taps.is_empty() and attempts.is_empty(), "Atomic picture matching pronounces once and defers mastery until collection: " + word.text)
-		_advance(view, view.game.FUSION_SECONDS + view.game.SETTLE_SECONDS + 0.05)
-		check(view.game.collect(merged_id), "The matched atomic word collects through the actual view: " + word.text)
-		check(taps.size() == 1 and taps[0].id == word.id and taps[0].audio == word.audio, "Deliberate atomic collection requests its exact whole-word fixture payload: " + word.text)
-		_advance(view, 1.0)
-		check(requests.size() == 1 and taps.size() == 1 and attempts.size() == 1 and bool(attempts[0][2]), "Manual picture matching earns one learning credit only when collected: " + word.text)
-	check(atomic_count == 16, "All sixteen intact units retain the real view's picture-match, speech and collection boundaries")
+	var atomic_word: Dictionary = words[0].duplicate(true)
+	atomic_word.id = "fixture.atomic.cat"
+	atomic_word.text = "cat"
+	atomic_word.morphology = {
+		"schema": 1, "id": "fixture:atomic:cat", "lexeme_id": atomic_word.id, "text": "cat",
+		"kind": "atomic", "review": {"status": "reviewed", "reviewer": "automated-test-fixture"},
+		"parts": [{"id": "p0", "canonical_id": "word:cat", "type": "atomic", "canonical": "cat", "surface": "cat"}],
+		"nodes": [], "roots": ["p0"],
+	}
+	check(view.configure([atomic_word], 3, Data.theme("spring"), data.chests, false, 42), "Authored atomic graph configures with fixture media")
+	view.set_process(false)
+	view.game.spawn_interval = 10000.0
+	view.game.cells.clear()
+	var whole: Dictionary = view.game._new_composition_tile(view.game._morphology.source_tiles(atomic_word.morphology.id)[0])
+	whole.column = 0
+	whole.row = view.game.ROWS - int(whole.height)
+	view.game.cells.append(whole)
+	var picture: Dictionary = view.game._new_picture_tile(atomic_word)
+	picture.column = 1
+	picture.row = view.game.ROWS - 1
+	view.game.cells.append(picture)
+	view._sync_tiles()
+	view._layout()
+	_advance(view, 1.0)
+	requests.clear()
+	taps.clear()
+	attempts.clear()
+	view.credit_collection = func(_id: String, _coins: int) -> Dictionary: return {"ok": true}
+	check(not view.game.collect(int(whole.id)) and requests.is_empty() and taps.is_empty(), "An atomic text alone cannot collect or pronounce through collection")
+	check(view.game.try_merge(int(whole.id), int(picture.id)) == "merged", "An atomic text pairs with its picture")
+	var merged_id: int = int(view.game.fusions[0].result.id)
+	check(requests.size() == 1 and requests[0].id == atomic_word.id and taps.is_empty() and attempts.is_empty(), "Atomic picture matching pronounces once and defers mastery until collection")
+	_advance(view, view.game.FUSION_SECONDS + view.game.SETTLE_SECONDS + 0.05)
+	check(view.game.collect(merged_id), "The matched atomic word collects through the actual view")
+	check(taps.size() == 1 and taps[0].id == atomic_word.id and taps[0].audio == atomic_word.audio, "Deliberate atomic collection requests its exact whole-word fixture payload")
+	_advance(view, 1.0)
+	check(requests.size() == 1 and taps.size() == 1 and attempts.size() == 1 and bool(attempts[0][2]), "Manual picture matching earns one learning credit only when collected")
 	view.credit_collection = Callable()
 	view.queue_free()

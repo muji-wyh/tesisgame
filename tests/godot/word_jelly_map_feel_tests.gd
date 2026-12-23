@@ -141,13 +141,9 @@ func _run() -> void:
 	view.configure(alternate, true)
 	check(view._pip.growth_age == 8 and view.snapshot().guide.age == 8,
 		"Refreshing appearance uses the real earned age, not a hard-coded Baby Pip")
-	alternate.pip_profile = {"course_id": "retail", "level": 4}
-	view.configure(alternate, true)
-	check(view.snapshot().guide.course_id == "retail" and view._pip.professional_profile.level == 4,
-		"A supplied professional appearance uses the existing real career wardrobe")
 	view.configure(state, true)
-	check(view.snapshot().guide.course_id.is_empty() and view._pip.growth_age == 3,
-		"Returning to the growth scope removes the former professional wardrobe")
+	check(view._pip.growth_age == 3,
+		"Restoring state restores the earned growth age")
 	for dimensions: Vector2i in SIZES:
 		await _resize(dimensions)
 		view.open(state, true)

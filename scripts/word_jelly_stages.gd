@@ -24,7 +24,6 @@ func configure(pool: Array, mastered: Callable, seed_value: int = -1) -> void:
 	else:
 		_rng.seed = seed_value
 	# Randomize within an age, then fill from the earliest outstanding words.
-	# Professional words have no age and keep their shuffled module order.
 	for index in range(_pool.size() - 1, 0, -1):
 		var other: int = _rng.randi_range(0, index)
 		var saved: Dictionary = _pool[index]

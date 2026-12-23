@@ -211,7 +211,7 @@ test('Pip guides the actual frontier and tactile map feedback never changes stag
   const errors = await openGame(page, { home: true, reducedMotion: 'no-preference' });
   let map = await openMap(page);
   map = await waitForCampaignMap(page, { stage: 25 });
-  expect(map.guide).toMatchObject({ visible: true, stage: 25, age: 0, course_id: '' });
+  expect(map.guide).toMatchObject({ visible: true, stage: 25, age: 0 });
   expect(map.guide.presentation).toMatchObject({ pose: 'resting-on-stage' });
   expect(map.presentation).toMatchObject({ completed_edges: 5, reduced_motion: false });
   const saved = await page.evaluate(() => ({

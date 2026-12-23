@@ -1,4 +1,4 @@
-"""Render tactile 3D sculpted Jelly World UI Chrome, Map Medallions, Memory Card Backs,
+"""Render tactile 3D sculpted Jelly World UI Chrome, Map Medallions,
 and glossy 2.5D translucent Jelly Gel skins via Blender 5.3 Cycles.
 
 Every rendered asset adheres strictly to runtime contracts:
@@ -8,7 +8,7 @@ Every rendered asset adheres strictly to runtime contracts:
 - Map Medallions: 160x160 RGBA sculpted gold/ivory stone (stage-open), slate/pewter (stage-locked),
   royal plum & antique gold (stage-boss).
 - 9-Slice UI Chrome: symmetrical 128x128 tactile game panels & buttons (parchment, wood-banner,
-  emerald primary button, honey-gold button, ivory card, frosted toybox well frame) + Memory card backs.
+  emerald primary button, honey-gold button, ivory card, frosted toybox well frame).
 """
 
 import hashlib
@@ -25,7 +25,6 @@ ROOT = Path(r"q:\uwork\tesisgame")
 OUT_GELS = ROOT / "assets" / "images" / "jelly-match"
 OUT_MAP_UI = ROOT / "assets" / "images" / "ui" / "jelly-map"
 OUT_CHROME = ROOT / "assets" / "images" / "ui" / "chrome"
-OUT_MEMORY = ROOT / "assets" / "images" / "ui" / "memory"
 
 
 def clear_scene():
@@ -349,9 +348,8 @@ def make_3d_gel_skins():
 
 
 def make_chrome_assets():
-    """Generate crisp 9-slice Storybook UI chrome panels, buttons, well-frame & Memory card backs."""
+    """Generate crisp 9-slice Storybook UI chrome panels, buttons, and well-frame."""
     OUT_CHROME.mkdir(parents=True, exist_ok=True)
-    OUT_MEMORY.mkdir(parents=True, exist_ok=True)
 
     # Helper to draw supersampled tactile 9-slice rounded wooden/ceramic/glossy UI textures
     def build_panel(dest: Path, size, fill_top, fill_bot, border_outer, border_inner, radius, lip_h=8, highlight_a=120, studs=False):
@@ -472,57 +470,6 @@ def make_chrome_assets():
     wf_out.save(OUT_CHROME / "well-frame.png", optimize=True)
     print(f"  Chrome well-frame.png: {(OUT_CHROME / 'well-frame.png').stat().st_size // 1024} KB", flush=True)
 
-    # Storybook Memory Card Backs (word-back & picture-back, 160x200 ornate patterned cards)
-    def build_card_back(dest: Path, bg_top, bg_bot, frame_col, motif_col, star_col):
-        SS = 2
-        W, H = 160 * SS, 200 * SS
-        im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        d = ImageDraw.Draw(im)
-        # Base card + border
-        d.rounded_rectangle((2*SS, 2*SS, W-2*SS-1, H-2*SS-1), radius=18*SS, fill=frame_col)
-        # Gradient body
-        grad = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        gd = ImageDraw.Draw(grad)
-        for y in range(6*SS, H - 8*SS):
-            t = (y - 6*SS) / max(1, H - 14*SS)
-            c = tuple(round(bg_top[i]*(1-t) + bg_bot[i]*t) for i in range(3)) + (255,)
-            gd.line([(6*SS, y), (W - 6*SS, y)], fill=c)
-        cmask = Image.new("L", (W, H), 0)
-        ImageDraw.Draw(cmask).rounded_rectangle((6*SS, 6*SS, W-6*SS-1, H-8*SS-1), radius=14*SS, fill=255)
-        grad.putalpha(cmask)
-        im = Image.alpha_composite(im, grad)
-
-        # Subtle quilted storybook diamond lattice inside
-        pat = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        pd = ImageDraw.Draw(pat)
-        step = 20 * SS
-        for x in range(-H, W + H, step):
-            pd.line([(x, 0), (x + H, H)], fill=motif_col, width=2*SS)
-            pd.line([(x, H), (x + H, 0)], fill=motif_col, width=2*SS)
-        pmask = Image.new("L", (W, H), 0)
-        ImageDraw.Draw(pmask).rounded_rectangle((14*SS, 14*SS, W-14*SS-1, H-16*SS-1), radius=10*SS, fill=255)
-        pat_arr = np.asarray(pat, dtype=np.float32)
-        pat_arr[..., 3] *= np.asarray(pmask, dtype=np.float32) / 255.0
-        im = Image.alpha_composite(im, Image.fromarray(pat_arr.astype(np.uint8), "RGBA"))
-
-        # Ornate double gold/cream inner frame & corner stars
-        fd = ImageDraw.Draw(im)
-        fd.rounded_rectangle((12*SS, 12*SS, W-12*SS-1, H-14*SS-1), radius=11*SS, outline=star_col, width=2*SS)
-        fd.rounded_rectangle((17*SS, 17*SS, W-17*SS-1, H-19*SS-1), radius=8*SS, outline=(star_col[0], star_col[1], star_col[2], 120), width=1*SS)
-        for cx_s, cy_s in [(26*SS, 26*SS), (W-26*SS, 26*SS), (26*SS, H-28*SS), (W-26*SS, H-28*SS)]:
-            fd.polygon([(cx_s, cy_s-5*SS), (cx_s+4*SS, cy_s), (cx_s, cy_s+5*SS), (cx_s-4*SS, cy_s)], fill=star_col)
-
-        out = im.convert("RGBa").resize((160, 200), Image.Resampling.LANCZOS).convert("RGBA")
-        out.save(dest, optimize=True)
-        print(f"  Memory {dest.name}: {dest.stat().st_size // 1024} KB", flush=True)
-
-    build_card_back(OUT_MEMORY / "card-back-picture.png",
-                    (66, 134, 112), (44, 102, 86), (32, 76, 64, 255),
-                    (255, 248, 224, 28), (246, 214, 136, 225))
-    build_card_back(OUT_MEMORY / "card-back-word.png",
-                    (255, 250, 238), (242, 232, 210), (176, 146, 98, 255),
-                    (176, 146, 98, 26), (196, 152, 86, 210))
-
 
 def main():
     print("=== 1. Rendering 3D Sculpted Map Medallions ===")
@@ -536,7 +483,7 @@ def main():
     print("=== 2. Rendering 3D Glossy Translucent Gel Skins (4 Palettes) ===")
     make_3d_gel_skins()
 
-    print("=== 3. Building 9-Slice Storybook UI Chrome & Memory Card Backs ===")
+    print("=== 3. Building 9-Slice Storybook UI Chrome ===")
     make_chrome_assets()
     print("ALL 3D UI & GEL ASSETS COMPLETE.")
 

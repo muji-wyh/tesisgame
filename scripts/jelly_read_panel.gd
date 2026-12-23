@@ -21,29 +21,42 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_shade.color = Color(0.10, 0.20, 0.20, 0.46)
 	_shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	_shade.gui_input.connect(_on_shade_input)
 	add_child(_shade)
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_panel)
+	_heading.add_theme_font_override("font", Style.DISPLAY_FONT)
+	_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_panel.add_child(_heading)
 	_panel.add_child(_scroll)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.focus_mode = Control.FOCUS_ALL
 	_scroll.add_child(_text)
+	_text.add_theme_font_override("font", Style.HEADING_FONT)
 	_text.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_text.clip_text = false
 	_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_child(_help)
+	_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_help.add_theme_color_override("font_color", Style.MUTED)
 	_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for button: Button in [_close, _listen]:
 		_panel.add_child(button)
-		Style.button(button, Style.GOOD)
 	_close.text = "Keep playing"
 	_listen.text = "Listen"
 	_close.pressed.connect(func() -> void: dismissed.emit())
 	_listen.pressed.connect(func() -> void: pronunciation_requested.emit())
 	resized.connect(_layout)
 	hide()
+
+func _on_shade_input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	if (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed) \
+		or (event is InputEventScreenTouch and event.pressed):
+		dismissed.emit()
+		get_viewport().set_input_as_handled()
 
 func present(spelling: String, has_audio: bool) -> void:
 	_text.text = spelling
@@ -70,24 +83,26 @@ func _layout() -> void:
 	var s: float = Style.ui_scale(self)
 	_shade.size = size
 	var margin: float = 16.0 / s
-	_panel.size = Vector2(minf(560.0 / s, maxf(0, size.x - margin * 2)), minf(230.0 / s, size.y))
+	_panel.size = Vector2(minf(520.0 / s, maxf(0, size.x - margin * 2)), minf(236.0 / s, size.y))
 	_panel.position = (size - _panel.size) * 0.5
-	_panel.add_theme_stylebox_override("panel", Style.box(Style.PAPER, Style.EDGE, ceili(18.0 / s)))
+	_panel.add_theme_stylebox_override("panel", Style.parchment_panel(s, 0.0, 0.0))
 	var inner_width: float = maxf(0.0, _panel.size.x - margin * 2)
 	_heading.position = Vector2.ONE * margin
-	_heading.size = Vector2(inner_width, 28.0 / s)
+	_heading.size = Vector2(inner_width, 30.0 / s)
 	_heading.add_theme_font_size_override("font_size", ceili(20.0 / s))
 	_scroll.position = Vector2(margin, 52.0 / s)
-	_scroll.size = Vector2(inner_width, 68.0 / s)
+	_scroll.size = Vector2(inner_width, 64.0 / s)
 	_text.add_theme_font_size_override("font_size", ceili(24.0 / s))
 	_text.custom_minimum_size.y = 44.0 / s
-	_help.position = Vector2(margin, 126.0 / s)
-	_help.size = Vector2(inner_width, 44.0 / s)
-	_help.add_theme_font_size_override("font_size", ceili(14.0 / s))
+	_help.position = Vector2(margin, 122.0 / s)
+	_help.size = Vector2(inner_width, 40.0 / s)
+	_help.add_theme_font_size_override("font_size", ceili(13.5 / s))
+	Style.action_button(_close, Style.GOOD, true)
+	Style.action_button(_listen, Style.GOOD, false)
 	for button: Button in [_close, _listen]:
 		button.custom_minimum_size = Vector2.ZERO
-		button.size = Vector2((inner_width - 8.0 / s) * 0.5, 44.0 / s)
-		button.add_theme_font_size_override("font_size", ceili(16.0 / s))
+		button.size = Vector2((inner_width - 10.0 / s) * 0.5 if _has_audio else inner_width, 48.0 / s)
+		button.add_theme_font_size_override("font_size", ceili(15.0 / s))
 	_close.position = Vector2(_panel.size.x - margin - _close.size.x, _panel.size.y - margin - _close.size.y)
 	_listen.position = Vector2(margin, _close.position.y)
 	_listen.visible = _has_audio

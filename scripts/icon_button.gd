@@ -1,19 +1,13 @@
 extends Button
 
 const Style = preload("res://scripts/ui_style.gd")
-enum Symbol { MORE, VOICE, HINT, EYE, BACK, NEXT, HOME, REFRESH }
+enum Symbol { MORE, BACK, NEXT, HOME }
 const ART := {
 	Symbol.MORE: preload("res://assets/images/ui/controls/menu.svg"),
-	Symbol.VOICE: preload("res://assets/images/ui/controls/microphone.svg"),
-	Symbol.HINT: preload("res://assets/images/ui/controls/bulb.svg"),
-	Symbol.EYE: preload("res://assets/images/ui/controls/eye-closed.svg"),
 	Symbol.BACK: preload("res://assets/images/ui/controls/chevron-left.svg"),
 	Symbol.NEXT: preload("res://assets/images/ui/controls/chevron-right.svg"),
-	Symbol.HOME: preload("res://assets/images/ui/controls/home.svg"),
-	Symbol.REFRESH: preload("res://assets/images/ui/controls/refresh.svg")
+	Symbol.HOME: preload("res://assets/images/ui/controls/home.svg")
 }
-const ACTIVE_VOICE = preload("res://assets/images/ui/controls/microphone-active.svg")
-const OPEN_EYE = preload("res://assets/images/ui/controls/eye.svg")
 
 var symbol: Symbol = Symbol.MORE:
 	set(value):
@@ -35,10 +29,6 @@ func _icon_color() -> Color:
 
 
 func _icon_texture() -> Texture2D:
-	if engaged and symbol == Symbol.VOICE:
-		return ACTIVE_VOICE
-	if engaged and symbol == Symbol.EYE:
-		return OPEN_EYE
 	return ART.get(symbol, ART[Symbol.MORE])
 
 

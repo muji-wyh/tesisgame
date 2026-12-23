@@ -26,8 +26,7 @@ func _init() -> void:
 func set_level(value: int) -> void:
 	level = clampi(value, 1, 9)
 	_label.text = "Jelly Lv%d" % level
-	tooltip_text = "Highest unlocked merged Jelly level: %d" % level
-	set("accessibility_name", tooltip_text)
+	set("accessibility_name", "Highest unlocked merged Jelly level: %d" % level)
 
 
 func layout_badge(bounds: Rect2, ui_scale: float) -> void:

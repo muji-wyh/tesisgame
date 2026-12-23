@@ -2,6 +2,8 @@ extends SceneTree
 
 const Data = preload("res://scripts/game_data.gd")
 const Model = preload("res://scripts/game_model.gd")
+const Context = preload("res://scripts/learning_context.gd")
+const LearningContent = preload("res://scripts/learning_content_resolver.gd")
 var checks := 0
 var failures := 0
 
@@ -42,57 +44,45 @@ func _initialize() -> void:
 		check(Data.confusable_words(pair[0], pair[1]) and Data.confusable_words(pair[1], pair[0]),
 			"Overlapping picture meanings stay out of the same lesson: " + str(pair))
 	for band: Dictionary in bands:
-		var eligible: Array = words.filter(func(word: Dictionary) -> bool: return int(word.min_age) <= band.max_age and Data.supports_mode(word, "match"))
+		var exact: Dictionary = LearningContent.resolve_growth(Context.growth(int(band.id), "word_jelly"), words, false)
+		var cross_age: Dictionary = LearningContent.resolve_growth(Context.growth(int(band.id), "word_jelly"), words, true)
+		check(exact.ok and exact.words.size() > 0, "Age %s resolves eligible word_jelly words" % band.id)
+		check(exact.words.all(func(word: Dictionary) -> bool: return int(word.min_age) == band.max_age),
+			"Single-age resolution stays within age %s" % band.id)
+		check(cross_age.ok and cross_age.words.size() >= exact.words.size(),
+			"Cross-age resolution keeps all eligible age %s vocabulary available" % band.id)
 		for seed_value in range(20):
 			var model := Model.new()
-			check(model.reset(words, seed_value, false, "", "", band.id), "Every age can start a complete lesson")
-			check(model.lesson_words.size() == 5 and model.cards.size() == 10 and model.hints_used == 0, "Age selection preserves five pairs and starts with no hint purchases")
-			check(model.lesson_words.all(func(word: Dictionary): return eligible.has(word)), "The entire board stays within its unlocked pictured vocabulary")
-			for first in range(model.lesson_words.size()):
-				for second in range(first + 1, model.lesson_words.size()):
-					check(not Data.word_pair_conflicts(model.lesson_words[first], model.lesson_words[second]), "Age filtering never introduces ambiguous partners")
+			check(model.prepare_activity("word_jelly", band.id, seed_value), "Every age can prepare a word_jelly activity")
+			check(model.age_band_id == band.id and model.cards.is_empty() and model.lesson_words.is_empty() and model.hints_used == 0,
+				"word_jelly activity preparation preserves age band without hidden card boards")
+			check(model.learning_context == Context.growth(int(band.id), "word_jelly"),
+				"Prepared activity freezes its Growth learning context for age " + band.id)
 		var seeded := Model.new()
 		var replay := Model.new()
-		check(seeded.reset(words, 17, false, "", "", band.id) and replay.reset(words, 17, false, "", "", band.id)
-			and seeded.cards == replay.cards and seeded.age_band_id == band.id, "The same seed and age reproduce the same cards")
-		for topic: Dictionary in Data.adventures(eligible):
-			var topic_words: Array = eligible.filter(func(word: Dictionary) -> bool: return topic.words.has(word.id))
-			var available: bool = seeded._distinct_words(topic_words, 5).size() == 5
-			var previous: Array = seeded.cards.duplicate(true)
-			var started: bool = seeded.reset(words, 29, false, topic.id, "", band.id)
-			check(started == available, "An optional topic starts only when five distinct eligible pictures exist")
-			if started:
-				check(seeded.lesson_words.all(func(word: Dictionary): return topic.words.has(word.id) and eligible.has(word)), "A topic request never escapes its curriculum boundary")
-			else:
-				check(seeded.cards == previous, "An unavailable topic preserves the active board")
+		check(seeded.prepare_activity("word_jelly", band.id, 17) and replay.prepare_activity("word_jelly", band.id, 17)
+			and seeded.theme_id == replay.theme_id and seeded.age_band_id == band.id,
+			"The same seed and age reproduce the same activity theme and age band")
 	var model := Model.new()
-	check(model.reset(words, 17, false, "", "", "3"), "The first learning level starts")
-	var original_words: Array = model.lesson_words.duplicate(true)
-	var original_cards: Array = model.cards.duplicate(true)
-	check(not model.reset(words, 18, false, "", "", "unknown") and model.cards == original_cards, "An invalid age cannot destroy the active round")
-	check(model.reset(words, 18, true, "", "", "3") and model.lesson_words == original_words, "Repeating a lesson retains words at the same earned level")
-	check(model.reset(words, 18, true, "", "", "4") and model.age_band_id == "4", "A new earned level invalidates the old repeat-lesson age")
-	for band: Dictionary in bands:
-		var candidate: Dictionary = words.filter(func(word: Dictionary) -> bool: return int(word.min_age) == band.max_age and Data.supports_mode(word, "match"))[0]
-		check(model.reset(words, 29, false, "", candidate.id, band.id) and model.lesson_words[0].id == candidate.id, "A required pictured word is reachable in its own level")
-	var contextual: Dictionary = words.filter(func(word: Dictionary) -> bool: return word.image.is_empty())[0]
-	original_cards = model.cards.duplicate(true)
-	check(not model.reset(words, 20, false, "", contextual.id, "12") and model.cards == original_cards, "Context-only words cannot be forced into a picture board")
-	var weighted: Array = words.filter(func(word: Dictionary) -> bool: return int(word.min_age) == 4).duplicate(true)
-	for word: Dictionary in weighted:
-		word._practice_weight = 0.8
-	check(model.reset(weighted, 33, false, "", "", "4")
-		and model.lesson_words.size() == 5 and model.lesson_words.all(func(word: Dictionary): return int(word.min_age) == 4),
-		"An entirely mastered current-age catalog remains a complete playable lesson")
+	check(model.prepare_activity("word_jelly", "3", 17), "The first learning level starts")
+	var original_theme: String = model.theme_id
+	var original_context: Dictionary = model.learning_context
+	check(not model.prepare_activity("word_jelly", "unknown", 18) and model.age_band_id == "3" and model.learning_context == original_context,
+		"An invalid age cannot destroy the active round")
+	check(not model.prepare_activity("memory", "3", 18) and model.age_band_id == "3" and model.learning_context == original_context,
+		"A retired mode cannot replace the active round")
+	check(not model.prepare_activity("memory", "3", 18), "Retired Memory mode is rejected by prepare_activity")
+	check(model.prepare_activity("word_jelly", "3", 18, true) and model.theme_id == original_theme,
+		"Repeating an activity retains its theme at the same earned level")
+	check(model.prepare_activity("word_jelly", "4", 18, true) and model.age_band_id == "4",
+		"A new earned level updates the prepared learning age")
 	for value in ["3", "", null, 2, 13, 3.5, true, [], {}]:
 		var invalid: Array = words.slice(0, 5).duplicate(true)
 		invalid[0].min_age = value
 		check(not Data.validate_words(invalid).is_empty(), "Malformed or out-of-range curriculum ages are rejected")
 	var missing_age: Array = words.slice(0, 5).duplicate(true)
 	missing_age[0].erase("min_age")
-	original_cards = model.cards.duplicate(true)
-	check(not Data.validate_words(missing_age).is_empty() and not model.reset(missing_age, 1)
-		and model.cards == original_cards, "Missing curriculum metadata cannot replace a playable round")
+	check(not Data.validate_words(missing_age).is_empty(), "Missing curriculum metadata is rejected")
 	var bounded: Array = words.slice(0, 5).duplicate(true)
 	bounded[0].text = "abcdefghijklmnopqrstuvwx"
 	check(Data.validate_words(bounded).is_empty(), "The curriculum supports the documented 24-letter word bound")
@@ -110,6 +100,8 @@ func _initialize() -> void:
 	check(Data.word_pair_conflicts(first, second), "Shared artwork cannot create two correct picture answers")
 	second.art_key = "mulberry/glad.svg"
 	check(not Data.word_pair_conflicts(first, second), "Distinct artwork remains eligible without an authored conflict")
-	check(Model.new()._distinct_words([first, {"id": "blue", "text": "blue"}, second]).size() == 3, "Unrelated language categories can share a complete lesson")
+	check(not Data.word_pair_conflicts(first, {"id": "blue", "text": "blue"})
+		and not Data.word_pair_conflicts(second, {"id": "blue", "text": "blue"}),
+		"Unrelated language categories can share a complete lesson")
 	print("Age levels: ", checks, " checks, ", failures, " failures")
 	quit(1 if failures else 0)

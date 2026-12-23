@@ -578,8 +578,8 @@ func _refresh() -> void:
 		if balance < remaining and not bool(_state.get("retry", false)) and error.is_empty():
 			_buy.text = "Need %d more coins" % (remaining - balance)
 		else:
-			_buy.text = "    Lv%d · %d" % [mini(9, owned + 1), remaining] if _buy.size.x > 0.0 and _buy.size.x < 250.0 * _rail_unit \
-				else "    Upgrade Lv%d · %d" % [mini(9, owned + 1), remaining]
+			_buy.text = "Lv%d · %d" % [mini(9, owned + 1), remaining] if _buy.size.x > 0.0 and _buy.size.x < 250.0 * _rail_unit \
+				else "Upgrade Lv%d · %d" % [mini(9, owned + 1), remaining]
 	elif maxed_all and next_crown_price > 0:
 		_buy.disabled = not _can_prestige()
 		_buy.text = "Crown ★%d · %d" % [rank + 1, next_crown_price] if balance >= next_crown_price \
@@ -956,7 +956,7 @@ func _layout() -> void:
 	var tier_height: float = maxf((28 if short else 42) * u, _tier.get_minimum_size().y)
 	var name_height: float = maxf((22 if short else 28) * u, _name.get_minimum_size().y)
 	var title_height: float = tier_height + name_height + (4 if short else 8) * u
-	var caption_height: float = 0.0 if short else 38 * u
+	var caption_height: float = 24 * u if short else 38 * u
 	var art_height: float = minf(282 * u, maxf(42 * u, _stage.size.y - title_height - caption_height))
 	var top: float = maxf(0.0, (_stage.size.y - title_height - art_height - caption_height) * 0.5)
 	var gap: float = clampf(body_width * 0.045, 12 * u, 32 * u)
@@ -982,13 +982,14 @@ func _layout() -> void:
 	_preview.size = Vector2(preview_width, preview_width * 1.10)
 	_preview.position = Vector2(group_left + _hero_edge + gap, top + title_height + (art_height - _preview.size.y) * 0.5)
 	_preview_label.hide()
-	_description.position = Vector2(_preview.position.x - 8 * u, top + title_height + art_height + 6 * u)
-	_description.size = Vector2(_preview.size.x + 16 * u, 28 * u)
-	_description.add_theme_font_size_override("font_size", ceili(17 * u))
+	_description.position = Vector2(group_left, top + title_height + art_height + (4 if short else 6) * u)
+	_description.size = Vector2(group_width, (20 if short else 28) * u)
+	_description.add_theme_font_size_override("font_size", ceili((13 if short else 17) * u))
+	_description.add_theme_color_override("font_color", Style.MUTED)
 	_benefits.position = Vector2(0, _stage.size.y - 32 * u)
 	_benefits.size = Vector2(body_width, 24 * u)
 	_benefits.add_theme_font_size_override("font_size", ceili(13 * u))
-	_description.visible = not short
+	_description.visible = _description.position.y + _description.size.y <= _stage.size.y + 1.0 * u
 	_benefits.hide()
 	_scroll.position = Vector2.ZERO
 	_scroll.size = Vector2(footer_width, (80 if short else 88) * u)
@@ -1034,18 +1035,28 @@ func _layout_buy_coin() -> void:
 	var coin_size: float = 26.0 * u
 	_buy_coin.size = Vector2.ONE * coin_size
 	if not show_coin:
+		for mode: String in ["normal", "hover", "pressed", "disabled"]:
+			var skin := _buy.get_theme_stylebox(mode) as StyleBoxFlat
+			if skin != null:
+				skin.content_margin_left = 12.0 * u
+				skin.content_margin_right = 12.0 * u
 		return
-	if _buy.text.begins_with("    Upgrade Lv") and _buy.size.x < 250.0 * u:
-		_buy.text = "    Lv%d · %d" % [mini(9, _owned_level() + 1), _remaining()]
-	elif _buy.text.begins_with("    Lv") and _buy.size.x >= 250.0 * u:
-		_buy.text = "    Upgrade Lv%d · %d" % [mini(9, _owned_level() + 1), _remaining()]
+	var next_lv: int = mini(9, _owned_level() + 1)
+	_buy.text = "Lv%d · %d" % [next_lv, _remaining()] if _buy.size.x > 0.0 and _buy.size.x < 250.0 * _rail_unit \
+		else "Upgrade Lv%d · %d" % [next_lv, _remaining()]
 	var font: Font = _buy.get_theme_font("font")
 	var pixels: int = _buy.get_theme_font_size("font_size")
-	var full_width: float = font.get_string_size(_buy.text, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x
-	var trimmed: String = _buy.text.lstrip(" ")
-	var trimmed_width: float = font.get_string_size(trimmed, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x
-	var text_left: float = (_buy.size.x - full_width) * 0.5 + (full_width - trimmed_width)
-	var icon_x: float = maxf(12.0 * u, text_left - coin_size - 6.0 * u)
+	var trimmed_width: float = font.get_string_size(_buy.text, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x
+	var icon_gap: float = 6.0 * u
+	var shift: float = (coin_size + icon_gap) * 0.5
+	for mode: String in ["normal", "hover", "pressed", "disabled"]:
+		var skin := _buy.get_theme_stylebox(mode) as StyleBoxFlat
+		if skin != null:
+			skin.content_margin_left = 12.0 * u + shift * 2.0
+			skin.content_margin_right = 12.0 * u
+	var content_center: float = (_buy.size.x + shift * 2.0) * 0.5
+	var text_left: float = content_center - trimmed_width * 0.5
+	var icon_x: float = maxf(12.0 * u, text_left - coin_size - icon_gap)
 	_buy_coin.position = Vector2(icon_x, (_buy.size.y - coin_size) * 0.5 - 1.0 * u)
 
 func _presentation_layout_state() -> Array:
@@ -1089,7 +1100,7 @@ func _style_level_button(button: Button, level: int, u: float) -> void:
 	var focus: StyleBoxFlat = Style.box(Color.TRANSPARENT, Color(GOLD_DARK, 0.65), ceili(10 * u), ceili(u))
 	focus.set_content_margin_all(0.0)
 	button.add_theme_stylebox_override("focus", focus)
-	var ink: Color = GOLD_DARK if level == _selected else Style.INK if level <= _owned_level() else Color("#536e8f")
+	var ink: Color = GOLD_DARK if level == _selected else Style.INK if level <= _owned_level() else Style.LOCKED_SLATE
 	button.add_theme_color_override("font_color", ink)
 	for mode: String in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
 		button.add_theme_color_override(mode, GOLD_DARK)
@@ -1111,7 +1122,7 @@ func _style_charge_button(u: float) -> void:
 		skin.content_margin_top = (8.0 if mode == "pressed" else 4.0) * u
 		skin.content_margin_bottom = (4.0 if mode == "pressed" else 8.0) * u
 		_buy.add_theme_stylebox_override(mode, skin)
-		_buy.add_theme_color_override("font_" + ("color" if mode == "normal" else mode + "_color"), Color("#543610") if mode != "disabled" else Color("#666e64"))
+		_buy.add_theme_color_override("font_" + ("color" if mode == "normal" else mode + "_color"), Color("#543610") if mode != "disabled" else Style.DISABLED_INK)
 
 func _layout_offer(u: float) -> void:
 	_offer.size = Vector2(minf(440 * u, size.x - 28 * u), minf(398 * u, size.y - 24 * u))

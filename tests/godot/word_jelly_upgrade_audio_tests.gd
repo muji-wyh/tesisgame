@@ -118,7 +118,6 @@ func _run() -> void:
 		await process_frame
 	app.set_process(false)
 	app._word_jelly.set_process(false)
-	app._jelly.set_process(false)
 	app._show_mode_menu()
 	app.choose_mode("word_jelly")
 	check(app.coin_wallet.credit_amount("fixture:upgrade-lifecycle", 100).ok, "Fund the real upgrade with an isolated receipt")

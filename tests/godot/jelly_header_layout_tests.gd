@@ -152,7 +152,7 @@ func _run() -> void:
 	await settle()
 	app.audio.set_muted(true)
 	app._credit_coins("header-layout-wallet", 24691)
-	for mode: String in ["jelly", "word_jelly"]:
+	for mode: String in ["word_jelly"]:
 		Fixture.enter_mode(app, mode)
 		await settle()
 		var view = app._active_jelly()
@@ -203,8 +203,9 @@ func _run() -> void:
 		check_geometry(app, view, root.size)
 		app._storage_retry_button.hide()
 		app._layout_game_heading()
-	check(not app._jelly._header_chest_host.is_visible_in_tree() and not app._jelly.finish_button.is_visible_in_tree(),
-		"Switching to Words leaves no Match header controls behind")
+	Fixture.enter_mode(app, "memory")
+	check(not app._word_jelly._header_chest_host.is_visible_in_tree() and not app._word_jelly.finish_button.is_visible_in_tree(),
+		"Switching to Memory leaves no Jelly Words header controls behind")
 	app.audio.halt()
 	app.queue_free()
 	await settle()

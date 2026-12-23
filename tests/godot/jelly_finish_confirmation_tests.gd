@@ -333,7 +333,6 @@ func check_mode(mode: String) -> void:
 	await settle()
 	app.audio.set_muted(true)
 	app.set_process(false)
-	app._jelly.set_process(false)
 	app._word_jelly.set_process(false)
 	app.set_reduced_motion(true)
 	Fixture.enter_mode(app, mode)
@@ -356,7 +355,7 @@ func check_mode(mode: String) -> void:
 func _run() -> void:
 	root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
 	root.size = Vector2i(393, 852)
-	for mode: String in ["jelly", "word_jelly"]:
+	for mode: String in ["word_jelly"]:
 		await check_mode(mode)
 	print("Jelly Finish confirmation: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)

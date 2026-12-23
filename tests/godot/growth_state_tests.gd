@@ -1,9 +1,6 @@
 extends SceneTree
 
 const State = preload("res://scripts/growth_state.gd")
-const MatchModel = preload("res://scripts/game_model.gd")
-const PopModel = preload("res://scripts/voice_pop_model.gd")
-const PhraseGame = preload("res://scripts/phrase_game.gd")
 
 var checks: int = 0
 var failures: int = 0
@@ -71,9 +68,6 @@ func _run() -> void:
 	_test_invalid_saves()
 	_test_native_recovery()
 	_test_receipt_bound()
-	_test_match_events()
-	_test_pop_events()
-	await _test_phrase_events()
 	for name in DirAccess.get_files_at(_root):
 		check(DirAccess.remove_absolute(_root.path_join(name)) == OK, "Remove isolated learning fixture")
 	check(DirAccess.remove_absolute(_root) == OK, "Remove isolated learning fixture directory")
@@ -724,100 +718,3 @@ func _test_receipt_bound() -> void:
 	var saved: Array = config.get_value("growth", "receipts")
 	check(saved.size() == State.MAX_RECEIPTS and saved[0] == "receipt-1" and saved.back() == "latest",
 		"Only the oldest receipt is evicted when history is full")
-
-
-func _test_match_events() -> void:
-	var model := MatchModel.new()
-	var events: Array = []
-	model.word_attempted.connect(func(id: String, words: Array[String], correct: bool) -> void:
-		events.append({"id": id, "words": words, "correct": correct}))
-	model.cards.assign([
-		{"id": "apple:word", "kind": "word", "word": {"id": "apple"}},
-		{"id": "apple:image", "kind": "image", "word": {"id": "apple"}},
-		{"id": "ball:word", "kind": "word", "word": {"id": "ball"}},
-		{"id": "ball:image", "kind": "image", "word": {"id": "ball"}}
-	])
-	model.select("apple:word")
-	model.select("ball:word")
-	model.select("ball:word")
-	check(events.is_empty(), "First selection, same-kind reselection and cancellation are not attempts")
-	model.select("apple:word")
-	model.select("ball:image")
-	check(events.size() == 1 and not events[0].correct and events[0].words == ["apple", "ball"], "A wrong Match pair reports both involved words once")
-	model.resolve_feedback()
-	model.match_spoken_word("apple")
-	check(events.size() == 2 and events[1].correct and events[1].words == ["apple"], "Speech matching uses the same authoritative attempt hook")
-	model.select("apple:image")
-	check(events.size() == 2 and events[0].id != events[1].id, "Repeated or feedback-locked selections cannot duplicate a Match event")
-
-
-func _speech_event(game, target: Dictionary, id: String, text: String, stage: String = "final") -> Dictionary:
-	return {"event_id": id, "round_id": game.round_id, "target_uid": target.uid,
-		"text": text, "stage": stage, "received_at_ms": 120.0}
-
-
-func _test_pop_events() -> void:
-	var game := PopModel.new()
-	var events: Array = []
-	game.word_attempted.connect(func(id: String, words: Array[String], correct: bool) -> void:
-		events.append({"id": id, "words": words, "correct": correct}))
-	game.configure([{"id": "apple", "text": "apple", "image": "apple.svg", "audio": "apple.wav"}], 1)
-	game.start()
-	var target: Dictionary = game.targets[0].duplicate(true)
-	game.hit_speech_event(_speech_event(game, target, "interim-wrong", "ball", "interim"))
-	game.hit_speech_event(_speech_event(game, target, "empty", ""))
-	var unbound: Dictionary = _speech_event(game, target, "unbound", "ball")
-	unbound.target_uid = 0
-	game.hit_speech_event(unbound)
-	check(events.is_empty(), "Unclear, unbound and interim speech do not reset mastery")
-	var wrong: Dictionary = _speech_event(game, target, "wrong", "ball")
-	game.hit_speech_event(wrong)
-	game.hit_speech_event(wrong)
-	check(events.size() == 1 and not events[0].correct and events[0].words == ["apple"], "An explicit final target-bound wrong answer is emitted once")
-	var hit: Dictionary = _speech_event(game, target, "hit", "apple", "interim")
-	game.hit_speech_event(hit)
-	hit.stage = "final"
-	game.hit_speech_event(hit)
-	check(events.size() == 2 and events[1].correct and events[0].id != events[1].id, "Interim and final recognition cannot double-credit a pop")
-	game.advance(7.0)
-	game.pause()
-	game.advance(20.0)
-	game.stop()
-	check(events.size() == 2, "Unattended expiry, pauses and exiting are not wrong answers")
-	game.start()
-	game.hit_speech_event(hit)
-	check(events.size() == 2, "An old speech round cannot credit a new target")
-	game.hit_transcript("apple")
-	check(events.size() == 3 and events[2].correct, "The legacy native transcript path also records accepted hits")
-
-
-func _test_phrase_events() -> void:
-	var phrase := PhraseGame.new()
-	root.add_child(phrase)
-	phrase.size = Vector2(800, 500)
-	phrase.set_reduced_motion(true)
-	phrase._configured = true
-	phrase.game.questions.assign([{"id": "red-apple", "words": ["red", "apple"], "text": "red apple", "audio": "unused.wav"}])
-	phrase.game.options.assign([
-		{"id": "red", "text": "red", "image": "assets/images/words/apple.svg"},
-		{"id": "apple", "text": "apple", "image": "assets/images/words/apple.svg"},
-		{"id": "ball", "text": "ball", "image": "assets/images/words/ball.svg"}
-	])
-	phrase.game.phase = "building"
-	var events: Array = []
-	phrase.word_attempted.connect(func(id: String, words: Array[String], correct: bool) -> void:
-		events.append({"id": id, "words": words, "correct": correct}))
-	phrase._activate()
-	check(events.is_empty(), "An incomplete phrase cannot reset a word")
-	phrase.game.answer.assign([0, 2])
-	phrase._activate()
-	check(events.size() == 1 and not events[0].correct and events[0].words == ["red", "apple", "ball"],
-		"A wrong phrase reports the target and deliberately submitted distractor")
-	phrase.game.answer.assign([0, 1])
-	phrase._activate()
-	check(events.size() == 2 and events[1].correct and events[1].words == ["red", "apple"],
-		"A correct phrase credits its target words once")
-	phrase._activate()
-	check(events.size() == 2, "Repeated confirmation during phrase celebration cannot credit the same answer")
-	phrase.queue_free()
-	await process_frame

@@ -109,7 +109,7 @@ func is_open() -> bool:
 
 
 func _publish() -> void:
-	if _app._host != null and not _app._releasing_professional_views and is_instance_valid(_app._active_jelly()):
+	if _app._host != null and is_instance_valid(_app._active_jelly()):
 		_app._publish_active_jelly()
 
 
@@ -538,7 +538,7 @@ func purchase_upgrade(level: int, kind: String = "jelly") -> void:
 		_upgrade_failed(_app.coin_wallet.error)
 		return
 	if _app.coin_wallet.balance < price and not paid:
-		_upgrade_error = "Need %d more coins. Earn them by playing stages." % (price - _app.coin_wallet.balance)
+		_upgrade_error = "Need 1 more coin. Earn coins by playing stages." if (price - _app.coin_wallet.balance) == 1 else "Need %d more coins. Earn them by playing stages." % (price - _app.coin_wallet.balance)
 		upgrades.configure(_upgrade_state())
 		_publish()
 		return
@@ -590,7 +590,7 @@ func purchase_prestige_rank() -> void:
 	var receipt: String = "jelly-prestige-v1:%d" % next_rank
 	var paid: bool = _app.coin_wallet.has_purchase(receipt, price)
 	if _app.coin_wallet.balance < price and not paid:
-		_upgrade_error = "Need %d more coins. Earn them by playing stages." % (price - _app.coin_wallet.balance)
+		_upgrade_error = "Need 1 more coin. Earn coins by playing stages." if (price - _app.coin_wallet.balance) == 1 else "Need %d more coins. Earn them by playing stages." % (price - _app.coin_wallet.balance)
 		upgrades.configure(_upgrade_state())
 		_publish()
 		return
@@ -621,9 +621,8 @@ func purchase_prestige_rank() -> void:
 	_publish()
 
 
-func _key(context: Dictionary) -> String:
-	return "professional:%s:%s" % [context.get("course_id", ""), context.get("module_id", "")] \
-		if context.get("track") == "professional" else "growth"
+func _key(_context: Dictionary) -> String:
+	return "growth"
 
 
 func open_map() -> void:
@@ -718,7 +717,7 @@ func _map_state() -> Dictionary:
 		chapter_stars_map[chapter] = store.chapter_stars(context_key, chapter) if store.ready else 0
 	return {"highest_cleared": highest, "best_stars": ratings, "frontier": mini(highest + 1, 99),
 		"context_key": context_key,
-		"pip_age": _app.growth.age, "pip_profile": _app._professional_profile_for(request_context),
+		"pip_age": _app.growth.age,
 		"coins": _app.coin_wallet.balance, "error": error,
 		"loading": starting, "pending_stage": selected_stage,
 		"boss_markers": BossCatalog.map_markers(mini(highest + 1, 99)),
@@ -762,10 +761,8 @@ func _start_request() -> void:
 	if started:
 		_app._default_focus().grab_focus()
 		_app._restore_mode_music()
-	elif not _app._pending_professional_round.is_empty() and _app.professional.phase == "failed":
-		start_failed(_app.professional.error)
 	else:
-		if _app._pending_vocabulary_round.is_empty() and _app._pending_professional_round.is_empty():
+		if _app._pending_vocabulary_round.is_empty():
 			starting = false
 			if error.is_empty():
 				error = "This stage could not start. Please retry."
@@ -783,7 +780,7 @@ func prepare_plan(words: Array, seed: int) -> Dictionary:
 		result = Catalog.rebuild_plan(recipe, words)
 	else:
 		var eligible: Array = words.filter(func(word: Dictionary) -> bool:
-			return word.get("track") == "professional" or int(word.get("min_age", 3)) == _app.growth.learning_age())
+			return int(word.get("min_age", 3)) == _app.growth.learning_age())
 		var weak: Array = eligible.filter(func(word: Dictionary) -> bool: return not _app._jelly_word_mastered(word))
 		var limit: int = 16 if challenge else mini(3 + selected_stage - 1, 8)
 		if weak.size() < limit:
@@ -974,7 +971,7 @@ func advance(delta: float) -> void:
 	if upgrades.visible and not _app._page_hidden:
 		upgrades.advance(delta)
 	if not settling or _app._page_hidden or _app.collection_page.visible or _app._mode_menu_open() \
-		or _app._round_end_active() or _app._round_celebration_active() or not is_finite(delta) or delta <= 0.0:
+		or _app._round_end_active() or not is_finite(delta) or delta <= 0.0:
 		return
 	var room = _app._jelly_rewards
 	room.advance_stage_feedback(delta)
@@ -1204,15 +1201,6 @@ func retry() -> void:
 			room.set_settlement_error(error)
 		return
 	if is_open():
-		if not _app._pending_professional_round.is_empty():
-			starting = true
-			map.configure(_map_state(), _app.reduced_motion)
-			requesting_preparation = true
-			_app.professional.retry()
-			requesting_preparation = false
-			if _app.professional.phase == "failed":
-				start_failed(_app.professional.error)
-			return
 		if _recover_result() and _recover_upgrade():
 			map.configure(_map_state(), _app.reduced_motion)
 	else:
@@ -1245,8 +1233,6 @@ func _home() -> void:
 		return
 	if starting:
 		_app._cancel_vocabulary_round()
-		_app.professional.cancel()
-		_app._pending_professional_round.clear()
 	cancel_start()
 	map.close()
 	_app._show_mode_menu()

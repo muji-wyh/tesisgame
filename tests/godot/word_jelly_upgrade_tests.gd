@@ -157,20 +157,19 @@ func _test_legacy_and_stale_tabs() -> void:
 	var reloaded := Store.new("user://jelly-upgrade-legacy.cfg", host)
 	check(reloaded.load_state() and reloaded.upgrade_state().pending.price == 200
 		and reloaded.merged_level() == 3, "The version-four journal retains its exact quote on reload")
-	var professional: Dictionary = state.duplicate(true)
-	professional.highest_cleared = 7
-	professional.boss_victories = [1, 2, 3]
+	var legacy_context: Dictionary = state.duplicate(true)
+	legacy_context.highest_cleared = 7
+	legacy_context.boss_victories = [1, 2, 3]
 	for number in [6, 7]:
-		professional.recipes[str(number)] = Catalog.to_recipe(Catalog.make_plan(number, words, 3, 71))
-		professional.ratings[str(number)] = 3
-	config.set_value("campaign", "contexts", {"growth": state, "professional:retail:module01": professional})
+		legacy_context.recipes[str(number)] = Catalog.to_recipe(Catalog.make_plan(number, words, 3, 71))
+		legacy_context.ratings[str(number)] = 3
+	config.set_value("campaign", "contexts", {"growth": state, "professional:retail:module01": legacy_context})
 	var combined := Host.new()
 	combined.campaign = config.encode_to_text()
 	var global := Store.new("user://jelly-upgrade-global.cfg", combined)
 	check(global.load_state() and global.merged_level() == 4
-		and global.boss_victories("growth") == [1, 2]
-		and global.boss_victories("professional:retail:module01") == [1, 2, 3],
-		"One-time migration keeps the highest legitimately earned cap without merging separate stage histories")
+		and global.boss_victories("growth") == [1, 2],
+		"One-time migration keeps the highest legitimately earned cap from legacy saves without resetting growth")
 
 
 func _test_invalid_upgrade_saves() -> void:

@@ -37,7 +37,7 @@ func _run() -> void:
 	app._presentation.save_preferences()
 	root.add_child(app)
 	await settle()
-	check(app._round_context == Context.growth(3, "match"), "Startup freezes the real Growth learning context")
+	check(app._round_context == Context.growth(3, "word_jelly"), "Startup freezes the real Growth learning context")
 	var all_words: Array = app.data.words.duplicate(true)
 	var cat: Dictionary = {}
 	for word in all_words:
@@ -45,20 +45,17 @@ func _run() -> void:
 			cat = word
 			break
 	app.data.words = [cat]
-	for mode in ["jelly", "word_jelly", "pop"]:
-		check(app.new_round(42, false, "", mode), "A one-term %s round does not require a Match lesson" % mode)
-		check(app.model.cards.is_empty() and app.cards.is_empty(), "No hidden Match controls are built for %s" % mode)
-		check(app._round_context == Context.growth(3, mode), "The %s round freezes its own mode" % mode)
+	check(app.new_round(42, false, "", "word_jelly"), "A one-term word_jelly round does not require a Memory lesson")
+	check(app.model.cards.is_empty(), "No hidden board cards are built for word_jelly")
+	check(app._round_context == Context.growth(3, "word_jelly"), "The word_jelly round freezes its own mode")
 	var round_id: String = app._round_id
-	check(not app.new_round(42, false, "", "match"), "Insufficient Match content is rejected before replacing the current round")
-	check(app._round_id == round_id and app._mode_id == "pop", "A failed eligibility preflight retains the active round identity")
+	check(not Context.validate(Context.growth(3, "memory")).is_empty(), "Retired Memory context is rejected by LearningContext validation")
+	app.data.words = []
+	check(not app.new_round(42, false, "", "word_jelly"), "Empty content is rejected before replacing the current round")
+	check(app._round_id == round_id and app._mode_id == "word_jelly", "A failed eligibility preflight retains the active round identity")
 	app.data.words = all_words
-	check(app.new_round(42, false, "", "phrase"), "Phrase resolves its own lower-age dependencies")
-	check(app._phrase.game.questions.size() == 3 and app.model.cards.is_empty(), "Phrase constructs questions without an invisible Match board")
-	var before: Dictionary = app.growth.snapshot()
-	app._round_context = Context.freeze(Context.professional("nursing", "module03", "professional-v1", "match"))
-	app._record_growth("professional-fixture", ["cat"], true)
-	check(app.growth.snapshot() == before, "A professional context can never write Growth evidence")
+	check(app.new_round(43, false, "", "word_jelly"), "Jelly Words resolves again when curriculum words are present")
+	check(app._round_context == Context.growth(3, "word_jelly") and app._round_id != round_id, "The fresh word_jelly round freezes its own context and round ID")
 	app.audio.halt()
 	app.queue_free()
 	await settle()

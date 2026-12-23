@@ -53,38 +53,6 @@
       "variant": "outline"
     },
     {
-      "id": "microphone",
-      "file": "assets/images/ui/controls/microphone.svg",
-      "source": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.35.0/icons/outline/microphone.svg",
-      "source_sha256": "312cf73632c144fa3c15186bc8ba5f64f171949baaca406d1695cd6d8df71125",
-      "integrated_sha256": "977b664e65de5a77501f2928b76956325d9f30deda11aef0aa2052575bbdb980",
-      "variant": "outline"
-    },
-    {
-      "id": "microphone-active",
-      "file": "assets/images/ui/controls/microphone-active.svg",
-      "source": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.35.0/icons/filled/microphone.svg",
-      "source_sha256": "05dda71d27415c3b3d8bee103fb3e89339188a1a00b4aa9c7e8529e932bfc7e9",
-      "integrated_sha256": "f968a2d47877162feb0928a76f48c6be4679aa971b6fc3b1d6d18ecf5b2eaa03",
-      "variant": "filled"
-    },
-    {
-      "id": "bulb",
-      "file": "assets/images/ui/controls/bulb.svg",
-      "source": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.35.0/icons/outline/bulb.svg",
-      "source_sha256": "780f14d801af94cfe5846c7d3535aed0fef5ac706fb716853657d62fd0ab84b0",
-      "integrated_sha256": "1dda3320d4526cec949d31b4b6e85fd9233b9a96ec1fe65877ab34bf4782df64",
-      "variant": "outline"
-    },
-    {
-      "id": "eye",
-      "file": "assets/images/ui/controls/eye.svg",
-      "source": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.35.0/icons/outline/eye.svg",
-      "source_sha256": "c1d698e60f82d4c76f6640f866956c51c9249f2ca059b39aca194db936aac8ef",
-      "integrated_sha256": "2229959ca2bc2746e0f28fb48d455448197f26312743d8b22e8e19243fd56911",
-      "variant": "outline"
-    },
-    {
       "id": "eye-closed",
       "file": "assets/images/ui/controls/eye-closed.svg",
       "source": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.35.0/icons/outline/eye-closed.svg",
@@ -115,17 +83,6 @@
       "source_sha256": "364f70af3c90a9ef4178610227bf68c0b43b897241f146a8e56faf9724cc9c42",
       "integrated_sha256": "1cce711b9a875f8ae61142517ab745845864d697df6eeab2d77831ac7ed3642a",
       "variant": "outline"
-    },
-    {
-      "id": "refresh",
-      "file": "assets/images/ui/controls/refresh.svg",
-      "source": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.35.0/icons/outline/refresh.svg",
-      "source_sha256": "409389d29efeb6350ddf32d800964b179a2595702060e963ce449188f831a53b",
-      "integrated_sha256": "52d4fa9ba77903237bc7d011448990697e8efef9bf8c3e339e00fb5834617f8e",
-      "variant": "outline",
-      "acquired": "2026-10-21",
-      "status": "Acquired, source-scale inspected, and integrated for the Memory new-round action.",
-      "source_review": "build/memory-fixes-20261021/refresh-source-review.png"
     }
   ],
   "source_review": {

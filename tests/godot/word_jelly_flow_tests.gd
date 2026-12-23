@@ -187,8 +187,10 @@ func check_input_focus(app) -> void:
 	check(not app._mode_menu_open() and view.default_focus().has_focus(),
 		"Keyboard activation of Continue retains intentional focus on a playable jelly")
 	app._show_mode_menu()
-	app.choose_mode("match")
-	app._show_mode_menu()
+	await settle()
+	app._round_id = ""
+	app._has_entered_game = false
+	app._refresh()
 	await settle()
 	mode_button.grab_focus()
 	await key_event(KEY_ENTER)
@@ -214,9 +216,6 @@ func check_input_focus(app) -> void:
 		"Controller activation promotes the neutral board to a playable jelly")
 	app._controller_mode = false
 	await check_tab_reachability(view, "Jelly Words", view.game.fill_mode)
-	Fixture.enter_mode(app, "jelly")
-	await settle()
-	await check_tab_reachability(app._jelly, "Jelly Match")
 	view.cancel_input()
 	view.set_process(true)
 	root.size = original_size
@@ -347,7 +346,8 @@ func check_finish_header(app, view) -> void:
 			check(divider.size.x > 0.0 and divider.size.y > 0.0 and playfield.grow(0.1).encloses(divider)
 				and divider.position.y >= collect.end.y and divider.end.y <= auto_merge.position.y,
 				"The divider remains inside the empty band between free and paid actions" + context)
-			check(absf(divider.position.x - auto_merge.position.x) < 0.1 and absf(divider.end.x - divider_right) < 0.1,
+			check(divider.position.x >= auto_merge.position.x - 0.1 and divider.end.x <= divider_right + 0.1
+				and divider.size.x >= paid_area.size.x - 12.1 / s,
 				"The divider spans the action rail or the complete paid-tool footer" + context)
 		var action_names: Array = actions.keys()
 		for action_index in range(action_names.size()):
@@ -444,10 +444,10 @@ func check_finish_header(app, view) -> void:
 	await settle()
 	view._process(0.0)
 	check(view.game.phase == "playing" and view.finish_button.is_visible_in_tree(), "Replay restores Finish to the active header")
-	Fixture.enter_mode(app, "match")
+	app._show_mode_menu()
 	await settle()
-	check(not view.finish_button.is_visible_in_tree(), "Switching to Match leaves no Jelly Words Finish in its header")
-	Fixture.enter_mode(app, "word_jelly")
+	check(not view.finish_button.is_visible_in_tree(), "Returning Home hides Jelly Words Finish from the header")
+	app.choose_mode("word_jelly")
 	await settle()
 	check(view.finish_button.is_visible_in_tree(), "Returning to Jelly Words restores its own Finish control")
 
@@ -694,16 +694,15 @@ func check_collection_mastery(app, view, word: Dictionary) -> void:
 	check(game.paused and game.fusions.size() == 1 and game.fusions[0].credited and app.growth.streak(word.id) == 2,
 		"A saved coin reward leaves its paused word awaiting collection, without early mastery")
 	game.credit_collection = credit
-	app.choose_mode("match")
-	check(app._mode_id == "match" and app.growth.is_mastered(word.id),
-		"Switching modes settles the accepted collection and records mastery for the old round")
+	check(app.new_round(408, false, "", "word_jelly"), "Starting a new round settles the paused collection")
+	check(app._mode_id == "word_jelly" and app.growth.is_mastered(word.id),
+		"Starting a new round settles the accepted collection and records mastery for the old round")
 	var duplicate: Dictionary = app.growth.record_attempt(old_receipt, word_ids, true)
 	check(duplicate.duplicate and app.growth.streak(word.id) == 3,
 		"Paused settlement keeps the original collection receipt for deduplication")
 	# Restore the learning and wallet baseline expected by the following reward fixtures.
 	app.growth.record_attempt("collection-mastery-fixture-reset", word_ids, false)
 	check(app.coin_wallet.spend("collection-mastery-fixture-coins", 50).ok, "Restore the isolated fixture's wallet")
-	check(app.new_round(408, false, "", "word_jelly"), "Reward fixtures resume in a fresh Jelly Words round")
 	check(view.configure([word], app.growth.learning_age(), Data.theme(app.model.theme_id), app.data.chests, true, 405),
 		"Reward fixtures restore their current-age word")
 	app._sync_jelly()
@@ -764,7 +763,6 @@ func _run() -> void:
 	app._presentation.path = directory + "/presentation.cfg"
 	root.add_child(app)
 	await settle()
-	Fixture.enter_mode(app, "match")
 	app.audio.set_muted(true)
 	app.set_reduced_motion(true)
 	await check_input_focus(app)
@@ -772,7 +770,7 @@ func _run() -> void:
 	await settle()
 	var view = app._word_jelly
 	view.set_process(false)
-	check(app._active_jelly() == view and view.is_visible_in_tree() and not app._jelly.is_visible_in_tree(), "Only the selected Jelly board is visible")
+	check(app._active_jelly() == view and view.is_visible_in_tree(), "Jelly Words board is visible")
 	check(app._jelly_backdrop.visible and app._mode_heading.text.begins_with("Jelly Words"), "The new game has its heading and shared woodland")
 	check(app._round_id.begins_with("word_jelly:"), "Word treasure and coin receipts use a distinct round namespace")
 	await check_finish_header(app, view)
@@ -809,9 +807,6 @@ func _run() -> void:
 	check(duplicate.ok and duplicate.duplicate and app.coin_wallet.balance == 50 + prior_wallet_coins + game.combo_coins - prior_combo_coins,
 		"A retried collection receipt cannot pay twice or repeat a combo reward")
 	var growth_before: Dictionary = app.growth.snapshot().streaks.duplicate()
-	app._jelly.word_attempted.emit("hidden-match", [str(word.id)] as Array[String], true)
-	app._jelly.round_finished.emit({"score": 900, "chest_count": 1, "chest_tier": 6})
-	check(app.growth.snapshot().streaks == growth_before and app._round_result.is_empty(), "Hidden Jelly Match callbacks cannot change this mode's progress or result")
 	merged = merged_word(view, word, 2, 2)
 	check(game.collect(merged.id), "The next complete word accepts collection")
 	game.step(0.1)
@@ -916,19 +911,19 @@ func _run() -> void:
 	check(not app._reward_confetti.is_active(), "Chest upgrades do not launch stage confetti")
 	var earned_round: String = app._round_id
 	var earned_combo_balance: int = prior_wallet_coins + game.combo_coins - prior_combo_coins
-	Fixture.enter_mode(app, "jelly")
-	await settle()
-	check(app._mode_id == "jelly" and app._jelly_rewards_shown and app._jelly_rewards.has_pending(), "Switching Jelly games preserves and opens the saved treasure room")
-	check(not view.finish_button.is_visible_in_tree(), "The treasure room and the other Jelly mode cannot expose Jelly Words Finish")
-	check(app._jelly_rewards.rewards.entries[0].tier == 2 and app._jelly_rewards.rewards.round_id == earned_round
-		and app._jelly_rewards.rewards.entries[0].reward_id == "jelly:" + earned_round + ":0", "The saved reward retains the exact upgraded tier and mode namespace")
+	check(app._settle_jelly_round(), "Settling Jelly Words persists the earned tier-two chest")
 	var earned_chest_reward: Dictionary = app.coin_wallet.chest_reward("jelly:" + earned_round + ":0").duplicate(true)
-	growth_before = app.growth.snapshot().streaks.duplicate()
-	view.word_attempted.emit("hidden-words", [str(word.id)] as Array[String], true)
-	check(app.growth.snapshot().streaks == growth_before, "A stopped Jelly Words callback cannot credit Jelly Match")
 	check(app.coin_wallet.balance == 250 + earned_combo_balance,
-		"Switching modes preserves every rare word bonus and exact combo coin from the winning fixtures")
-	Fixture.enter_mode(app, "word_jelly")
+		"Settling the board preserves every rare word bonus and exact combo coin before opening the saved chest")
+	check(app._jelly_rewards.has_pending(), "The saved tier-two chest remains pending for restoration")
+	app._round_result.clear()
+	app._jelly_rewards_shown = false
+	app._jelly_rewards.pause()
+	# Simulate leaving Jelly Words while a saved chest is pending (e.g. session reload or round transition).
+	check(app.new_round(-1, false, "", "word_jelly", "", false), "Starting a fresh Jelly Words board succeeds")
+	app._jelly_rewards.configure_saved(app.data.chests, true)
+	app._jelly_rewards_shown = true
+	app._refresh()
 	view.set_process(false)
 	await settle()
 	var room = app._jelly_rewards
@@ -942,6 +937,9 @@ func _run() -> void:
 	check(app._round_result.is_empty() and room.snapshot().result_context.is_empty()
 		and not room._result_score.is_visible_in_tree(),
 		"Restored Jelly Words treasure does not fabricate a score for the new board")
+	growth_before = app.growth.snapshot().streaks.duplicate()
+	view.word_attempted.emit("hidden-words", [str(word.id)] as Array[String], true)
+	check(app.growth.snapshot().streaks == growth_before, "A paused Jelly Words callback cannot credit growth behind the treasure modal")
 	app.on_page_hidden()
 	check(not app._settlement_dialog.is_visible_in_tree() and room._paused,
 		"Backgrounding hides and pauses the restored Jelly Words modal")

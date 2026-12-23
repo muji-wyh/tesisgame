@@ -23,10 +23,10 @@ It honors the Web preset's custom debug/release template paths and thread/extens
 options. It does not download templates or import the game project; a successful
 preflight confirms file availability, while the export validates their contents.
 
-Restore the licensed [animated chest inputs](voice-pop-treasure.md#shared-chest-catalog)
-before importing or building a fresh checkout. These models remain local and
-are bundled into the compiled game; they are not stored in Git. The retired
-Talk Quest characters, maps, and treasure particles are not build inputs.
+Restore the licensed animated chest inputs before importing or building a fresh
+checkout. These models remain local and are bundled into the compiled game; they
+are not stored in Git. The retired Talk Quest characters, maps, and treasure
+particles are not build inputs.
 Restore the [reference pair-feedback audio](assets/pair-feedback-audio.md) with
 its importer as well; these required local excerpts are also bundled in the PCK.
 
@@ -62,17 +62,7 @@ a bounded 30-minute timeout. The full native Web-pack audit has its own same
 the ordinary three-minute engine-call budget. A slow full build still must finish every pack and verification before
 it receives a deployable receipt; partial bundles are never treated as success.
 
-The deliverable is **the entire `build\web` directory**. Keep its HTML, JavaScript, WebAssembly, core and vocabulary PCKs, audio-worklet, icon and `.br` files together. Shared music and effects are in the core PCK; word and phrase media are in age packs. Deploy that directory to a static HTTPS host; do not deploy just the HTML file or open it using `file://`. The host must serve `.wasm` as `application/wasm`.
-
-Default speech recognition needs no model preparation or additional game download.
-The opt-in `?speechLocal=1` experiment can prepare a browser-managed English
-language pack; see [speech matching](voice-matching.md).
-For an untimed, unscored real-device comparison, open with `?speechDebug=1`
-and choose **Speech check** after entering the game. The diagnostic panel can
-compare the actual game sounds at normal, reduced, and silent levels and
-copy an in-memory report; see the same speech guide for the test procedure.
-Rebuilding an older export removes its generated local speech models and retired
-multiplayer and voice-profile scripts while preserving unrelated output files.
+The deliverable is **the entire `build\web` directory**. Keep its HTML, JavaScript, WebAssembly, core and vocabulary PCKs, audio-worklet, icon and `.br` files together. Shared music and effects are in the core PCK; word media are in age packs. Deploy that directory to a static HTTPS host; do not deploy just the HTML file or open it using `file://`. The host must serve `.wasm` as `application/wasm`.
 
 The build fingerprints engine files, the core pack and each vocabulary bundle independently, then
 compresses them with Node's built-in Brotli compressor. Engine files retain negotiated
@@ -251,7 +241,7 @@ npm run test:all
 
 `npm test` imports resources and runs each native and Node suite once. Use
 `node tools/run-tests.cjs --list` to inspect the complete plan, or a focused
-command such as `npm run test:voice-pop`, `npm run test:growth`, or `npm run test:pip-audio` during
+command such as `npm run test:word-jelly`, `npm run test:growth`, or `npm run test:pip-audio` during
 development. Browser checks remain in `npm run test:browser`.
 
 The browser command rebuilds the Web export and runs the maintained scenarios
@@ -265,8 +255,6 @@ embeds the same recording for immediate feedback before the engine is ready.
 
 The native suite exercises actual GDScript state transitions, distractors, unlimited Match retries and board completion, reward locking and persistence, audio lifecycle, resource loading, seasonal palettes, responsive Control bounds and scene wiring. Node tests cover generated media, texture import settings, imported chest files, Web-export contracts and deployment-script failure handling. Playwright runs the **exported Godot engine**, including touch input, resizing, browser audio, bundled playback without further audio downloads, stale-playback suppression, the interactive loader, interrupted downloads, loading errors and iframe embedding.
 
-The [historical design index](superpowers/README.md) preserves earlier
-research, plans, and decisions, including retired modes and collectible UI.
 Use the [current documentation index](README.md) for maintained behavior
 and the [QA index](qa/README.md) for dated evidence and its limitations.
 
@@ -274,16 +262,4 @@ The Windows Playwright WebKit runtime exposes WebGL 2 but not AudioContext or Of
 
 Real iPhone/iPad testing remains important for physical audio playback, browser-bar changes, safe areas, split view and background/foreground behavior.
 
-Speech automation supplies recognition events instead of opening a physical
-microphone. It covers live text, whole-word scoring, permissions, cancellation,
-and stale callbacks, not the browser provider's acoustic recognition accuracy.
-
-To render reference screenshots from the native development scene:
-
-```powershell
-node tools\run-godot.cjs --path . --audio-driver Dummy --rendering-driver opengl3_angle --script res://tests/godot/render_scenes.gd
-```
-
-On Windows, this uses ANGLE rendering and the Dummy audio driver so screenshot generation does not require a physical sound device. Screenshots go to the ignored `build\visuals` directory. `.godot` and exported build products are not committed; import metadata and source assets are maintained.
-
-The migration plan is `docs\superpowers\plans\2026-09-07-godot-web-migration.md`. The previous HTML implementation remains available in Git history at `e8b3771`.
+`.godot` and exported build products are not committed; import metadata and source assets are maintained. The previous HTML implementation remains available in Git history at `e8b3771`.

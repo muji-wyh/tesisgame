@@ -81,7 +81,7 @@ test('every current target matches its production declaration without changing t
     'GameUI._refresh_growth', 'GameUI._refresh_jelly_stage_targets', 'GameUI._credit_word_jelly',
     'GameUI._credit_coins', 'GameUI._publish_coins', 'GameUI._present_word_jelly_credit',
     'WordJelly.set_stage_progress', 'WordJelly._collected', 'GameLibrary.configure_growth',
-    'GameLibrary.configure_professional', 'GameLibrary._show_growth_hero', 'GameLibrary._layout_hero',
+    'GameLibrary._show_growth_hero', 'GameLibrary._layout_hero',
     'GrowthState.record_attempt', 'GrowthState._persist', 'CoinWallet._persist',
     'JellyMatch._chest_milestone', 'JellyMatch._chest_for_theme', 'JellyMatch._reward_texture',
     'ChestCelebration.enqueue', 'WordModel._queue_collection_blast', 'WordModel._blast_target_ids',
@@ -138,10 +138,10 @@ test('base and derived wrappers use distinct private names and preserve super an
 });
 
 test('missing, duplicate, static, changed-return and changed-default signatures are rejected', () => {
-  const target = targets.find(item => item.label === 'GameLibrary.configure_professional');
+  const target = targets.find(item => item.label === 'WordJelly.set_stage_progress');
   const valid = declaration(target);
   for (const source of ['', valid + valid, valid.replace('func ', 'static func '),
-    valid.replace('-> void:', '-> bool:'), valid.replace('profile: Dictionary = {}', 'profile: Dictionary')]) {
+    valid.replace('-> void:', '-> bool:'), valid.replace('celebrate: bool = false', 'celebrate: bool')]) {
     assert.throws(() => wrapMethod(source, target), /Expected one nonstatic signature/);
   }
   assert.throws(() => wrapMethod(wrapMethod(valid, target), target), /already instrumented/);

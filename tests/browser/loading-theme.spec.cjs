@@ -4,7 +4,7 @@ const { test, expect } = require('@playwright/test');
 const { inlineMascot } = require('../../tools/prepare-godot.cjs');
 const { enterGame, metrics, activateLibraryControl } = require('./game-ui.cjs');
 const { installGamepad, pressGamepad } = require('./gamepad.cjs');
-const growthTheme = require('../../data/professional/themes.json').profiles.find(profile => profile.id === 'growth_garden');
+const GROWTH_BACKGROUND = '#effbef';
 
 const root = path.resolve(__dirname, '..', '..');
 const config = JSON.parse(fs.readFileSync(path.join(root, 'build', 'web', 'index.html'), 'utf8')
@@ -133,9 +133,7 @@ test('real Home preserves historical themes and rewards while Growth selects Gar
   expect(await page.evaluate(() => localStorage.getItem('wordBuddies.playroom'))).toBe(roomSave);
   expect(JSON.parse((await page.evaluate(() => localStorage.getItem('wordBuddies.medalProgress')))
     .match(/^counts=(\{[\s\S]*?\})/m)[1])).toEqual({ 'spring-1': 3, 'autumn-1': 3, 'autumn-2': 1 });
-  await activateLibraryControl(page, 'GrowthPath');
-  expect((await metrics(page)).library.learning.selection.track).toBe('growth');
-  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', growthTheme.palette.background.toLowerCase());
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', GROWTH_BACKGROUND);
   await activateLibraryControl(page, 'LibrarySound');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pipAndWords.presentation.v1'))))
     .toEqual({ muted: true, preferred_theme: 'ocean' });
@@ -159,8 +157,7 @@ test('blocked optional preferences do not block entry or learning-path selection
   });
   await page.goto('/');
   await enterGame(page, { home: true });
-  await activateLibraryControl(page, 'GrowthPath');
-  expect((await metrics(page)).library.learning.selection.track).toBe('growth');
+  expect((await metrics(page)).library.visible).toBe(true);
   await expect(page.locator('#canvas')).not.toHaveAttribute('inert');
   await expectAutomaticTheme(page);
 });

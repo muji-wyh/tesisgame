@@ -2231,7 +2231,7 @@ additiveTest('Lv2 collection marks a real neighbor, flies it into a partner and 
   expect(errors).toEqual([]);
 });
 
-for (const mode of ['word_jelly', 'jelly']) {
+for (const mode of ['word_jelly']) {
   additiveTest(`${mode} tap Pause freezes and resumes the same round using the original pull control`, async ({ page }, info) => {
     test.setTimeout(150000);
     const errors = mode === 'word_jelly'
@@ -2443,7 +2443,6 @@ test('merged word mastery is recorded only on collection and survives reload', a
   await expect.poll(async () => (await growth(page)).streaks[word.id],
     { message: 'Collecting the manual merged word grants its third attempt regardless of its coin roll' }).toBe(3);
   await openModeMenu(page);
-  await chooseMode(page, 'match');
   await page.reload();
   await enterGame(page, { home: true });
   await expect.poll(async () => (await growth(page)).streaks[word.id],
@@ -2545,12 +2544,10 @@ test('seven columns build a pictured word and a deliberate tap collects Lv1 with
   expect(collected.tiles.some(tile => tile.id === merged.id)).toBe(false);
   expect(collected.fragment_count).toBe(before.fragment_count + merged.fragments);
   await openModeMenu(page);
-  await chooseMode(page, 'match');
-  await expect.poll(async () => (await metrics(page)).library.current).toBe('match');
   expect((await wallet(page)).balance, 'Leaving the mode never pays the collected word again')
     .toBe(startingWallet.balance + earnedComboCoins + earnedCoins);
   await page.reload();
-  await enterGame(page);
+  await enterGame(page, { home: true });
   await expect.poll(async () => (await wallet(page)).balance).toBe(startingWallet.balance + earnedComboCoins + earnedCoins);
   expect(errors).toEqual([]);
 });

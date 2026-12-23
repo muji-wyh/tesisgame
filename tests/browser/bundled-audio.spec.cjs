@@ -1,11 +1,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
-const { enterGame, openGame, metrics, tap, boardPoint } = require('./game-ui.cjs');
+const { enterGame, openGame, metrics, tap, openRewards, activateGrowthControl, headerPoint } = require('./game-ui.cjs');
 const { watchAudioRequests, observeOutputAudio, expectOutputEnergy, expectRecording, waveDuration, recordingTiming } = require('./bundled-audio.cjs');
 const catalog = require('../../words.json');
-const growthTheme = require('../../data/professional/themes.json').profiles.find(profile => profile.id === 'growth_garden');
-const growthMusic = growthTheme.audio.music.replace(/^res:\/\//, '');
+const growthMusic = 'assets/audio/bgm/spring.wav';
 
 // Keep Chromium's normal autoplay policy. A trusted Enter/card gesture must
 // unlock actual game audio without an autoplay-permission launch flag.
@@ -54,7 +53,7 @@ test('the first Enter game gesture starts automatic Growth music without another
   await expect(page.locator('#status')).toHaveAttribute('data-state', 'ready', { timeout: 60000 });
   await requireAudio(page, browserName);
   const theme = await page.locator('#status').getAttribute('data-theme');
-  expect(theme).toBe(growthTheme.rewards.legacy_theme_id);
+  expect(theme).toBe('spring');
   const before = await page.evaluate(() => {
     window.entryGameContexts = [...window.audioObservation.contexts];
     return { contexts: entryGameContexts.length, states: entryGameContexts.map(context => context.state),
@@ -69,7 +68,7 @@ test('the first Enter game gesture starts automatic Growth music without another
   // This is the first and only gesture. A path, game card or Pip tap here would
   // hide the regression by calling audio.interact() after the loading handoff.
   await enterGame(page, { home: true });
-  expect((await metrics(page)).library.learning.screen).toBe('paths');
+  expect((await metrics(page)).library.visible).toBe(true);
   const recording = growthMusic;
   const music = await expectRecording(page, before.sounds, recording, { active: true });
   const output = await expectOutputEnergy(page);
@@ -88,28 +87,23 @@ test('the first Enter game gesture starts automatic Growth music without another
   });
 });
 
-test('suspended bundled audio recovers on the next real card gesture without reloading', async ({ page, context, browserName }, info) => {
+test('suspended bundled audio recovers on the next real interaction without reloading', async ({ page, context, browserName }, info) => {
   const requests = watchAudioRequests(page);
   await observeOutputAudio(page, { fingerprintBuffers: true, trackSourceLifecycle: true });
-  const errors = await openGame(page);
+  const errors = await openGame(page, { mode: 'word_jelly' });
   await requireAudio(page, browserName);
-  expect((await metrics(page)).library.learning.selection.track).toBe('growth');
   await expectRecording(page, 0, growthMusic, { active: true });
   await expectOutputEnergy(page);
+  await openRewards(page);
+  const word = catalog.find(entry => entry.min_age === 3 && entry.image);
+  expect(word).toBeTruthy();
   const identity = await page.evaluate(() => ({ origin: performance.timeOrigin, contexts: window.audioObservation.contexts.length }));
   await context.setOffline(true);
   try {
     await suspendGameAudio(page);
     const before = await page.evaluate(() => window.audioObservation.playbacks.length);
-    const point = boardPoint(await metrics(page), 0);
-    await tap(page, point.x, point.y);
-    await expect(page.locator('#game-status')).toHaveText('Now find its match!');
+    await activateGrowthControl(page, `AgeWord_${word.id}`);
     await expectOriginalContextsRunning(page);
-    const selected = await page.locator('#selection-status').textContent();
-    const word = catalog.find(entry => entry.text === selected.split(': ')[1]);
-    expect(word).toBeTruthy();
-    // A source may be scheduled during resume() before the browser resolves
-    // that promise. Its PCM identity plus live context/output prove recovery.
     const seconds = waveDuration(word.audio);
     await expect.poll(() => page.evaluate(({ from, seconds }) => window.audioObservation.playbacks.slice(from).some(sound =>
       Math.abs(sound.duration - seconds) <= 1 / sound.sampleRate), { from: before, seconds })).toBe(true);
@@ -129,15 +123,12 @@ for (const event of ['visibilitychange', 'pageshow']) {
   test(`${event} restores only prior bundled music and permits suspended audio recovery`, async ({ page, context, browserName }, info) => {
     const requests = watchAudioRequests(page);
     await observeOutputAudio(page, { fingerprintBuffers: true, trackSourceLifecycle: true });
-    const errors = await openGame(page);
+    const errors = await openGame(page, { mode: 'word_jelly' });
     await requireAudio(page, browserName);
-    expect((await metrics(page)).library.learning.selection.track).toBe('growth');
     await expectRecording(page, 0, growthMusic, { active: true });
     await expectOutputEnergy(page);
-    const point = boardPoint(await metrics(page), 0);
+    const point = headerPoint(await metrics(page), 'pip');
     await tap(page, point.x, point.y);
-    await expect(page.locator('#game-status')).toHaveText('Now find its match!');
-    const selected = await page.locator('#selection-status').textContent();
     const identity = await page.evaluate(() => ({ origin: performance.timeOrigin, contexts: window.audioObservation.contexts.length }));
     await context.setOffline(true);
     try {
@@ -168,18 +159,12 @@ for (const event of ['visibilitychange', 'pageshow']) {
         { message: 'Foreground recovery actually asks the suspended context to resume' }).toBeGreaterThan(beforeResume);
       const resumeAttempts = await page.evaluate(from => window.audioOutputObservation.resumes.slice(from), beforeResume);
       expect(resumeAttempts.some(attempt => attempt.state === 'suspended')).toBe(true);
-      await expect(page.locator('#selection-status')).toHaveText(selected);
-      await expect(page.locator('#speech-panel')).toBeHidden();
-      await expect(page.locator('#pop-status')).toHaveAttribute('data-phase', 'idle');
       const suspendedOnReturn = await page.evaluate(() => window.suspendedGameAudio.some(context => context.state !== 'running'));
       if (suspendedOnReturn) {
         expect(resumeAttempts.some(attempt => attempt.outcome === 'pending' ||
           (attempt.outcome === 'rejected' && ['NotAllowedError', 'SecurityError'].includes(attempt.error))),
         'Only a pending or browser-policy-blocked resume may need another gesture').toBe(true);
-        // Browser autoplay restrictions may require another real gesture. Tap
-        // the selected card to cancel it without issuing another word prompt.
         await tap(page, point.x, point.y);
-        await expect(page.locator('#selection-status')).toBeEmpty();
       }
       await expectOriginalContextsRunning(page);
       const output = await expectOutputEnergy(page);

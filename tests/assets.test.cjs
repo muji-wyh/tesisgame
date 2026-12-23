@@ -6,7 +6,6 @@ const crypto = require('node:crypto');
 const { readModelContainer, embeddedModelImages, imageDimensions } = require('./helpers/chest-model-assets.cjs');
 const root = path.resolve(__dirname, '..');
 const words = JSON.parse(fs.readFileSync(path.join(root, 'words.json'), 'utf8'));
-const phrases = JSON.parse(fs.readFileSync(path.join(root, 'phrases.json'), 'utf8'));
 const seasons = ['spring', 'summer', 'autumn', 'winter', 'ocean', 'space', 'jungle', 'candy'].map((id) => ({
   id, symbol: `assets/images/rewards/${id}.svg`, bgm: `assets/audio/bgm/${id}.wav`
 }));
@@ -152,8 +151,6 @@ test('mobile artwork uses high-quality WebP and shader data stays lossless at so
   const rpgArt = JSON.parse(fs.readFileSync(path.join(root, 'assets/images/ui/jelly-rpg/sources.json'), 'utf8'));
   const chromeFiles = fs.readdirSync(path.join(root, 'assets/images/ui/chrome'))
     .filter(name => /\.png$/i.test(name)).map(name => `assets/images/ui/chrome/${name}`);
-  const memoryBackFiles = fs.readdirSync(path.join(root, 'assets/images/ui/memory'))
-    .filter(name => /\.png$/i.test(name)).map(name => `assets/images/ui/memory/${name}`);
   const bossFxFiles = JSON.parse(fs.readFileSync(path.join(root, 'assets/images/jelly-level-fx/boss-fx-sources.json'), 'utf8'))
     .assets.map(item => item.file);
   const addedArtwork = [
@@ -162,12 +159,10 @@ test('mobile artwork uses high-quality WebP and shader data stays lossless at so
     'assets/images/ui/mastery-medal.webp',
     'assets/images/ui/modes/apple.webp',
     'assets/images/ui/modes/cat.webp',
-    'assets/images/ui/modes/microphone.webp',
     'assets/images/ui/jelly-powerups/auto-merge-wand.svg',
     ...powerupArt.assets.map(image => image.file),
     ...rpgArt.assets.map(image => image.file),
     ...chromeFiles,
-    ...memoryBackFiles,
     ...bossFxFiles,
     'assets/chests/shared/ui/chest.png',
     'assets/chests/shared/ui/chest-open.png',
@@ -180,14 +175,6 @@ test('mobile artwork uses high-quality WebP and shader data stays lossless at so
     'Scenery, Home previews, mastery, RPG/boon icons, UI chrome, card backs, boss FX, campaign and goal artwork have separate imports');
   assert.deepEqual(textureImports.filter(filename => addedImports.has(filename)).sort(), [...addedImports].sort());
   for (const filename of addedArtwork) assert.ok(fs.existsSync(path.join(root, filename)), filename);
-  const professionalPreviews = JSON.parse(fs.readFileSync(path.join(root, 'docs/assets/professional-themes.json'), 'utf8')).previews;
-  assert.equal(professionalPreviews.length, 20, 'Every career has one reviewed Home preview');
-  for (const preview of professionalPreviews) {
-    assert.equal(preview.destination, `assets/images/professional-previews/${preview.id}.png`);
-    assert.equal(preview.review.status, 'reviewed', preview.destination);
-    assert.equal(sha256(fs.readFileSync(path.join(root, preview.destination))), preview.reviewed_sha256,
-      `${preview.destination} matches its inspected source record`);
-  }
   const wellArtwork = 'assets/images/jelly-match/well/clouds.png';
   const wellRecord = fs.readFileSync(path.join(root, 'docs/assets/jelly-well.md'), 'utf8');
   const wellHash = wellRecord.match(/Source and integrated SHA-256: `([a-f0-9]{64})`/);
@@ -195,18 +182,17 @@ test('mobile artwork uses high-quality WebP and shader data stays lossless at so
   assert.ok(wellHash, 'The well provenance records the unchanged source SHA-256');
   assert.equal(sha256(fs.readFileSync(path.join(root, wellArtwork))), wellHash[1],
     `${wellArtwork} matches its inspected source record`);
-  const reviewedImports = new Set([...professionalPreviews.map(preview => preview.destination), wellArtwork]
-    .map(filename => path.join(root, filename + '.import')));
-  assert.equal(reviewedImports.size, 21, 'Twenty career previews and the well cloud artwork have distinct imports');
-  const reviewedDirectories = ['assets/images/professional-previews', 'assets/images/jelly-match/well']
+  const reviewedImports = new Set([wellArtwork].map(filename => path.join(root, filename + '.import')));
+  assert.equal(reviewedImports.size, 1, 'The well cloud artwork has its distinct import');
+  const reviewedDirectories = ['assets/images/jelly-match/well']
     .map(directory => path.join(root, directory) + path.sep);
   assert.deepEqual(textureImports.filter(filename => reviewedDirectories.some(directory => filename.startsWith(directory))).sort(),
-    [...reviewedImports].sort(), 'Imported career previews and well artwork match their reviewed provenance exactly');
+    [...reviewedImports].sort(), 'Imported well artwork matches its reviewed provenance exactly');
   const controls = JSON.parse(fs.readFileSync(path.join(root, 'assets/images/ui/controls/sources.json'), 'utf8'));
   assert.equal(controls.license, 'MIT');
   assert.ok(fs.existsSync(path.join(root, controls.license_file)));
   assert.deepEqual(controls.assets.map(asset => asset.id).sort(),
-    ['menu', 'microphone', 'microphone-active', 'bulb', 'eye', 'eye-closed', 'chevron-left', 'chevron-right', 'home', 'refresh', 'lock', 'player-pause', 'player-play'].sort());
+    ['menu', 'eye-closed', 'chevron-left', 'chevron-right', 'home', 'lock', 'player-pause', 'player-play'].sort());
   for (const asset of controls.assets) {
     assert.equal(asset.file, `assets/images/ui/controls/${asset.id}.svg`);
     const raw = fs.readFileSync(path.join(root, asset.file));
@@ -217,12 +203,6 @@ test('mobile artwork uses high-quality WebP and shader data stays lossless at so
   const controlImports = new Set(controls.assets.map(asset => path.join(root, asset.file + '.import')));
   assert.deepEqual(textureImports.filter(filename => filename.startsWith(path.join(root, 'assets/images/ui/controls') + path.sep)).sort(),
     [...controlImports].sort(), 'Functional icons match the acquired and reviewed family exactly');
-  const careerArtwork = JSON.parse(fs.readFileSync(path.join(root, 'data/pip-professional.json'), 'utf8'));
-  const careerImports = new Set(careerArtwork.profiles.flatMap(profile => Object.values(profile.art))
-    .map(filename => path.join(root, filename + '.import')));
-  assert.equal(careerImports.size, 100, 'Twenty career wardrobes retain five source atlases each');
-  assert.deepEqual(textureImports.filter(filename => filename.startsWith(path.join(root, 'assets/images/mascots/professional') + path.sep)).sort(),
-    [...careerImports].sort(), 'Career imports match the existing wardrobe catalog exactly');
   const levelEffects = JSON.parse(fs.readFileSync(path.join(root, 'assets/images/jelly-level-fx/sources.json'), 'utf8'));
   assert.equal(levelEffects.atlas.path, 'assets/images/jelly-level-fx/atlas.png');
   const levelEffectBytes = fs.readFileSync(path.join(root, levelEffects.atlas.path));
@@ -238,7 +218,7 @@ test('mobile artwork uses high-quality WebP and shader data stays lossless at so
   // Preserved imports, vocabulary motion atlases, Baby Pip sheets and acquired reward textures.
   assert.deepEqual(textureImports.filter(filename => stateImports.has(filename)).sort(), [...stateImports].sort(),
     'Sourced state artwork has an exact cataloged set of texture imports');
-  assert.equal(textureImports.filter(filename => !addedImports.has(filename) && !reviewedImports.has(filename) && !controlImports.has(filename) && !careerImports.has(filename) && !stateImports.has(filename) && !levelEffectImports.has(filename)).length,
+  assert.equal(textureImports.filter(filename => !addedImports.has(filename) && !reviewedImports.has(filename) && !controlImports.has(filename) && !stateImports.has(filename) && !levelEffectImports.has(filename)).length,
     4115 + 6 + 3);
   const jellyMaterials = JSON.parse(fs.readFileSync(path.join(root, 'docs/assets/jelly-material.json'), 'utf8'));
   const materialImports = new Set(jellyMaterials.images.map(file => path.join(root, file.import)));
@@ -260,13 +240,13 @@ test('mobile artwork uses high-quality WebP and shader data stays lossless at so
       assert.match(metadata, /^compress\/mode=0$/m, filename);
       assert.match(metadata, /^process\/fix_alpha_border=false$/m, filename);
       assert.match(metadata, /^process\/premult_alpha=false$/m, filename);
-    } else if (rewardImports.has(filename) || pipImports.has(filename) || careerImports.has(filename) || levelEffectImports.has(filename)) {
+    } else if (rewardImports.has(filename) || pipImports.has(filename) || levelEffectImports.has(filename)) {
       assert.match(metadata, /^compress\/mode=0$/m, filename);
       assert.match(metadata, /^process\/premult_alpha=false$/m, filename);
     } else {
       assert.match(metadata, /^compress\/mode=1$/m, filename);
     }
-    if (!pipImports.has(filename) && !careerImports.has(filename)) assert.match(metadata, /^compress\/lossy_quality=0\.85$/m, filename);
+    if (!pipImports.has(filename)) assert.match(metadata, /^compress\/lossy_quality=0\.85$/m, filename);
     assert.match(metadata, /^process\/size_limit=0$/m, filename);
     assert.match(metadata, treasureTextureImports.has(filename) ? /^mipmaps\/generate=true$/m
       : /^mipmaps\/generate=false$/m, filename);
@@ -682,31 +662,16 @@ test('every vocabulary entry has its own prerecorded English pronunciation', () 
   assert.equal(recordings.size, words.length, 'Different words must not reuse a recording.');
 });
 
-test('every phrase has a distinct prerecorded whole-phrase pronunciation', () => {
-  const recordings = new Set();
-  for (const phrase of phrases) {
-    assert.equal(phrase.audio, `assets/audio/voice/phrase-${phrase.id}.wav`);
-    recordings.add(sha256(assertVoice(phrase.audio).data));
-  }
-  assert.equal(recordings.size, phrases.length, 'Different phrases must not reuse a recording.');
-});
-
-test('voice sources contain exactly 1550 words, 330 phrases, and eight active prompts', () => {
+test('voice sources contain exactly 1550 words and eight active prompts', () => {
   const directory = path.join(root, 'assets', 'audio', 'voice');
   assert.ok(fs.existsSync(directory), 'Missing voice directory');
   const expected = [
     ...Object.keys(expectedPrompts).map((id) => `${id}.wav`),
-    ...words.map(({ id }) => `word-${id}.wav`),
-    ...phrases.map(({ id }) => `phrase-${id}.wav`)
+    ...words.map(({ id }) => `word-${id}.wav`)
   ];
   assert.equal(words.length, 1550);
-  assert.equal(phrases.length, 330);
-  assert.equal(expected.length, 1888);
+  assert.equal(expected.length, 1558);
   assert.deepEqual(assetFiles(directory), expected.sort());
-  for (const cue of ['intro', 'try-again', 'complete'].filter(id => !phrases.some(phrase => phrase.id === id))) {
-    assert.equal(fs.existsSync(path.join(directory, `phrase-${cue}.wav.import`)), false,
-      'Retired Phrase Builder guide narration must not leave import metadata behind.');
-  }
 });
 
 test('every shipped spoken recording matches the approved Ava profile and source manifest', () => {
@@ -716,8 +681,7 @@ test('every shipped spoken recording matches the approved Ava profile and source
   }
   const expected = new Map([
     ...Object.entries(expectedPrompts),
-    ...words.map(word => [`word-${word.id}`, word.text]),
-    ...phrases.map(phrase => [`phrase-${phrase.id}`, phrase.text])
+    ...words.map(word => [`word-${word.id}`, word.text])
   ]);
   assert.equal(manifest.files.length, expected.size);
   assert.equal(new Set(manifest.files.map(file => file.id)).size, expected.size);
@@ -774,7 +738,7 @@ test('the ten melody effects have gentle, non-silent PCM samples and smooth endp
   }
   assert.deepEqual(
     assetFiles(path.join(root, 'assets', 'audio', 'sfx')),
-    [...sfxIds, 'pop-launch'].map((id) => `${id}.wav`).sort()
+    sfxIds.map((id) => `${id}.wav`).sort()
   );
 });
 

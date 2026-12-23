@@ -72,7 +72,6 @@ class Harness extends Node:
 	var _coin_flight := CoinFlight.new()
 	var _page_hidden := false
 	var _host: Object = null
-	var _releasing_professional_views := false
 	var announcements: Array[String] = []
 	var refreshes := 0
 	var syncs := 0

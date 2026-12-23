@@ -75,23 +75,21 @@ func _check_catalog() -> void:
 		check(Data.medal(world.id + "-7").is_empty(), "New worlds have no phantom seventh medal")
 
 
-func _check_game_models(words: Array) -> void:
+func _check_game_models(_words: Array) -> void:
 	for world in NEW_WORLDS:
 		var model := Model.new()
-		check(model.reset(words, 83, false, "", "", "12"), "A new world starts a normal eligible lesson")
-		var cards: Array = model.cards.duplicate(true)
-		check(model.set_theme(world.id) and model.theme_id == world.id and model.cards == cards,
+		check(model.prepare_activity("word_jelly", "12", 83), "A new world starts a normal eligible lesson")
+		var context: Dictionary = model.learning_context.duplicate(true)
+		check(model.set_theme(world.id) and model.theme_id == world.id and model.learning_context == context,
 			"Choosing a new world preserves the live lesson")
-		for word in model.lesson_words:
-			check(model.match_spoken_word(word.id) == "correct", "The new world keeps normal pair scoring")
-			model.resolve_feedback()
-		check(model.phase == "won" and (model.matched_ids.size() / 2) == 5, "Five correct pairs win in the new world")
-		check(model.begin_open(world.id + "-1") and model.reward_theme == world.id,
-			"Winning captures the new world's reward identity")
-		check(not model.set_theme("spring") and model.finish_open() and model.reward_id == world.id + "-1",
-			"Opening locks the earned world until its new medal is delivered")
-		check(model.set_theme("spring") and model.reward_theme == world.id,
-			"A later theme choice never rewrites the already earned new-world reward")
+		check(model.age_band_id == "12" and model.phase == "waiting",
+			"The new world preserves the active learning age and waiting phase")
+		model.chest_state = "opening"
+		check(not model.set_theme("spring") and model.theme_id == world.id,
+			"An opening chest locks the active theme until complete")
+		model.chest_state = "opened"
+		check(model.set_theme("spring") and model.theme_id == "spring",
+			"Once opening completes, theme changes succeed again")
 
 
 func _check_progress() -> void:

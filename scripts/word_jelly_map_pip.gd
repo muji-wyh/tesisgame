@@ -667,7 +667,7 @@ func _part_joint(index: int) -> Vector2:
 
 func grip_tip(index: int) -> Vector2:
 	# The held feather follows the acquired storybook wing's authored contour.
-	var age: int = 12 if not professional_profile.is_empty() else growth_age
+	var age: int = growth_age
 	var length: float = 16.0 if age <= 3 else 19.0 if age <= 6 else 23.0
 	return _part_joint(index) + Vector2(-3.0 if index == 2 else 3.0, length - 3.0)
 

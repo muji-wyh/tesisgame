@@ -172,33 +172,32 @@ test('required bundled audio includes both new worlds and rejects missing or inv
   const { collectRequiredAudio } = require('../tools/package-web.cjs');
   const directory = fixture(t);
   const prompts = JSON.parse(fs.readFileSync(path.join(root, 'voice-prompts.json'), 'utf8'));
-  const phrases = JSON.parse(fs.readFileSync(path.join(root, 'phrases.json'), 'utf8'));
   fs.writeFileSync(path.join(directory, 'voice-prompts.json'), JSON.stringify(prompts));
-  fs.writeFileSync(path.join(directory, 'phrases.json'), JSON.stringify(phrases));
   const expected = [
-    'assets/audio/sfx/pop-launch.wav',
     'assets/audio/pair-chest/discovery.wav',
     'assets/audio/coins/collect.wav',
     'assets/audio/coins/release.wav',
     'assets/audio/fragments/appear.wav',
     'assets/audio/fragments/arrive.wav',
     'assets/audio/jelly-finish/ready.ogg',
-    ...['downgrade', 'lost'].map(id => `assets/audio/memory-chest/${id}.wav`),
+    'assets/audio/jelly-boss/bramble-laugh.ogg',
+    'assets/audio/memory-chest/lost.wav',
     ...['collect-pop', 'land', 'danger'].map(id => `assets/audio/jelly-match/${id}.wav`),
-    ...Array.from({ length: 5 }, (_, index) => `assets/audio/jelly-match/collect-lv${index + 2}.wav`),
+    ...Array.from({ length: 8 }, (_, index) => `assets/audio/jelly-match/collect-lv${index + 2}.wav`),
     ...['step', 'bright', 'crown'].map(id => `assets/audio/jelly-combo/${id}.wav`),
+    ...['merge-snap', 'merge-thump', 'collect-charge', 'contact-snap', 'wrong-bounce'].map(id => `assets/audio/jelly-impact/${id}.wav`),
     ...['contact', 'merge-together-v3'].map(id => `assets/imported-audio/jelly-interaction/${id}.wav`),
     ...themes.map(id => `assets/audio/bgm/${id}.wav`),
-    ...Object.keys(prompts).map(id => `assets/audio/voice/${id}.wav`),
-    ...phrases.map(phrase => phrase.audio)
+    ...Object.keys(prompts).map(id => `assets/audio/voice/${id}.wav`)
   ];
   fs.mkdirSync(path.join(directory, '.godot/imported'), { recursive: true });
   for (const [index, source] of expected.entries()) {
     const metadata = path.join(directory, `${source}.import`);
+    const ext = source.endsWith('.ogg') ? 'oggvorbisstr' : 'sample';
     fs.mkdirSync(path.dirname(metadata), { recursive: true });
     fs.writeFileSync(path.join(directory, source), 'source fixture');
-    fs.writeFileSync(metadata, `path="res://.godot/imported/${index}.sample"\n`);
-    fs.writeFileSync(path.join(directory, '.godot/imported', `${index}.sample`), `RSRCfixture-${index}`);
+    fs.writeFileSync(metadata, `path="res://.godot/imported/${index}.${ext}"\n`);
+    fs.writeFileSync(path.join(directory, '.godot/imported', `${index}.${ext}`), `RSRCfixture-${index}`);
   }
   const pair = require('./helpers/pair-feedback-assets.cjs').pairFeedbackFixture(directory, source => {
     const metadata = path.join(directory, `${source}.import`), imported = path.basename(source) + '.sample';
@@ -230,7 +229,7 @@ test('required bundled audio includes both new worlds and rejects missing or inv
     'Archived theme chest cues are not required to package the live shared bank');
   assert.equal(audio.filter(file => file.source.includes('/chest-reference/')).length, 5);
   assert.equal(audio.filter(file => file.source.includes('/chest-kenney/')).length, 11);
-  assert.equal(audio.filter(file => file.source.includes('/voice/phrase-')).length, 330);
+  assert.equal(audio.filter(file => file.source.includes('/voice/phrase-')).length, 0);
   assert.ok(audio.some(file => file.source.endsWith('/chest-reference/step-detail.wav')));
   assert.ok(audio.some(file => file.source.endsWith('/chest-reference/step-roll.wav')));
   assert.equal(audio.filter(file => file.source.includes('/audio/coins/')).length, 2,
@@ -241,32 +240,6 @@ test('required bundled audio includes both new worlds and rejects missing or inv
   assert.throws(() => collectRequiredAudio(directory), /collect-pop\.wav\.import/,
     'The fixed collection pop cannot silently disappear from the startup bundle');
   fs.writeFileSync(collectionImport, collectionMetadata);
-  const phraseCatalog = path.join(directory, 'phrases.json');
-  for (const invalid of [[], {}, null]) {
-    fs.writeFileSync(phraseCatalog, JSON.stringify(invalid));
-    assert.throws(() => collectRequiredAudio(directory), /phrase audio catalog must be a nonempty array/);
-  }
-  for (const invalid of [
-    [{ ...phrases[0], audio: '../outside.wav' }],
-    [{ ...phrases[0], id: '../outside' }],
-    [phrases[0], phrases[0]]
-  ]) {
-    fs.writeFileSync(phraseCatalog, JSON.stringify(invalid));
-    assert.throws(() => collectRequiredAudio(directory), /unique catalog ID and its own in-pack voice path/);
-  }
-  fs.writeFileSync(phraseCatalog, JSON.stringify(phrases));
-  fs.writeFileSync(path.join(directory, 'voice-prompts.json'), JSON.stringify({
-    ...prompts, [`phrase-${phrases[0].id}`]: phrases[0].text
-  }));
-  assert.throws(() => collectRequiredAudio(directory), /unique catalog ID and its own in-pack voice path/,
-    'Prompt IDs must not collide with whole-phrase recordings.');
-  fs.writeFileSync(path.join(directory, 'voice-prompts.json'), JSON.stringify(prompts));
-  const phraseImport = path.join(directory, `${phrases[0].audio}.import`);
-  const phraseMetadata = fs.readFileSync(phraseImport);
-  fs.unlinkSync(phraseImport);
-  assert.throws(() => collectRequiredAudio(directory), /phrase-red-apple\.wav\.import/,
-    'A whole-phrase recording cannot silently disappear from the required bundle');
-  fs.writeFileSync(phraseImport, phraseMetadata);
   const coinReleaseImport = path.join(directory, 'assets/audio/coins/release.wav.import');
   const coinReleaseMetadata = fs.readFileSync(coinReleaseImport);
   fs.unlinkSync(coinReleaseImport);

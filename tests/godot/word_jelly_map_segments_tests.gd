@@ -93,7 +93,7 @@ func _run() -> void:
 	check(view.show_chapter(2) and not _stage(view.snapshot(), 10).lock_visible,
 		"Returning after an offscreen unlock shows the real earned padlock state")
 	var context: Dictionary = _state(9)
-	context.context_key = "professional:another:module"
+	context.context_key = "alternate-context"
 	view.configure(context, false)
 	check(view.snapshot().unlock.phase == "done",
 		"Changing learning scope cannot inherit another context's unlock performance")

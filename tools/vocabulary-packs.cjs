@@ -5,29 +5,20 @@ const AGES = Array.from({ length: 10 }, (_, index) => String(index + 3));
 const read = (root, name) => JSON.parse(fs.readFileSync(path.join(root, name), 'utf8'));
 
 function vocabularyCatalog(root) {
-  const words = read(root, 'words.json'), phrases = read(root, 'phrases.json');
+  const words = read(root, 'words.json');
   const byId = new Map(words.map(word => [word.id, word]));
   if (byId.size !== words.length || !words.length) throw new Error('Vocabulary packs require unique word IDs.');
   const ages = {};
   for (const age of AGES) {
-    const ids = new Set(words.filter(word => word.min_age === Number(age)).map(word => word.id));
-    const eligible = phrases.filter(phrase => phrase.min_age === Number(age));
-    if (!ids.size || eligible.length < 3) throw new Error(`Age ${age} needs words and at least three phrases.`);
-    for (const phrase of eligible) {
-      for (const id of phrase.words) {
-        if (!byId.has(id) || byId.get(id).min_age > phrase.min_age) {
-          throw new Error(`Invalid age vocabulary dependency: ${phrase.id} / ${id}`);
-        }
-        ids.add(id);
-      }
-    }
-    ages[age] = { word_ids: [...ids].sort(), phrase_ids: eligible.map(phrase => phrase.id).sort() };
+    const ids = words.filter(word => word.min_age === Number(age)).map(word => word.id).sort();
+    if (!ids.length) throw new Error(`Age ${age} needs words.`);
+    ages[age] = { word_ids: ids };
   }
   return { schema: 1, ages };
 }
 
 function importedEntries(root, source) {
-  if (!/^assets\/(?:images\/(?:word-library|word-motion)\/[a-z][a-z0-9-]*\.webp|audio\/voice\/(?:word|phrase)-[a-z][a-z0-9-]*\.(?:wav|ogg))$/.test(source)) {
+  if (!/^assets\/(?:images\/(?:word-library|word-motion)\/[a-z][a-z0-9-]*\.webp|audio\/voice\/word-[a-z][a-z0-9-]*\.(?:wav|ogg))$/.test(source)) {
     throw new Error(`Unexpected deferred vocabulary resource: ${source}`);
   }
   const metadata = fs.readFileSync(path.join(root, `${source}.import`), 'utf8');
@@ -44,11 +35,10 @@ function importedEntries(root, source) {
 function writeVocabularyPlan(root) {
   const catalog = vocabularyCatalog(root);
   const words = new Map(read(root, 'words.json').map(word => [word.id, word]));
-  const phrases = new Map(read(root, 'phrases.json').map(phrase => [phrase.id, phrase]));
   const consumers = new Map();
   for (const age of AGES) {
     const cohort = catalog.ages[age];
-    const sources = new Set(cohort.phrase_ids.map(id => phrases.get(id).audio));
+    const sources = new Set();
     for (const id of cohort.word_ids) {
       const word = words.get(id);
       sources.add(word.audio);
@@ -67,8 +57,6 @@ function writeVocabularyPlan(root) {
   const packs = Object.fromEntries(AGES.map(age => [age, {
     file: path.join(directory, `age-${age}.pck`), ages: [age], dependencies: [], sources: [], entries: []
   }]));
-  // Every imported source belongs to exactly one bundle. Sharing is restricted
-  // to its exact consumers, so loading an age never downloads unrelated words.
   for (const source of [...consumers.keys()].sort()) {
     const ages = consumers.get(source);
     const id = ages.length === 1 ? ages[0] : `shared-${ages.join('-')}`;

@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { runGodot } = require('./run-godot.cjs');
 
-const output = path.resolve(__dirname, '../build/professional-english');
+const output = path.resolve(__dirname, '../build/word-jelly-morphology');
 fs.mkdirSync(output, { recursive: true });
 const result = runGodot(['--path', '.', '--rendering-method', 'gl_compatibility', '--rendering-driver', 'opengl3_angle', '--audio-driver', 'Dummy',
   '--disable-vsync', '--max-fps', '30', '--resolution', '1280x800', '--script', 'res://tools/capture-word-jelly-morphology.gd']);

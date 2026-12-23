@@ -3031,9 +3031,6 @@ func _eligible(word: Dictionary, level: int) -> bool:
 			return false
 	if word.has("image") and not word.image is String:
 		return false
-	if str(word.get("track", "")) == "professional":
-		return _reviewed_morphology(word) and word.get("practice_modes") is Array \
-			and "word_jelly" in word.practice_modes
 	# Growth resolution supplies an explicit review state. A pending or invalid
 	# analysis must never turn back into the former midpoint spelling exercise.
 	if word.has("morphology_status") or word.has("morphology"):

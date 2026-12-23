@@ -1,7 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('node:fs');
 const path = require('node:path');
-const { enterGame, metrics, openModeMenu, chooseMode, activateLibraryControl, tap, rendered, boardPoint, observeAudio } = require('./game-ui.cjs');
+const { enterGame, openRewards, activateGrowthControl, openModeMenu, activateLibraryControl, observeAudio } = require('./game-ui.cjs');
 const { expectRecording, recordingTiming } = require('./bundled-audio.cjs');
 const { installGamepad, pressGamepad } = require('./gamepad.cjs');
 
@@ -100,22 +100,20 @@ async function nativeClicks(page, from) {
     !sound.loop && Math.abs(sound.duration - timing.seconds) <= timing.importAllowance + 1 / sound.sampleRate), { from, timing });
 }
 
-test('native menus play the same click once, gameplay cards stay separate, and muted settings reach the shell', async ({ page, browserName }, info) => {
+test('native menus play the same click once and muted settings reach the shell', async ({ page, browserName }, info) => {
   test.skip(browserName !== 'chromium', 'This playback test requires the working Chromium audio backends.');
   await observeInterfaceMedia(page);
   await observeAudio(page, { fingerprintBuffers: true, trackSourceLifecycle: true });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto('/?speechDebug=1');
-  await enterGame(page);
-  await expect(page.locator('#game-status')).toContainText('Find 5 word');
+  await page.goto('/');
+  await enterGame(page, { home: true });
   await expectMediaClicks(page, 1);
   const evidence = [];
   for (const [name, action] of [
-    ['open home', () => openModeMenu(page)],
-    ['change theme', () => activateLibrary(page, 'Summer')],
-    ['continue Match', () => chooseMode(page, 'match')]
+    ['open word library', () => openRewards(page)],
+    ['back to home', () => activateGrowthControl(page, 'GrowthBack')]
   ]) {
     const from = await page.evaluate(() => audioObservation.playbacks.length);
     await action();
@@ -127,29 +125,11 @@ test('native menus play the same click once, gameplay cards stay separate, and m
     evidence.push({ name, sound });
   }
   await expectMediaClicks(page, 1);
-  const beforeCard = await page.evaluate(() => audioObservation.playbacks.length);
-  const point = boardPoint(await metrics(page), 0);
-  await tap(page, point.x, point.y);
-  await expect(page.locator('#selection-status')).not.toBeEmpty();
-  expect(await nativeClicks(page, beforeCard), 'Selecting a gameplay card keeps its existing gameplay sound.').toHaveLength(0);
-  await expectMediaClicks(page, 1);
   await openModeMenu(page);
   await activateLibrary(page, 'LibrarySound');
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('pipAndWords.presentation.v1')).muted)).toBe(true);
-  await chooseMode(page, 'match');
-  await page.locator('#speech-debug-launch').click();
-  await expect(page.locator('#speech-debug')).toBeVisible();
-  await expectMediaClicks(page, 1);
-  await page.locator('#speech-debug').getByRole('button', { name: 'Close', exact: true }).click();
-  await expect(page.locator('#speech-debug')).toBeHidden();
-  await openModeMenu(page);
   await activateLibrary(page, 'LibrarySound');
-  await chooseMode(page, 'match');
-  await page.locator('#speech-debug-launch').click();
-  await expect(page.locator('#speech-debug')).toBeVisible();
-  await expectMediaClicks(page, 2);
-  await page.locator('#speech-debug').getByRole('button', { name: 'Close', exact: true }).click();
-  await expectMediaClicks(page, 3);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('pipAndWords.presentation.v1')).muted)).toBe(false);
   await info.attach('interface-click-native-playback.json', { body: JSON.stringify(evidence), contentType: 'application/json' });
   expect(errors).toEqual([]);
 });

@@ -30,7 +30,8 @@ func _init() -> void:
 	_shade = ColorRect.new()
 	_shade.name = "ModalShade"
 	_shade.color = Color("#162622", 0.56)
-	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	_shade.gui_input.connect(_on_shade_input)
 	add_child(_shade)
 	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_panel = Panel.new()
@@ -72,6 +73,15 @@ func _init() -> void:
 
 func _ready() -> void:
 	_layout()
+
+
+func _on_shade_input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	if (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed) \
+		or (event is InputEventScreenTouch and event.pressed):
+		canceled.emit()
+		get_viewport().set_input_as_handled()
 
 
 func _make_button(node_name: String, text: String) -> Button:
@@ -158,7 +168,14 @@ func _layout() -> void:
 	Style.action_button(keep_playing_button, accent, true)
 	Style.action_button(finish_button, Color("#c0674c"), false)
 	var panel_width: float = minf(408 / s, maxf(0, size.x - 32 / s))
-	var panel_height: float = 196 / s
+	var inset: float = (20 if panel_width * s < 340 else 24) / s
+	var content_width: float = maxf(0, panel_width - 2 * inset)
+	_heading.add_theme_font_size_override("font_size", ceili(22 / s))
+	_caption.add_theme_font_size_override("font_size", ceili(15 / s))
+	_caption.size = Vector2(content_width, 44 / s)
+	var caption_h: float = maxf(44 / s, _caption.get_combined_minimum_size().y)
+	var button_y: float = 64 / s + caption_h + 16 / s
+	var panel_height: float = maxf(196 / s, button_y + 48 / s + 24 / s)
 	_panel.size = Vector2(panel_width, panel_height)
 	_panel.position = (size - _panel.size) * 0.5
 	_panel.pivot_offset = _panel.size * 0.5
@@ -170,19 +187,15 @@ func _layout() -> void:
 	band_box.corner_radius_bottom_left = 0
 	band_box.corner_radius_bottom_right = 0
 	_header_band.add_theme_stylebox_override("panel", band_box)
-	var inset: float = (20 if panel_width * s < 340 else 24) / s
-	var content_width: float = maxf(0, panel_width - 2 * inset)
-	_heading.add_theme_font_size_override("font_size", ceili(22 / s))
 	_heading.position = Vector2(inset, 24 / s)
 	_heading.size = Vector2(content_width, 34 / s)
-	_caption.add_theme_font_size_override("font_size", ceili(15 / s))
 	_caption.position = Vector2(inset, 64 / s)
-	_caption.size = Vector2(content_width, 44 / s)
+	_caption.size = Vector2(content_width, caption_h)
 	var gap: float = 12 / s
 	var primary_width: float = (content_width - gap) * 0.58
-	keep_playing_button.position = Vector2(inset, 124 / s)
+	keep_playing_button.position = Vector2(inset, button_y)
 	keep_playing_button.size = Vector2(primary_width, 48 / s)
-	finish_button.position = Vector2(inset + primary_width + gap, 124 / s)
+	finish_button.position = Vector2(inset + primary_width + gap, button_y)
 	finish_button.size = Vector2(content_width - primary_width - gap, 48 / s)
 
 

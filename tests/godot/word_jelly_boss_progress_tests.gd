@@ -73,8 +73,6 @@ func _run() -> void:
 	check(store.queue_result("growth", "boss:replay", win) and store.complete_result("growth", "boss:replay")
 		and store.merged_level() == 1,
 		"Replaying and defeating an already-beaten Boss never farms additional levels")
-	check(store.boss_victories("professional:retail:module01").is_empty(),
-		"A different vocabulary journey does not borrow a Boss victory it never earned")
 	var restored := Store.new("user://boss-progress.cfg", host)
 	check(restored.load_state() and restored.merged_level() == 1
 		and restored.boss_victories("growth") == [1],
@@ -95,9 +93,8 @@ func _run() -> void:
 	host.writable = true
 	check(restored.record_challenge_stage("growth", 7), "The original new best can retry after storage recovers")
 	var score_reload := Store.new("user://boss-progress.cfg", host)
-	check(score_reload.load_state() and score_reload.challenge_best_stage("growth") == 7
-		and score_reload.challenge_best_stage("professional:retail:module01") == 0,
-		"Best stages survive reload and remain isolated by learning route")
+	check(score_reload.load_state() and score_reload.challenge_best_stage("growth") == 7,
+		"Best stages survive reload")
 	for frontier in range(1, 100):
 		var markers: Array[int] = BossCatalog.map_markers(frontier)
 		var future: int = 0

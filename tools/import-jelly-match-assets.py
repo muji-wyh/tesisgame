@@ -214,7 +214,9 @@ def prepare_images(source):
                     "source_sha256": sha256(shadow_source), "size": [334, 150],
                     "processing": "Unmodified original PNG; runtime placement, tint and opacity only",
                     "maximum_alpha": shadow.getchannel("A").getextrema()[1]})
-    shutil.copyfile(ROOT / "assets/talk_quest/map/licenses/cc0-1.0.txt", output / "LICENSE-CC0.txt")
+    license_source = ROOT / "assets/images/jelly-match/LICENSE-CC0.txt"
+    if license_source.exists() and license_source != output / "LICENSE-CC0.txt":
+        shutil.copyfile(license_source, output / "LICENSE-CC0.txt")
     return records
 
 

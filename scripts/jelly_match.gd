@@ -1445,7 +1445,7 @@ func _layout() -> void:
 	_loot_detail.add_theme_font_size_override("font_size", ceili(11.0 / scale_factor))
 	_loot_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if _compact_hud:
-		_loot_detail.add_theme_font_size_override("font_size", ceili(9.0 / scale_factor))
+		_loot_detail.add_theme_font_size_override("font_size", ceili(11.0 / scale_factor))
 	var preview_width: float = minf(144.0 / scale_factor, size.x - _board.end.x - edge * 2.0) if wide else minf(248.0 / scale_factor, size.x - 92.0 / scale_factor - edge * 2.0)
 	var preview_x: float = _board.end.x + edge if wide else size.x - edge - preview_width
 	var preview_y: float = _board.position.y if wide else 0.0
@@ -1551,8 +1551,6 @@ func _draw() -> void:
 	if not _configured:
 		return
 	var s: float = Style.ui_scale(self)
-	# A quiet translucent play surface keeps the acquired workplace visible.
-	# Legacy Growth presentation remains opaque when no career art is active.
 	var well_alpha: float = 0.64 if _learning_backdrop_active else 0.92
 	var well := Style.box(Color("#fafdfb", well_alpha), Color("#9db8be", 0.66), ceili(18.0 / s), maxi(1, roundi(1.0 / s)))
 	well.shadow_color = Color("#3b546d", 0.13)

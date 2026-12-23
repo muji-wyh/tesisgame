@@ -718,7 +718,7 @@ func _readable(context: String) -> bool:
 			_fail("Load your campaign successfully before reading or changing its stages.")
 		return false
 	if not _valid_context(context):
-		return _fail("Use growth or a stable professional career/module context, without an age key.")
+		return _fail("Use the growth campaign context, without an age key.")
 	return true
 
 
@@ -738,7 +738,7 @@ func _contexts_error(value: Variant) -> String:
 	if not value is Dictionary or value.size() > MAX_CONTEXTS:
 		return "Your campaign contains an invalid or oversized context collection."
 	for context: Variant in value:
-		if not _valid_context(context):
+		if not _valid_context(context) and not _legacy_saved_context(context):
 			return "Your campaign contains an invalid learning context. It has not been reset."
 		var validation_error: String = _context_error(value[context])
 		if not validation_error.is_empty():
@@ -892,20 +892,14 @@ func _stage_key(value: Variant) -> int:
 
 
 func _valid_context(value: Variant) -> bool:
+	return _valid_id(value) and value == "growth"
+
+
+func _legacy_saved_context(value: Variant) -> bool:
 	if not _valid_id(value):
 		return false
-	if value == "growth":
-		return true
-	var parts: PackedStringArray = value.split(":", true)
-	if parts.size() != 3 or parts[0] != "professional":
-		return false
-	for component: String in [parts[1], parts[2]]:
-		if component.is_empty() or component.length() > 128:
-			return false
-		for character: String in component:
-			if character not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.":
-				return false
-	return true
+	var parts: PackedStringArray = str(value).split(":", true)
+	return parts.size() == 3 and parts[0] == "professional" and not parts[1].is_empty() and not parts[2].is_empty()
 
 
 func _valid_id(value: Variant) -> bool:

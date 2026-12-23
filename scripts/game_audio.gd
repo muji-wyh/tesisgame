@@ -1,25 +1,11 @@
 extends Node
 
-const POP_SLICE_PATH := "res://assets/imported-audio/pop-slice.wav"
-const POP_REFERENCE_PATHS := [
-	"res://assets/imported-audio/pop-reference/quick.wav",
-	"res://assets/imported-audio/pop-reference/juicy.wav",
-	"res://assets/imported-audio/pop-reference/crisp.wav",
-]
-const POP_HIT_CHANNELS := 3
-const POP_HIT_GAIN := 0.24
-const POP_LAUNCH_PATH := "res://assets/imported-audio/pop-reference/launch.wav"
-const POP_LAUNCH_FALLBACK := "res://assets/audio/sfx/pop-launch.wav"
-const POP_LAUNCH_GAIN := 0.16
 const PAIR_FEEDBACK_PATHS := {
 	true: "res://assets/imported-audio/pair-feedback/right.wav",
 	false: "res://assets/imported-audio/pair-feedback/wrong.wav",
 }
 const PAIR_FEEDBACK_GAIN := 0.48
-const MEMORY_CHEST_LOSS_PATHS := {
-	false: "res://assets/audio/memory-chest/downgrade.wav",
-	true: "res://assets/audio/memory-chest/lost.wav",
-}
+const ROUND_LOSS_PATH := "res://assets/audio/memory-chest/lost.wav"
 const PAIR_CHEST_DISCOVERY_PATH := "res://assets/audio/pair-chest/discovery.wav"
 const PAIR_CHEST_DISCOVERY_GAIN := 0.75
 const UI_CLICK_PATH := "res://assets/imported-audio/ui-click/select.wav"
@@ -114,30 +100,10 @@ const WORD_JELLY_COMBO_GAINS: Array[float] = [0.40, 0.44, 0.48]
 const WORD_JELLY_COMBO_CHANNELS: int = 3
 const ROUND_END_PATHS: Dictionary = {
 	false: PAIR_CHEST_DISCOVERY_PATH,
-	true: MEMORY_CHEST_LOSS_PATHS[true],
+	true: ROUND_LOSS_PATH,
 }
-const ROUND_CELEBRATION_PATHS := {
-	"step": "res://assets/imported-audio/chest-reference/step.wav",
-	"step-detail": "res://assets/imported-audio/chest-reference/step-detail.wav",
-	"reward": "res://assets/imported-audio/chest-reference/reward.wav",
-}
-const ROUND_CELEBRATION_GAINS := {"step": 0.32, "step-detail": 0.28, "reward": 0.44}
-const ROUND_CELEBRATION_CHANNELS := 2
-const ROUND_CELEBRATION_MUSIC_DB := -6.0
-const ROUND_CELEBRATION_SPEECH_DB := -8.0
-const POP_SLICE_PATHS := [
-	"res://assets/imported-audio/pop-slices/apple.wav",
-	"res://assets/imported-audio/pop-slices/orange.wav",
-	"res://assets/imported-audio/pop-slices/watermelon.wav",
-	"res://assets/imported-audio/pop-slices/pineapple.wav",
-	"res://assets/imported-audio/pop-slices/banana.wav",
-	"res://assets/imported-audio/pop-slices/strawberry.wav",
-	"res://assets/imported-audio/pop-slices/peach.wav",
-	"res://assets/imported-audio/pop-slices/coconut.wav",
-]
 const ChestSoundBank = preload("res://scripts/chest_sound_bank.gd")
 const ChestFeel = preload("res://scripts/chest_feel.gd")
-const ProfessionalMedia = preload("res://scripts/professional_media_access.gd")
 const CHEST_EVENT_CHANNELS := 3
 
 signal status_changed(message: String)
@@ -152,9 +118,7 @@ var _music_lpf: AudioEffectLowPassFilter
 var effect: AudioStreamPlayer
 var round_end: AudioStreamPlayer
 var voice: AudioStreamPlayer
-var pop_launch: AudioStreamPlayer
 var pair_feedback: AudioStreamPlayer
-var pair_chest_discovery: AudioStreamPlayer
 var ui_click: AudioStreamPlayer
 var upgrade_milestone: AudioStreamPlayer
 var upgrade_charge: AudioStreamPlayer
@@ -166,14 +130,6 @@ var cache: Dictionary = {}
 var available: bool = true
 var _playback_requests: Dictionary = {}
 var _music_error: bool = false
-var _pop_slice_paths: Array[String] = []
-var _pop_slice_rng := RandomNumberGenerator.new()
-var _last_pop_slice_path: String = ""
-var _pop_players: Array[AudioStreamPlayer] = []
-var _pop_next_player: int = 0
-var _pop_last_player: AudioStreamPlayer
-var _pop_launch_path: String = POP_LAUNCH_FALLBACK
-var _speech_debug_mix: float = 1.0
 var _chest_charge_active: bool = false
 var _chest_charge_progress: float = -1.0
 var _chest_tension_progress: float = -1.0
@@ -190,11 +146,6 @@ var _chest_rewarded: bool = false
 var _chest_players: Array[AudioStreamPlayer] = []
 var _chest_next_player: int = 0
 var _chest_fallbacks: Dictionary = {}
-var _round_celebration_id: String = ""
-var _round_celebration_seen: Dictionary = {}
-var _round_celebration_players: Array[AudioStreamPlayer] = []
-var _round_celebration_gains: Dictionary = {}
-var _round_celebration_next_player: int = 0
 var _jelly_players: Array[AudioStreamPlayer] = []
 var _jelly_level_players: Array[AudioStreamPlayer] = []
 var _jelly_combo_players: Array[AudioStreamPlayer] = []
@@ -220,39 +171,13 @@ var _fragment_chain_ms: int = 0
 
 func _ready() -> void:
 	set_process(false)
-	_pop_slice_rng.randomize()
 	_stream(JELLY_PATHS["pop"])
 	for impact_cue: String in ["merge-snap", "merge-thump", "collect-charge", "contact_match", "wrong-bounce"]:
 		_stream(JELLY_PATHS[impact_cue])
 	for path: String in WORD_JELLY_COMBO_PATHS:
 		_stream(path)
-	for path in POP_SLICE_PATHS:
-		if ResourceLoader.exists(path):
-			_pop_slice_paths.append(path)
-	var reference_paths: Array[String] = []
-	for path: String in POP_REFERENCE_PATHS:
-		var stream: AudioStream = load(path) if ResourceLoader.exists(path) else null
-		if stream is AudioStreamWAV and not stream.stereo and stream.mix_rate == 44100 \
-			and stream.format == AudioStreamWAV.FORMAT_16_BITS and stream.loop_mode == AudioStreamWAV.LOOP_DISABLED \
-			and stream.get_length() >= 0.20 and stream.get_length() <= 0.50:
-			reference_paths.append(path)
-			cache[path] = stream
-	if reference_paths.size() == POP_REFERENCE_PATHS.size():
-		_pop_slice_paths = reference_paths
-	for index in range(POP_HIT_CHANNELS):
-		_pop_players.append(_player(POP_HIT_GAIN))
-	pop_launch = _player(POP_LAUNCH_GAIN)
-	var launch_stream: AudioStream = load(POP_LAUNCH_PATH) if ResourceLoader.exists(POP_LAUNCH_PATH) else null
-	if launch_stream is AudioStreamWAV and not launch_stream.stereo and launch_stream.mix_rate == 44100 \
-		and launch_stream.format == AudioStreamWAV.FORMAT_16_BITS and launch_stream.loop_mode == AudioStreamWAV.LOOP_DISABLED \
-		and launch_stream.get_length() >= 0.1 and launch_stream.get_length() <= 0.3:
-		_pop_launch_path = POP_LAUNCH_PATH
-		cache[POP_LAUNCH_PATH] = launch_stream
-	_stream(_pop_launch_path)
 	pair_feedback = _player(PAIR_FEEDBACK_GAIN)
 	for path: String in PAIR_FEEDBACK_PATHS.values():
-		_stream(path)
-	for path: String in MEMORY_CHEST_LOSS_PATHS.values():
 		_stream(path)
 	ui_click = _player(UI_CLICK_GAIN)
 	_stream(UI_CLICK_PATH)
@@ -356,7 +281,6 @@ func interact(theme_id: String, play_music: bool = true) -> void:
 		return
 	if not available:
 		active = false
-		stop_round_celebration()
 		status_changed.emit("Sound is not available in this browser.")
 		return
 	active = true
@@ -398,37 +322,14 @@ func cue(effect_id: String = "", voice_id: String = "") -> void:
 		return
 	if not effect_id.is_empty():
 		var path: String = "res://assets/audio/sfx/" + effect_id + ".wav"
-		if effect_id == "pop-slice":
-			if _speech_debug_mix > 0.0:
-				_play_pop_slice()
-		elif effect_id == "pop-launch":
-			if _speech_debug_mix > 0.0:
-				_play(pop_launch, _pop_launch_path)
-		else:
-			_play(effect, path)
+		_play(effect, path)
 	if not voice_id.is_empty():
 		say("res://assets/audio/voice/" + voice_id + ".wav")
 
 
-func _play_pop_slice() -> void:
-	# Short overlapping slices keep simultaneous words from cutting off each
-	# other. A fourth hit replaces the oldest of three fixed channels.
-	var player: AudioStreamPlayer = _pop_players[_pop_next_player]
-	_pop_next_player = (_pop_next_player + 1) % _pop_players.size()
-	_pop_last_player = player
-	_play(player, _next_pop_slice())
-
-
 func play_pair_feedback(correct: bool) -> void:
-	if not muted and active and available and _speech_debug_mix > 0.0:
+	if not muted and active and available:
 		_play(pair_feedback, PAIR_FEEDBACK_PATHS[correct])
-
-
-func play_memory_chest_loss(lost: bool) -> void:
-	# The chest response replaces the wrong-answer sound on the same bounded
-	# player, so navigation, pause, mute and round reset cancel both alike.
-	if not muted and active and available and _speech_debug_mix > 0.0:
-		_play(pair_feedback, MEMORY_CHEST_LOSS_PATHS[lost])
 
 
 func stop_pair_feedback() -> void:
@@ -438,8 +339,8 @@ func stop_pair_feedback() -> void:
 
 
 func play_ui_click() -> void:
-	# Navigation can run while gameplay audio is inactive or the microphone is on.
-	if not muted and available and _speech_debug_mix > 0.0:
+	# Navigation can run while gameplay audio is inactive.
+	if not muted and available:
 		_play(ui_click, UI_CLICK_PATH)
 
 
@@ -545,22 +446,6 @@ func _update_fragment_gain() -> void:
 	var duck: float = JELLY_SPEECH_DB if voice != null and voice.playing else 0.0
 	for player: AudioStreamPlayer in _fragment_players:
 		player.volume_db = linear_to_db(FRAGMENT_GAIN) + duck
-
-
-func play_pair_chest_discovery() -> void:
-	if muted or not active or not available:
-		return
-	if pair_chest_discovery == null:
-		pair_chest_discovery = _player(PAIR_CHEST_DISCOVERY_GAIN)
-	_update_jelly_gain()
-	_play(pair_chest_discovery, PAIR_CHEST_DISCOVERY_PATH)
-	set_process(true)
-
-
-func stop_pair_chest_discovery() -> void:
-	if pair_chest_discovery != null:
-		_stop(pair_chest_discovery)
-		pair_chest_discovery.stream = null
 
 
 func play_jelly_cue(cue_name: String) -> void:
@@ -827,8 +712,6 @@ func _play_jelly_level(cue_name: String) -> void:
 
 func _update_jelly_gain() -> void:
 	var duck_db: float = JELLY_SPEECH_DB if voice != null and voice.playing else 0.0
-	if pair_chest_discovery != null:
-		pair_chest_discovery.volume_db = linear_to_db(PAIR_CHEST_DISCOVERY_GAIN) + duck_db
 	if upgrade_milestone != null:
 		upgrade_milestone.volume_db = linear_to_db(float(JELLY_GAINS.goal_complete)) + duck_db
 	for player: AudioStreamPlayer in _jelly_players + _jelly_level_players + _jelly_combo_players + _jelly_impact_players:
@@ -857,70 +740,6 @@ func stop_jelly_sounds() -> void:
 	_jelly_impact_next = 0
 
 
-func begin_round_celebration(round_id: String) -> void:
-	if round_id.is_empty() or muted or not active or not available:
-		stop_round_celebration()
-		return
-	if _round_celebration_id == round_id:
-		return
-	stop_round_celebration()
-	_round_celebration_id = round_id
-	for path: String in ROUND_CELEBRATION_PATHS.values():
-		_stream(path)
-	_update_music_gain()
-	set_process(true)
-
-
-func play_round_celebration_cue(round_id: String, cue_name: String) -> void:
-	if muted or not active or not available:
-		stop_round_celebration()
-		return
-	if round_id.is_empty() or round_id != _round_celebration_id \
-		or not ROUND_CELEBRATION_PATHS.has(cue_name) or _round_celebration_seen.has(cue_name):
-		return
-	# These are presentation beats, independent of opening or saving a chest.
-	# A missing recording consumes its cue without delaying the visual timeline.
-	_round_celebration_seen[cue_name] = true
-	if _round_celebration_players.is_empty():
-		for index in range(ROUND_CELEBRATION_CHANNELS):
-			var channel: AudioStreamPlayer = _player(1.0)
-			channel.finished.connect(_round_celebration_event_finished.bind(channel))
-			_round_celebration_players.append(channel)
-	var player: AudioStreamPlayer = _round_celebration_players[_round_celebration_next_player]
-	_round_celebration_next_player = (_round_celebration_next_player + 1) % ROUND_CELEBRATION_CHANNELS
-	_round_celebration_gains[player] = float(ROUND_CELEBRATION_GAINS[cue_name])
-	player.pitch_scale = 1.0
-	_update_round_celebration_gain()
-	player.stream = null
-	_play(player, ROUND_CELEBRATION_PATHS[cue_name])
-
-
-func _round_celebration_event_finished(player: AudioStreamPlayer) -> void:
-	if not player.playing:
-		player.stream = null
-
-
-func stop_round_celebration() -> void:
-	_round_celebration_id = ""
-	_round_celebration_seen.clear()
-	_round_celebration_next_player = 0
-	for player: AudioStreamPlayer in _round_celebration_players:
-		_stop(player)
-		player.stream = null
-		player.volume_db = linear_to_db(float(_round_celebration_gains.get(player, 1.0)))
-	set_process(not _jelly_players.is_empty() or not _jelly_level_players.is_empty() or not _jelly_combo_players.is_empty() or not _jelly_impact_players.is_empty() or not _coin_players.is_empty() or not _fragment_players.is_empty() \
-		or (upgrade_milestone != null and upgrade_milestone.playing) or _upgrade_charging \
-		or (upgrade_charge != null and upgrade_charge.playing))
-	_update_music_gain()
-
-
-func _update_round_celebration_gain() -> void:
-	var speaking: bool = voice != null and voice.playing
-	var duck: float = ROUND_CELEBRATION_SPEECH_DB if speaking and not _round_celebration_id.is_empty() else 0.0
-	for player: AudioStreamPlayer in _round_celebration_players:
-		player.volume_db = linear_to_db(float(_round_celebration_gains.get(player, 1.0))) + duck
-
-
 func _process(delta: float) -> void:
 	var step: float = clampf(delta, 0.0, 0.05) if is_finite(delta) and delta > 0.0 else 0.0
 	var muffle_target: float = 1.0 if _music_muffled else 0.0
@@ -931,8 +750,6 @@ func _process(delta: float) -> void:
 		_apply_music_filter()
 		muffle_moving = not is_equal_approx(_music_muffle_blend, muffle_target)
 	if muted or not active or not available:
-		stop_round_celebration()
-		stop_pair_chest_discovery()
 		stop_jelly_sounds()
 		stop_upgrade_milestone()
 		stop_upgrade_charge()
@@ -942,8 +759,7 @@ func _process(delta: float) -> void:
 			set_process(false)
 		return
 	var crossfading: bool = _advance_music_crossfade(step)
-	var jelly_playing: bool = (pair_chest_discovery != null and pair_chest_discovery.playing) \
-		or (upgrade_milestone != null and upgrade_milestone.playing) or _upgrade_charging \
+	var jelly_playing: bool = (upgrade_milestone != null and upgrade_milestone.playing) or _upgrade_charging \
 		or (upgrade_charge != null and upgrade_charge.playing)
 	_advance_upgrade_charge(delta)
 	for player: AudioStreamPlayer in _jelly_players + _jelly_level_players + _jelly_combo_players + _jelly_impact_players:
@@ -957,12 +773,10 @@ func _process(delta: float) -> void:
 	for player: AudioStreamPlayer in _fragment_players:
 		fragment_playing = fragment_playing or player.playing
 	_update_fragment_gain()
-	if _round_celebration_id.is_empty() and not jelly_playing and not coin_playing and not fragment_playing \
+	if not jelly_playing and not coin_playing and not fragment_playing \
 		and not crossfading and not muffle_moving:
 		set_process(false)
 		return
-	# Actual playback, including a natural word ending, controls the cue mix.
-	_update_round_celebration_gain()
 
 
 func _advance_music_crossfade(step: float) -> bool:
@@ -987,58 +801,6 @@ func _stop_music_fade() -> void:
 	if _music_fade != null:
 		_music_fade.stop()
 		_music_fade.stream = null
-
-
-func last_pop_player() -> AudioStreamPlayer:
-	return _pop_last_player
-
-
-func stop_pop_slices() -> void:
-	for player: AudioStreamPlayer in _pop_players:
-		_stop(player)
-		player.stream = null
-	_pop_next_player = 0
-	_pop_last_player = null
-
-
-func stop_pop_sounds() -> void:
-	stop_pop_slices()
-	if pop_launch != null:
-		_stop(pop_launch)
-		pop_launch.stream = null
-
-
-func _next_pop_slice() -> String:
-	# Use a separate generator so sound choices never change the vocabulary or rewards.
-	var choices: Array[String] = _pop_slice_paths.duplicate()
-	if choices.size() > 1:
-		choices.erase(_last_pop_slice_path)
-	if choices.is_empty():
-		# External source audio stays private; clean checkouts can still play.
-		return POP_SLICE_PATH if ResourceLoader.exists(POP_SLICE_PATH) else "res://assets/audio/sfx/select.wav"
-	_last_pop_slice_path = choices[_pop_slice_rng.randi_range(0, choices.size() - 1)]
-	return _last_pop_slice_path
-
-
-func set_speech_debug_mix(value: float) -> bool:
-	if value not in [0.0, 0.35, 1.0]:
-		return false
-	_speech_debug_mix = value
-	# Only the microphone-competing gameplay channels participate in this
-	# temporary comparison. Music, spoken words and rewards keep their mix.
-	for player: AudioStreamPlayer in _pop_players:
-		player.volume_db = linear_to_db(maxf(0.0001, POP_HIT_GAIN * value))
-	if pop_launch != null:
-		pop_launch.volume_db = linear_to_db(maxf(0.0001, POP_LAUNCH_GAIN * value))
-	if pair_feedback != null:
-		pair_feedback.volume_db = linear_to_db(maxf(0.0001, PAIR_FEEDBACK_GAIN * value))
-	if ui_click != null:
-		ui_click.volume_db = linear_to_db(maxf(0.0001, UI_CLICK_GAIN * value))
-	if value == 0.0:
-		stop_ui_click()
-		stop_pop_sounds()
-		stop_pair_feedback()
-	return true
 
 
 func prepare_chest(theme_id: String) -> void:
@@ -1373,10 +1135,6 @@ func _play(player: AudioStreamPlayer, path: String, loop: bool = false) -> void:
 
 
 func _stream(path: String, loop: bool = false) -> AudioStream:
-	if ProfessionalMedia.is_professional(path):
-		# The selected module was verified before play. Its lease owns this stream;
-		# retaining it in the permanent Growth cache would defeat media eviction.
-		return ProfessionalMedia.resource(path) as AudioStream
 	# Every recording is already in the startup pack. Loading a stream only
 	# reads local resources; gameplay never waits for an audio HTTP request.
 	if cache.has(path):
@@ -1399,8 +1157,6 @@ func _stream(path: String, loop: bool = false) -> AudioStream:
 func _stop(player: AudioStreamPlayer) -> void:
 	_playback_requests[player] = _playback_requests.get(player, 0) + 1
 	player.stop()
-	if player.stream != null and player.stream.has_meta("professional_media"):
-		player.stream = null
 	if player == voice:
 		_voice_finished()
 
@@ -1411,23 +1167,20 @@ func _voice_finished() -> void:
 
 func _target_music_linear() -> float:
 	var speaking: bool = voice != null and voice.playing
-	var celebration_scale: float = db_to_linear(ROUND_CELEBRATION_MUSIC_DB) if not _round_celebration_id.is_empty() else 1.0
 	var muffle_scale: float = db_to_linear(MUSIC_MUFFLED_DB * clampf(_music_muffle_blend, 0.0, 1.0)) if _music_bus_index < 0 else 1.0
-	return (0.04 if speaking else 0.12) * _chest_music_duck * celebration_scale * muffle_scale
+	return (0.04 if speaking else 0.12) * _chest_music_duck * muffle_scale
 
 
 func _update_music_gain() -> void:
 	if music != null:
 		var speaking: bool = voice != null and voice.playing
-		var celebration_db: float = ROUND_CELEBRATION_MUSIC_DB if not _round_celebration_id.is_empty() else 0.0
 		var muffle_db: float = MUSIC_MUFFLED_DB * clampf(_music_muffle_blend, 0.0, 1.0) if _music_bus_index < 0 else 0.0
-		var base_db: float = linear_to_db((0.04 if speaking else 0.12) * _chest_music_duck) + celebration_db + muffle_db
+		var base_db: float = linear_to_db((0.04 if speaking else 0.12) * _chest_music_duck) + muffle_db
 		if _music_fade != null and _music_fade.playing and _music_crossfade_elapsed < MUSIC_CROSSFADE_SECONDS:
 			var p: float = clampf(_music_crossfade_elapsed / MUSIC_CROSSFADE_SECONDS, 0.0, 1.0)
 			music.volume_db = linear_to_db(maxf(0.0001, db_to_linear(base_db) * maxf(0.05, p)))
 		else:
 			music.volume_db = base_db
-	_update_round_celebration_gain()
 	_update_coin_gain()
 	_update_fragment_gain()
 
@@ -1455,15 +1208,12 @@ func halt(keep_pair_feedback: bool = false) -> void:
 	# Screen changes silence gameplay, while their short UI acknowledgement finishes.
 	# Muting, backgrounding and shutdown explicitly stop the UI channel too.
 	active = false
-	stop_pair_chest_discovery()
 	if not keep_pair_feedback:
 		stop_pair_feedback()
-	stop_pop_sounds()
 	stop_jelly_sounds()
 	stop_upgrade_milestone()
 	stop_upgrade_charge()
 	stop_coin_sounds()
-	stop_round_celebration()
 	stop_round_end()
 	stop_chest_performance()
 	stop_voice()

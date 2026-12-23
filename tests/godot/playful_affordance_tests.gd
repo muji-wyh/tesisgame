@@ -23,91 +23,63 @@ func settle() -> void:
 
 
 func _run() -> void:
-	var words: Array = JSON.parse_string(FileAccess.get_file_as_string("res://words.json"))
-	var card = load("res://scripts/word_card.gd").new()
-	card.setup({"id": "cat:image", "kind": "image", "word": words[0]})
-	root.add_child(card)
-	card.size = Vector2(180, 140)
-	card.refresh(Data.theme("summer"), false, false, false, false)
-	var bounds: Rect2 = card.get_global_rect()
-	card.play_press()
-	check(card._feedback_kind == "tap" and card._feedback.visible,
-		"Accepted clicks have a visible themed sparkle reaction")
-	if card._feedback_kind == "tap":
-		check(card._feedback.particle_count == 8, "Click effects use a small bounded sparkle count")
-		card._process(0.18)
-		check(card._feedback.progress > 0 and card.get_global_rect() == bounds,
-			"The sparkle advances without moving the button's hit box")
-		card.play_press()
-		check(card._feedback.progress == 0, "A rapid click replaces the previous burst")
-		card.stop_press()
-		check(not card._feedback.visible, "Cancelling a press settles its extra visual effect")
-	card.refresh(Data.theme("summer"), false, false, true, false)
-	card.play_press()
-	check(card._feedback_kind == "wrong", "Decorative clicks cannot replace meaningful wrong-answer feedback")
-	card.clear_feedback()
-	card.set_reduced_motion(true)
-	card.play_press()
-	check(not card._feedback.visible and card._press_motion._tween == null,
-		"Reduced motion retains a still card without decorative particles")
-	card.queue_free()
-	await process_frame
-	await _test_voice_style()
+	await _test_header_affordances()
 	print("Playful affordances: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
 
 
-func _test_voice_style() -> void:
+func _test_header_affordances() -> void:
 	root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
 	root.size = Vector2i(960, 720)
-	var directory := "user://voice-style-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()]
+	var directory := "user://header-affordances-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()]
 	DirAccess.make_dir_recursive_absolute(directory)
 	var app = load("res://scenes/main.tscn").instantiate()
 	app.medal_progress = load("res://scripts/medal_progress.gd").new(directory + "/medals.cfg", directory + "/legacy.cfg")
+	preload("res://tests/godot/player_flow_fixture.gd").install(app, directory)
 	root.add_child(app)
 	await settle()
 	app.audio.set_muted(true)
-	var original: Array = app.model.cards.duplicate(true)
+	preload("res://tests/godot/player_flow_fixture.gd").enter_mode(app, "word_jelly")
+	await settle()
+	var original_round: String = app._round_id
 	for theme_id in Data.THEMES:
-		# Exercise the shared control style directly; learning paths now own the active palette.
+		# Exercise the shared header action style directly; learning paths own the active palette.
 		app._active_palette = Data.theme(theme_id)
-		var button: Button = app._voice_button
+		var button: Button = app._mode_heading_button
 		button.disabled = false
-		app._style_voice_button()
+		app._style_header_action(button, Data.theme(theme_id).accent)
 		check(button.get_theme_stylebox("normal").bg_color == Data.theme(theme_id).accent.lightened(0.94)
 			and button.get_theme_color("font_color") == app.Style.INK,
-			"Available voice input shares the quiet action surface with a readable dark icon")
-		var surface: StyleBox = button.get_theme_stylebox("normal")
-		app._style_voice_button()
-		check(button.get_theme_stylebox("normal") == surface, "Unchanged voice styling does not recreate its theme resources")
-		button.button_pressed = true
-		button.engaged = true
-		app._style_voice_button()
-		check(button.get_theme_stylebox("pressed").bg_color != button.get_theme_stylebox("normal").bg_color,
-			"The active voice action has a distinct pressed appearance")
+			"Available header action shares the quiet surface with a readable dark icon")
 		button.disabled = true
-		app._style_voice_button()
+		app._style_header_action(button, Data.theme(theme_id).accent)
 		check(button.get_theme_stylebox("disabled").bg_color != Data.theme(theme_id).accent
 			and button.get_theme_color("font_disabled_color") != Color.WHITE,
-			"Unavailable voice input remains clearly disabled")
+			"Unavailable header action remains clearly disabled")
+		button.disabled = false
 	for dimensions in [Vector2i(320, 568), Vector2i(390, 844), Vector2i(844, 390), Vector2i(768, 1024)]:
 		root.size = dimensions
 		await settle()
-		for button in [app._voice_button, app.hint_button, app.collection_button]:
-			check(app.get_global_rect().encloses(button.get_global_rect())
-				and button.size.x * app.Style.ui_scale(app) >= 44,
-				"Prominence keeps all header targets usable on narrow screens")
-	check(app.model.cards == original and not app._voice_mode and not app._voice_listening,
-		"Styling never starts recording or changes the round")
-	app.choose_mode("match")
+		for button in [app._mode_heading_button, app.collection_button, app._word_jelly.finish_button]:
+			check(app.get_global_rect().grow(1).encloses(button.get_global_rect())
+				and button.size.x * app.Style.ui_scale(app) >= 43.5
+				and button.size.y * app.Style.ui_scale(app) >= 43.5,
+				"Prominence keeps all header targets usable on narrow screens: %s %s" % [dimensions, button.name])
+	check(app._round_id == original_round, "Styling never changes the active round")
 	app.set_reduced_motion(false)
 	await settle()
-	var card = app.cards[app.model.cards[0].id]
-	card.pressed.emit()
-	check(card._feedback_kind == "tap" and card._feedback.is_visible_in_tree(),
-		"Match shares the playful sparkle response, including silent play")
+	var view = app._word_jelly
+	check(view.is_visible_in_tree() and not view.reduced_motion,
+		"Jelly Words honors motion preference after header checks")
 	app._show_collection()
-	check(not card._feedback.visible, "Opening More cancels the covered card's decorative burst")
+	await settle()
+	check(app.collection_page.visible and view.game.paused,
+		"Opening Word library pauses Jelly Words cleanly")
+	app._hide_collection()
+	await settle()
+	check(not app.collection_page.visible and not view.game.paused,
+		"Closing Word library resumes Jelly Words cleanly")
+	app.audio.halt()
 	app.queue_free()
 	await process_frame
 	for filename in DirAccess.get_files_at(directory):

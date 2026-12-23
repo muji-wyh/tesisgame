@@ -345,7 +345,7 @@ func _hear_word(button: Button) -> void:
 
 
 func _practice_hint(word: Dictionary) -> String:
-	return ". Practice in Phrase Builder." if str(word.get("image", "")).is_empty() and word.get("practice_modes", []) == ["phrase"] else ""
+	return ". Practice in Jelly Words." if str(word.get("image", "")).is_empty() else ""
 
 
 func cancel_input() -> void:
