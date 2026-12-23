@@ -160,9 +160,30 @@ func _test_live_scene() -> void:
 		check(app.current_screen == "combat" and app.run.in_combat, "Selecting a map node transitions into Match-3 + StS2 Combat")
 		var hint: Array[Vector2i] = app.run.board.find_hint_move()
 		if hint.size() == 2:
-			app._on_board_swap(hint[0], hint[1])
-			check(app._board_view.is_animating(), "Valid swap enters Montezuma animation pipeline")
-			check(app.run.total_matches_in_battle == 1, "Live UI swap executes Match-3 -> Combat damage pipeline")
+			# Test box-edge crossing input rule: moving INSIDE the token's cell box must NOT trigger swap,
+			# and crossing the box edge into the adjacent cell MUST trigger the swap cleanly!
+			app._board_view._compute_layout()
+			var c_box: Rect2 = app._board_view._cell_rect(hint[0].x, hint[0].y)
+			var dir_v := Vector2(float(hint[1].y - hint[0].y), float(hint[1].x - hint[0].x))
+			var press_ev := InputEventMouseButton.new()
+			press_ev.button_index = MOUSE_BUTTON_LEFT
+			press_ev.pressed = true
+			press_ev.position = c_box.get_center()
+			app._board_view._gui_input(press_ev)
+
+			# Move 42% of cell size from center -> still inside the token's box (edge is at 50%)
+			var inside_ev := InputEventMouseMotion.new()
+			inside_ev.position = c_box.get_center() + dir_v * (c_box.size.x * 0.42)
+			app._board_view._gui_input(inside_ev)
+			check(app.run.total_matches_in_battle == 0 and not app._board_view.is_animating(),
+				"Moving pointer inside token box does NOT trigger swap early")
+
+			# Cross just past the box edge (54% from center) -> triggers swap immediately!
+			var cross_ev := InputEventMouseMotion.new()
+			cross_ev.position = c_box.get_center() + dir_v * (c_box.size.x * 0.54)
+			app._board_view._gui_input(cross_ev)
+			check(app._board_view.is_animating(), "Crossing token box edge enters Montezuma animation pipeline")
+			check(app.run.total_matches_in_battle == 1, "Crossing token box edge executes Match-3 -> Combat damage pipeline")
 			# Step animation state machine cleanly back to exact IDLE rest
 			for _f in range(180):
 				app._board_view._process(0.016)

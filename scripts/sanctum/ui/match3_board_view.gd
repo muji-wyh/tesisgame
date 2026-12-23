@@ -30,7 +30,6 @@ const POP_SHATTER_DURATION := 0.080
 const FALL_SPEED_TILES_PER_SEC := 11.4
 const FALL_ACCEL_TILES_PER_SEC2 := 30.0
 const BOUNCE_DURATION := 0.120
-const DRAG_THRESHOLD_RATIO := 0.24 # Ultra-responsive swipe threshold!
 
 enum AnimPhase { IDLE, SWAPPING, INVALID_SWAP, POPPING, FALLING }
 
@@ -39,8 +38,6 @@ var gem_textures: Array[Texture2D] = []
 var selected_cell := Vector2i(-1, -1)
 var hover_cell := Vector2i(-1, -1)
 var drag_start_cell := Vector2i(-1, -1)
-var drag_start_pos := Vector2.ZERO
-var drag_current_pos := Vector2.ZERO
 var is_dragging := false
 var input_enabled := true
 var frenzy_active := false
@@ -55,7 +52,6 @@ var _hint_pair: Array[Vector2i] = []
 # Sequenced Montezuma Animation State Machine
 var _phase: int = AnimPhase.IDLE
 var _phase_t: float = 0.0
-var _was_drag_swap: bool = false
 var _display_grid: Array = [] # Snapshot currently being drawn during animation
 var _swap_a := Vector2i(-1, -1)
 var _swap_b := Vector2i(-1, -1)
@@ -100,7 +96,6 @@ func bind(b: Board) -> void:
 	_hint_pair.clear()
 	_idle_hint_timer = 0.0
 	_set_phase(AnimPhase.IDLE, 0.0)
-	_was_drag_swap = false
 	_pending_waves.clear()
 	_active_wave.clear()
 	_active_wave_shattered = false
@@ -151,8 +146,6 @@ func snap_animations_to_rest() -> void:
 func play_invalid_swap(a: Vector2i, b: Vector2i) -> void:
 	_idle_hint_timer = 0.0
 	selected_cell = Vector2i(-1, -1)
-	var from_drag := _was_drag_swap
-	_was_drag_swap = false
 	if reduced_motion or board_ref == null:
 		return
 	if _phase != AnimPhase.IDLE:
@@ -160,7 +153,7 @@ func play_invalid_swap(a: Vector2i, b: Vector2i) -> void:
 	_display_grid = board_ref.snapshot_grid()
 	_swap_a = a
 	_swap_b = b
-	_set_phase(AnimPhase.INVALID_SWAP, INVALID_OUT_DURATION * 0.16 if from_drag else 0.0)
+	_set_phase(AnimPhase.INVALID_SWAP, 0.0)
 	queue_redraw()
 
 
@@ -169,8 +162,6 @@ func trigger_swap_fx(swap_res: Dictionary, frenzy_now: bool) -> void:
 	_idle_hint_timer = 0.0
 	_hint_pair.clear()
 	selected_cell = Vector2i(-1, -1)
-	var from_drag := _was_drag_swap
-	_was_drag_swap = false
 
 	var waves: Array = swap_res.get("waves", [])
 	_pending_reshuffle_notice = bool(swap_res.get("reshuffled", false))
@@ -190,8 +181,7 @@ func trigger_swap_fx(swap_res: Dictionary, frenzy_now: bool) -> void:
 	var pre_grid: Array = swap_res.get("pre_swap_grid", [])
 	if not pre_grid.is_empty() and _swap_a.x >= 0 and _swap_b.x >= 0:
 		_display_grid = pre_grid
-		# Seamlessly inherit drag pull momentum so drag-swaps never snap backwards!
-		_set_phase(AnimPhase.SWAPPING, SWAP_DURATION * 0.16 if from_drag else 0.0)
+		_set_phase(AnimPhase.SWAPPING, 0.0)
 	else:
 		_begin_next_wave()
 	queue_redraw()
@@ -492,6 +482,10 @@ func _compute_layout() -> void:
 	_grid_rect = Rect2((size.x - bw) * 0.5, (size.y - bh) * 0.5, bw, bh)
 
 
+func _cell_rect(r: int, c: int) -> Rect2:
+	return Rect2(_grid_rect.position + Vector2(float(c) * _cell_size, float(r) * _cell_size), Vector2.ONE * _cell_size)
+
+
 func _cell_center(r: float, c: float) -> Vector2:
 	return _grid_rect.position + Vector2((c + 0.5) * _cell_size, (r + 0.5) * _cell_size)
 
@@ -529,13 +523,12 @@ func _gui_input(event: InputEvent) -> void:
 			if cell.x >= 0:
 				is_dragging = true
 				drag_start_cell = cell
-				drag_start_pos = event.position
-				drag_current_pos = event.position
 				_select_pulse_t = 0.0
 				if selected_cell.x >= 0 and board_ref.are_adjacent(selected_cell, cell):
 					var a := selected_cell
 					selected_cell = Vector2i(-1, -1)
 					is_dragging = false
+					drag_start_cell = Vector2i(-1, -1)
 					_dispatch_or_buffer_swap(a, cell)
 				elif selected_cell == cell:
 					selected_cell = Vector2i(-1, -1)
@@ -546,23 +539,29 @@ func _gui_input(event: InputEvent) -> void:
 				accept_event()
 		else:
 			is_dragging = false
+			drag_start_cell = Vector2i(-1, -1)
 	elif event is InputEventMouseMotion:
 		hover_cell = _pos_to_cell(event.position)
 		if is_dragging and drag_start_cell.x >= 0:
-			drag_current_pos = event.position
-			var delta_vec: Vector2 = event.position - drag_start_pos
-			if delta_vec.length() >= _cell_size * DRAG_THRESHOLD_RATIO:
+			var box := _cell_rect(drag_start_cell.x, drag_start_cell.y)
+			# Trigger swap strictly when pointer crosses the token's cell box edge!
+			# Token stays anchored in its cell before crossing (no drag-following).
+			if not box.has_point(event.position):
+				var from_center := box.get_center()
+				var d: Vector2 = event.position - from_center
 				var dir := Vector2i.ZERO
-				if absf(delta_vec.x) > absf(delta_vec.y):
-					dir = Vector2i(0, 1 if delta_vec.x > 0 else -1)
+				if absf(d.x) >= absf(d.y):
+					dir = Vector2i(0, 1 if d.x > 0.0 else -1)
 				else:
-					dir = Vector2i(1 if delta_vec.y > 0 else -1, 0)
-				var target := drag_start_cell + dir
+					dir = Vector2i(1 if d.y > 0.0 else -1, 0)
+				var start_cell := drag_start_cell
+				var target := start_cell + dir
 				is_dragging = false
+				drag_start_cell = Vector2i(-1, -1)
 				selected_cell = Vector2i(-1, -1)
 				if target.x >= 0 and target.x < Board.ROWS and target.y >= 0 and target.y < Board.COLS:
-					_was_drag_swap = true
-					_dispatch_or_buffer_swap(drag_start_cell, target)
+					_dispatch_or_buffer_swap(start_cell, target)
+				queue_redraw()
 				accept_event()
 
 
@@ -699,13 +698,8 @@ func _draw() -> void:
 			var alpha := 1.0
 			var glow_ring := 0.0
 
-			# Immediate 1-frame finger-follow anticipation while dragging + selection squash-pop
-			if is_dragging and drag_start_cell == pos and _phase == AnimPhase.IDLE and not reduced_motion:
-				var pull := (drag_current_pos - drag_start_pos).limit_length(_cell_size * 0.18)
-				center += pull
-				scale_xy = Vector2(1.10, 1.10)
-				glow_ring = 0.42
-			elif selected_cell == pos and _phase == AnimPhase.IDLE:
+			# Token stays strictly anchored inside its cell before box-edge swap triggers (no drag-follow)
+			if selected_cell == pos and _phase == AnimPhase.IDLE:
 				var spop := 1.0 + 0.09 * sin(_select_pulse_t * 9.0) + 0.06 * (1.0 - minf(1.0, _select_pulse_t / 0.12))
 				scale_xy = Vector2(spop, spop)
 				glow_ring = 0.35
