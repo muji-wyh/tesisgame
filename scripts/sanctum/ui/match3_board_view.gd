@@ -1,5 +1,5 @@
 extends Control
-## Montezuma-4-grade Tactile 7x7 Match-3 Rune Gem Board View.
+## Montezuma-4-grade Tactile 8x8 Match-3 Rune Gem Board View.
 ## Kinematics calibrated directly from reference video (手感.mp4):
 ## - Swap slide: 0.125s cubic ease-out with slight perpendicular arc & scale lift (1.0 -> 1.12 -> 1.0)
 ## - Invalid swap bounce-back: 0.11s out + 0.13s snappy elastic return (zero confusion!)
@@ -483,7 +483,7 @@ func _process(delta: float) -> void:
 
 
 func _compute_layout() -> void:
-	var pad := 6.0
+	var pad := 4.0
 	var avail_w := maxf(40.0, size.x - pad * 2.0)
 	var avail_h := maxf(40.0, size.y - pad * 2.0)
 	_cell_size = floorf(minf(avail_w / float(Board.COLS), avail_h / float(Board.ROWS)))
@@ -652,7 +652,7 @@ func _draw() -> void:
 	_compute_layout()
 	# Rock-steady board frame with only tiny critically-damped vertical micro-dip on huge chains (<=2.4px)
 	var dip := Vector2(0.0, _micro_dip_y if not reduced_motion else 0.0)
-	var frame := _grid_rect.grow(7.0)
+	var frame := _grid_rect.grow(5.0)
 	frame.position += dip
 
 	var rim_col := Hades.GOLD.lerp(Hades.CRIMSON, 0.5 + 0.5 * sin(_elapsed * 8.0)) if frenzy_active else Hades.BORDER_BRONZE

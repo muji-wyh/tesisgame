@@ -3,7 +3,7 @@ extends Control
 ## Screens:
 ## 1. SANCTUM HUB (Main Lobby: Hero Select, Ascension Select, Launch Run, Montezuma-4 Totem/Building Upgrades, Codex Unlocks)
 ## 2. SPIRE MAP (Act I-III Branching Exploration Map + Build Drawer)
-## 3. COMBAT ARENA (Top: StS2 Tactical Stage | Middle: XP + Frenzy + Totem Lamps | Bottom: Montezuma-4 7x7 Match-3 Board)
+## 3. COMBAT ARENA (Top: StS2 Tactical Stage | Middle: XP + Frenzy + Totem Lamps | Bottom: Montezuma-4 8x8 Match-3 Board)
 ## 4. OVERLAY MODALS (Vampire Survivors 3-Choice Level-Up Draft w/ Reroll+Banish, Evolution Treasure Chest, Event, Shrine, Shop, Victory/Defeat)
 
 const Catalog = preload("res://scripts/sanctum/core/sanctum_catalog.gd")
@@ -215,6 +215,8 @@ func _publish_state() -> void:
 		"available_nodes": run.map_state.get("available_ids", []) if not run.map_state.is_empty() else [],
 		"node_rects": node_rects,
 		"board_grid_rect": board_grid_rect,
+		"board_rows": run.board.ROWS,
+		"board_cols": run.board.COLS,
 		"hint_cells": hint_cells
 	}
 	_host.sanctumStatus(JSON.stringify(payload))
@@ -719,10 +721,10 @@ func _build_combat_ui() -> void:
 	_combat_center.add_theme_constant_override("separation", 3)
 	_combat_body.add_child(_combat_center)
 
-	# UPPER HALF: StS2 Tactical Combat Arena (~36% height)
+	# UPPER HALF: StS2 Tactical Combat Arena (~32% height)
 	_arena_view = ArenaView.new()
 	_arena_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_arena_view.size_flags_stretch_ratio = 0.68
+	_arena_view.size_flags_stretch_ratio = 0.64
 	_arena_view.enemy_targeted.connect(func(_idx: int) -> void: audio.play_select())
 	_combat_center.add_child(_arena_view)
 
@@ -780,10 +782,10 @@ func _build_combat_ui() -> void:
 		_totem_lamps_box.add_child(lamp)
 		_totem_lamps.append(lamp)
 
-	# LOWER HALF: Montezuma-4 7x7 Match-3 Rune Board (~58% height)
+	# LOWER HALF: Montezuma-4 8x8 Match-3 Rune Board (~62% height)
 	_board_view = BoardView.new()
 	_board_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_board_view.size_flags_stretch_ratio = 1.42
+	_board_view.size_flags_stretch_ratio = 1.54
 	_board_view.swap_attempted.connect(_on_board_swap)
 	_board_view.cell_selected.connect(func(_c: Vector2i) -> void: audio.play_select())
 	_board_view.phase_changed.connect(func(_p: int) -> void: _publish_state())

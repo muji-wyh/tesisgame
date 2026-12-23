@@ -1,6 +1,6 @@
 extends SceneTree
 ## Comprehensive Headless Verification Suite for Sanctum of Runes:
-## 1. Match-3 Board Engine (7x7, Free-Swap validity, 3/4/5/L/T special gems, Stone Locks, Curses, Totem double-match, Reshuffle)
+## 1. Match-3 Board Engine (8x8, Free-Swap validity, 3/4/5/L/T special gems, Stone Locks, Curses, Totem double-match, Reshuffle)
 ## 2. Combat State Machine (Hybrid Step-Pulse, Frenzy free turns, 6 Color Totems, Enemy Intents & Thorns)
 ## 3. Vampire Survivors Level-Up Draft, Reroll, Banish, and Lv6 Mythic Super-Weapon Evolution
 ## 4. Slay the Spire 2 Branching Map Generator (Acts 1–3 DAG connectivity, all 7 node types)
@@ -31,7 +31,8 @@ func check(cond: bool, msg: String) -> void:
 func _test_match3() -> void:
 	var b := Board.new()
 	b.setup(12345)
-	check(b.grid.size() == Board.ROWS and b.grid[0].size() == Board.COLS, "7x7 board initializes cleanly")
+	check(Board.ROWS == 8 and Board.COLS == 8, "Board dimensions are configured to 8x8")
+	check(b.grid.size() == 8 and b.grid[0].size() == 8, "8x8 board initializes cleanly")
 	check(b._find_match_groups().is_empty(), "Fresh board has zero pre-existing matches")
 	check(b.has_valid_move(), "Fresh board always guarantees a playable move")
 	var hint := b.find_hint_move()

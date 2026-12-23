@@ -1,5 +1,5 @@
 extends RefCounted
-## Pure headless Montezuma-4-inspired Match-3 Engine (7x7 board).
+## Pure headless Montezuma-4-inspired Match-3 Engine (8x8 board).
 ## Supports:
 ## - 6 elemental rune gems with hero-weighted spawning
 ## - Guaranteed playable board (zero initial auto-matches, auto-reshuffle on deadlock)
@@ -8,8 +8,8 @@ extends RefCounted
 ## - Consecutive same-color matching triggers Color Totems (Montezuma 4 signature!)
 ## - Cascade chain tracking + Frenzy charge calculation.
 
-const ROWS := 7
-const COLS := 7
+const ROWS := 8
+const COLS := 8
 
 enum Special { NONE = 0, LIGHTNING = 1, BOMB = 2, PRISM = 3 }
 
