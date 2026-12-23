@@ -38,6 +38,13 @@ func _test_match3() -> void:
 	check(hint.size() == 2 and b.can_swap(hint[0], hint[1]), "Hint finder returns a valid adjacent swap")
 	var res := b.execute_swap(hint[0], hint[1])
 	check(bool(res.valid) and int(res.total_cleared) >= 3 and int(res.cascades) >= 1, "Executing hint swap clears >= 3 gems")
+	check(res.get("pre_swap_grid", []).size() == Board.ROWS and res.get("post_swap_grid", []).size() == Board.ROWS, "Swap payload includes pre/post board snapshots")
+	var waves: Array = res.get("waves", [])
+	check(waves.size() == int(res.cascades), "Replay wave count matches cascades")
+	if not waves.is_empty():
+		var w0: Dictionary = waves[0]
+		check(w0.get("before_grid", []).size() == Board.ROWS and w0.get("after_grid", []).size() == Board.ROWS, "Wave snapshot carries before/after grids")
+		check(not w0.get("falls", []).is_empty(), "Wave snapshot carries falling gem telemetry for waterfall animation")
 	check(b.has_valid_move(), "Board preserves playable moves after cascades")
 
 	# Test Stone Locks & Curses + Purify
@@ -153,8 +160,49 @@ func _test_live_scene() -> void:
 		var hint: Array[Vector2i] = app.run.board.find_hint_move()
 		if hint.size() == 2:
 			app._on_board_swap(hint[0], hint[1])
-			await process_frame
+			check(app._board_view.is_animating(), "Valid swap enters Montezuma animation pipeline")
 			check(app.run.total_matches_in_battle == 1, "Live UI swap executes Match-3 -> Combat damage pipeline")
+			# Step animation state machine cleanly back to exact IDLE rest
+			for _f in range(180):
+				app._board_view._process(0.016)
+				app._arena_view._process(0.016)
+				if not app._board_view.is_animating():
+					break
+			check(not app._board_view.is_animating(), "Board cascade animation settles cleanly back to IDLE")
+			check(app._arena_view._hero_lunge == 0.0 and app._arena_view._enemy_recoil.is_empty() and app._arena_view._arena_hitstop_t == 0.0,
+				"Arena recoil, hero lunge, and local hit-stop decay cleanly back to rest")
+		# Test invalid swap bounce-back returns cleanly to IDLE
+		var inv_a := Vector2i(0, 0)
+		var inv_b := Vector2i(0, 1)
+		for r in range(Board.ROWS):
+			for c in range(Board.COLS - 1):
+				if not app.run.board.can_swap(Vector2i(r, c), Vector2i(r, c + 1)):
+					inv_a = Vector2i(r, c)
+					inv_b = Vector2i(r, c + 1)
+					break
+		if not app.run.board.can_swap(inv_a, inv_b):
+			app._board_view.play_invalid_swap(inv_a, inv_b)
+			check(app._board_view.is_animating(), "Invalid swap starts bounce-back animation")
+			for _f in range(40):
+				app._board_view._process(0.016)
+				if not app._board_view.is_animating():
+					break
+			check(not app._board_view.is_animating(), "Invalid swap bounce-back returns cleanly to IDLE")
+			# Test Free-Swap input buffering mid-fall!
+			var hint2: Array[Vector2i] = app.run.board.find_hint_move()
+			if hint2.size() == 2 and app.run.in_combat and not app._modal_root.visible:
+				app._on_board_swap(hint2[0], hint2[1])
+				var before_buf: int = int(app.run.total_matches_in_battle)
+				var hint3: Array[Vector2i] = app.run.board.find_hint_move()
+				if hint3.size() == 2 and app.run.in_combat:
+					app._board_view._dispatch_or_buffer_swap(hint3[0], hint3[1])
+					for _f in range(220):
+						app._board_view._process(0.016)
+						app._arena_view._process(0.016)
+						if not app._board_view.is_animating():
+							break
+					check(app.run.total_matches_in_battle >= before_buf, "Free-Swap buffer executes cleanly without deadlocking animation")
+					check(not app._board_view.is_animating(), "Board returns to IDLE after buffered Free-Swap")
 	app.audio.halt()
 	app.queue_free()
 	await process_frame

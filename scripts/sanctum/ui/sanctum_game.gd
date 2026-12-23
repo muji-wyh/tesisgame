@@ -84,6 +84,8 @@ var _active_draft_choices: Array[Dictionary] = []
 var _active_shop_stock: Array[Dictionary] = []
 var _active_event: Dictionary = {}
 var _pending_after_modal: String = "" # "" | "combat_victory" | "map"
+var _pending_swap_report: Dictionary = {}
+var _combat_finishing_lock: bool = false
 
 
 func _ready() -> void:
@@ -120,6 +122,8 @@ func _ready() -> void:
 	_build_map_ui()
 	_build_combat_ui()
 	_build_modal_ui()
+	_board_view.reduced_motion = reduced_motion
+	_arena_view.reduced_motion = reduced_motion
 
 	resized.connect(_on_resized)
 	_show_screen("hub")
@@ -187,6 +191,8 @@ func _publish_state() -> void:
 	var payload := {
 		"screen": current_screen,
 		"modal_open": _modal_root.visible,
+		"animating": _board_view.is_animating() if _board_view != null else false,
+		"anim_phase": _board_view._phase if _board_view != null else 0,
 		"shards": meta.star_shards,
 		"hero": run.hero_id if run.run_active else meta.selected_hero,
 		"act": run.act_index,
@@ -215,6 +221,11 @@ func _publish_state() -> void:
 
 
 func _show_screen(screen_name: String) -> void:
+	if screen_name != "combat":
+		_pending_swap_report.clear()
+		_combat_finishing_lock = false
+		if _board_view != null and _board_view.is_animating():
+			_board_view.snap_animations_to_rest()
 	current_screen = screen_name
 	_hub_root.visible = screen_name == "hub"
 	_map_root.visible = screen_name == "map"
@@ -633,6 +644,9 @@ func _on_map_node_selected(node_id: String) -> void:
 		return
 	match str(res.screen):
 		"combat":
+			_pending_swap_report.clear()
+			_combat_finishing_lock = false
+			_board_view.input_enabled = true
 			_board_view.bind(run.board)
 			_arena_view.bind(run)
 			_show_screen("combat")
@@ -771,6 +785,10 @@ func _build_combat_ui() -> void:
 	_board_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_board_view.size_flags_stretch_ratio = 1.42
 	_board_view.swap_attempted.connect(_on_board_swap)
+	_board_view.cell_selected.connect(func(_c: Vector2i) -> void: audio.play_select())
+	_board_view.phase_changed.connect(func(_p: int) -> void: _publish_state())
+	_board_view.wave_popped.connect(_on_board_wave_popped)
+	_board_view.cascade_finished.connect(_on_board_cascade_finished)
 	_board_view.resized.connect(_publish_state)
 	_combat_center.add_child(_board_view)
 
@@ -870,31 +888,58 @@ func _format_build_summary() -> String:
 	return " | ".join(parts) + ("  ·  遗物：%d 件" % run.relics.size())
 
 
+func _on_board_wave_popped(wave_index: int, dominant_color: int, cleared_count: int, board_global_center: Vector2) -> void:
+	audio.play_match(wave_index, run.frenzy_turns_left > 0)
+	if _arena_view != null:
+		_arena_view.spawn_board_volley(dominant_color, cleared_count, board_global_center.x)
+
+
+func _on_board_cascade_finished() -> void:
+	if _pending_swap_report.is_empty():
+		_publish_state()
+		return
+	var report: Dictionary = _pending_swap_report
+	_pending_swap_report = {}
+	_combat_finishing_lock = false
+	_present_post_swap_modals(report)
+	_publish_state()
+
+
+func _present_post_swap_modals(report: Dictionary) -> void:
+	if bool(report.get("run_defeated", false)):
+		audio.play_defeat()
+		_open_run_end_modal(false)
+	elif run.pending_level_ups > 0:
+		audio.play_level_up()
+		_pending_after_modal = "combat_victory" if bool(report.get("combat_won", false)) else ""
+		_open_draft_modal()
+	elif bool(report.get("combat_won", false)):
+		_handle_combat_victory_flow()
+
+
 func _on_board_swap(a: Vector2i, b: Vector2i) -> void:
+	if _combat_finishing_lock:
+		return
 	var report := run.perform_swap(a, b)
 	if not bool(report.get("valid", false)):
 		audio.play_invalid()
+		_board_view.play_invalid_swap(a, b)
 		return
 	var swap_res: Dictionary = report.swap
-	audio.play_match(int(swap_res.cascades), run.frenzy_turns_left > 0)
 	if not swap_res.totems_triggered.is_empty():
 		audio.play_totem()
 	if not report.enemy_actions.is_empty():
 		audio.play_enemy_hit()
 
-	_board_view.trigger_swap_fx(swap_res, run.frenzy_turns_left > 0)
-	_arena_view.play_combat_report(report)
-	_refresh_combat_ui()
+	var needs_modal := bool(report.run_defeated) or run.pending_level_ups > 0 or bool(report.combat_won)
+	if needs_modal:
+		_combat_finishing_lock = true
+		_board_view.input_enabled = false
+		_pending_swap_report = report
 
-	if bool(report.run_defeated):
-		audio.play_defeat()
-		_open_run_end_modal(false)
-	elif run.pending_level_ups > 0:
-		audio.play_level_up()
-		_pending_after_modal = "combat_victory" if bool(report.combat_won) else ""
-		_open_draft_modal()
-	elif bool(report.combat_won):
-		_handle_combat_victory_flow()
+	_board_view.trigger_swap_fx(swap_res, run.frenzy_turns_left > 0)
+	_arena_view.play_combat_report(report, 0.0 if reduced_motion else 0.14)
+	_refresh_combat_ui()
 	_publish_state()
 
 

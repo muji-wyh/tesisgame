@@ -156,17 +156,34 @@ func reshuffle() -> void:
 	_build_clean_board()
 
 
+func snapshot_grid() -> Array:
+	var out: Array = []
+	for r in range(ROWS):
+		var row: Array = []
+		for c in range(COLS):
+			var cell: Dictionary = grid[r][c]
+			row.append(cell.duplicate() if not cell.is_empty() else {})
+		out.append(row)
+	return out
+
+
 func execute_swap(a: Vector2i, b: Vector2i) -> Dictionary:
 	if not can_swap(a, b):
 		return {"valid": false}
+	var pre_swap_grid := snapshot_grid()
 	var ca: Dictionary = grid[a.x][a.y]
 	var cb: Dictionary = grid[b.x][b.y]
 	var prism_combo: bool = int(ca.special) == Special.PRISM or int(cb.special) == Special.PRISM
 	var dual_special: bool = int(ca.special) != Special.NONE and int(cb.special) != Special.NONE
 	_swap_cells(a, b)
+	var post_swap_grid := snapshot_grid()
 
 	var result := {
 		"valid": true,
+		"swap_a": a,
+		"swap_b": b,
+		"pre_swap_grid": pre_swap_grid,
+		"post_swap_grid": post_swap_grid,
 		"cascades": 0,
 		"total_cleared": 0,
 		"color_counts": [0, 0, 0, 0, 0, 0],
@@ -176,7 +193,7 @@ func execute_swap(a: Vector2i, b: Vector2i) -> Dictionary:
 		"cursed_matched": 0,
 		"locks_broken": 0,
 		"max_group_size": 0,
-		"waves": [], # Visual replay waves: Array of {cleared: Array[Vector2i], spawned_specials: Array, color: int, wave_index: int}
+		"waves": [], # Visual replay waves: {wave_index, before_grid, cleared, spawned_specials, dominant_color, falls, after_grid}
 		"reshuffled": false
 	}
 
@@ -218,6 +235,7 @@ func execute_swap(a: Vector2i, b: Vector2i) -> Dictionary:
 			break
 		wave_index += 1
 		result.cascades = wave_index
+		var wave_before_grid := snapshot_grid()
 		var to_clear: Dictionary = first_wave_forced.duplicate()
 		first_wave_forced.clear()
 		var spawn_specials: Array = []
@@ -335,14 +353,17 @@ func execute_swap(a: Vector2i, b: Vector2i) -> Dictionary:
 			grid[p.x][p.y] = _new_cell(int(sp_item.color), int(sp_item.special))
 			result.specials_created += 1
 
+		var wave_falls: Array = _apply_gravity_and_refill()
+		var wave_after_grid := snapshot_grid()
 		result.waves.append({
 			"wave_index": wave_index,
+			"before_grid": wave_before_grid,
 			"cleared": wave_cleared_list,
 			"spawned_specials": spawn_specials,
-			"dominant_color": dominant_color
+			"dominant_color": dominant_color,
+			"falls": wave_falls,
+			"after_grid": wave_after_grid
 		})
-
-		_apply_gravity_and_refill()
 		if wave_index >= 14:
 			break
 
@@ -432,17 +453,33 @@ func _find_match_groups() -> Array:
 	return merged
 
 
-func _apply_gravity_and_refill() -> void:
+func _apply_gravity_and_refill() -> Array:
+	var falls: Array = [] # {id, col, from_row, to_row, color, special, locked, cursed}
 	for c in range(COLS):
 		var write_r := ROWS - 1
 		for r in range(ROWS - 1, -1, -1):
 			if not grid[r][c].is_empty():
+				var cell: Dictionary = grid[r][c]
 				if write_r != r:
-					grid[write_r][c] = grid[r][c]
+					grid[write_r][c] = cell
 					grid[r][c] = {}
+					falls.append({
+						"id": int(cell.id), "col": c, "from_row": float(r), "to_row": float(write_r),
+						"color": int(cell.color), "special": int(cell.special),
+						"locked": bool(cell.locked), "cursed": bool(cell.cursed)
+					})
 				write_r -= 1
+		var spawn_count := write_r + 1
 		for r in range(write_r, -1, -1):
-			grid[r][c] = _new_cell(_pick_weighted_color())
+			var fresh := _new_cell(_pick_weighted_color())
+			grid[r][c] = fresh
+			var from_r := float(r - spawn_count)
+			falls.append({
+				"id": int(fresh.id), "col": c, "from_row": from_r, "to_row": float(r),
+				"color": int(fresh.color), "special": int(fresh.special),
+				"locked": false, "cursed": false
+			})
+	return falls
 
 
 func apply_enemy_locks(count: int) -> int:
