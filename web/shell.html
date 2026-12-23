@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="">
+  <meta name="theme-color" content="#fbf8f0">
   <title>Pip's world</title>
   <script>
     (() => {
@@ -21,46 +21,62 @@
       font-display: swap; src: url("$INTERFACE_HEADING_FONT_URI") format("woff"); }
     :root {
       color-scheme: light;
-      --cp-bg: #fbf8f0;
+      --cp-bg: #eef7f1;
+      --cp-sky-top: #d7eef8;
+      --cp-sky-mid: #f4f7ec;
+      --cp-sky-bot: #faf2df;
       --cp-surface: #fffdf7;
-      --cp-surface-soft: #f0f3e9;
-      --cp-border: #dce2d7;
-      --cp-text: #263e38;
-      --cp-text-muted: #52635b;
-      --cp-text-soft: #52635b;
-      --cp-accent: #2c5e4a;
-      --cp-accent-hover: #214839;
-      --cp-accent-soft: rgba(44, 94, 74, 0.09);
+      --cp-surface-soft: #eef3ea;
+      --cp-border: #d5c198;
+      --cp-border-soft: #dce2d7;
+      --cp-text: #1f3932;
+      --cp-text-muted: #4b6158;
+      --cp-text-soft: #52675e;
+      --cp-accent: #227955;
+      --cp-accent-hover: #1b6647;
+      --cp-accent-lip: #144d35;
+      --cp-accent-soft: rgba(34, 121, 85, 0.11);
       --cp-accent-fg: #ffffff;
-      --cp-disabled-bg: #e2e8de;
-      --cp-disabled-border: #b8c4b4;
-      --cp-disabled-fg: #44534c;
-      --cp-success: #3e7853;
+      --cp-gold: #f5c64b;
+      --cp-gold-soft: rgba(245, 198, 75, 0.24);
+      --cp-disabled-bg: #e3e9e0;
+      --cp-disabled-border: #b9c5b6;
+      --cp-disabled-fg: #4a5a53;
+      --cp-success: #2f7a54;
       --cp-danger: #a8493a;
       --cp-warning: #d8a33e;
-      --cp-highlight: rgba(44, 94, 74, 0.12);
+      --cp-highlight: rgba(34, 121, 85, 0.12);
       --cp-tap-highlight: transparent;
+      --cp-stage-shadow: rgba(28, 56, 48, 0.16);
     }
     html[data-theme="dark"] {
       color-scheme: dark;
-      --cp-bg: #152e29;
-      --cp-surface: #203d35;
-      --cp-surface-soft: #29453c;
-      --cp-border: #4a6559;
-      --cp-text: #f4f3e7;
-      --cp-text-muted: #b5c6b9;
-      --cp-text-soft: #b5c6b9;
-      --cp-accent: #b7d6aa;
-      --cp-accent-hover: #c8e4bc;
-      --cp-accent-soft: rgba(183, 214, 170, 0.14);
-      --cp-accent-fg: #142f26;
-      --cp-disabled-bg: #2e483e;
-      --cp-disabled-border: #557266;
-      --cp-disabled-fg: #dce8df;
-      --cp-success: #a8cf98;
+      --cp-bg: #142a25;
+      --cp-sky-top: #10252a;
+      --cp-sky-mid: #162e29;
+      --cp-sky-bot: #1f3329;
+      --cp-surface: #1e3932;
+      --cp-surface-soft: #27443b;
+      --cp-border: #607867;
+      --cp-border-soft: #435e53;
+      --cp-text: #f5f3e7;
+      --cp-text-muted: #bbd0c2;
+      --cp-text-soft: #b3c8ba;
+      --cp-accent: #52b788;
+      --cp-accent-hover: #67c99b;
+      --cp-accent-lip: #266b4c;
+      --cp-accent-soft: rgba(82, 183, 136, 0.18);
+      --cp-accent-fg: #0d241c;
+      --cp-gold: #f3c862;
+      --cp-gold-soft: rgba(243, 200, 98, 0.2);
+      --cp-disabled-bg: #2a433a;
+      --cp-disabled-border: #4e6a5f;
+      --cp-disabled-fg: #cfe0d4;
+      --cp-success: #8fd1a6;
       --cp-danger: #efa08f;
       --cp-warning: #e8c47c;
-      --cp-highlight: rgba(183, 214, 170, 0.12);
+      --cp-highlight: rgba(82, 183, 136, 0.18);
+      --cp-stage-shadow: rgba(0, 0, 0, 0.36);
     }
     /* Hide scrollbar chrome without changing scrolling or focus navigation. */
     * { box-sizing: border-box; scrollbar-width: none; -ms-overflow-style: none; }
@@ -79,11 +95,11 @@
     canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: manipulation; }
     #status {
       position: absolute; inset: 0; display: grid; place-items: center;
-      padding: clamp(20px, 4vw, 48px); text-align: center;
+      padding: clamp(16px, 3.5vw, 44px); text-align: center;
       background:
-        radial-gradient(110% 75% at 50% 0%, color-mix(in srgb, var(--cp-warning), transparent 82%), transparent 66%),
-        radial-gradient(120% 80% at 50% 100%, color-mix(in srgb, var(--cp-accent-soft), transparent 20%), transparent 70%),
-        var(--cp-bg);
+        radial-gradient(68% 48% at 78% 12%, var(--cp-gold-soft), transparent 70%),
+        radial-gradient(80% 56% at 18% 88%, var(--cp-accent-soft), transparent 72%),
+        linear-gradient(180deg, var(--cp-sky-top) 0%, var(--cp-sky-mid) 52%, var(--cp-sky-bot) 100%);
       overflow: auto;
       transition: background-color 280ms ease, opacity 280ms ease, transform 280ms ease;
     }
@@ -94,213 +110,309 @@
     body:not([data-engine-ready="true"]) canvas { opacity: 0; }
     body[data-engine-ready="true"] canvas { opacity: 1; }
     [hidden] { display: none !important; }
-    .loader-layout { display: grid; grid-template-areas: "heading" "toy" "download";
-      gap: 24px; width: min(100%, 440px); margin: auto; min-width: 0; }
-    .loading-heading { grid-area: heading; }
-    .loading-tagline { color: var(--cp-text-muted); font-size: 16px; line-height: 1.5; }
-    #enter-game {
-      position: relative; overflow: hidden;
-      border: 2px solid color-mix(in srgb, var(--cp-accent), black 26%);
-      border-bottom-width: 5px;
-      border-radius: 18px;
-      background: linear-gradient(180deg, color-mix(in srgb, var(--cp-accent), #ffffff 10%) 0%, var(--cp-accent) 100%);
-      box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.28), 0 6px 14px rgba(24, 48, 39, 0.22);
-      text-shadow: 0 1px 0 rgba(0, 0, 0, 0.22);
+
+    .loader-layout {
+      display: grid;
+      grid-template-areas: "showcase" "heading" "download";
+      gap: 20px;
+      width: min(100%, 440px);
+      margin: auto;
+      min-width: 0;
     }
-    #enter-game:hover:not(:disabled) {
-      background: linear-gradient(180deg, color-mix(in srgb, var(--cp-accent), #ffffff 18%) 0%, color-mix(in srgb, var(--cp-accent), #ffffff 4%) 100%);
-      box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.36), 0 8px 18px rgba(24, 48, 39, 0.26);
+    .loading-heading {
+      grid-area: heading;
+      display: grid;
+      gap: 8px;
+      justify-items: center;
     }
-    #enter-game:active:not(:disabled) {
-      transform: translateY(3px);
-      border-bottom-width: 2px;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 2px 5px rgba(24, 48, 39, 0.16);
+    h1 {
+      margin: 0;
+      font-size: clamp(32px, 8vw, 48px);
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      color: var(--cp-text);
     }
-    html[data-reduced-motion="true"] #enter-game:active:not(:disabled) { transform: none; }
+    p { margin: 0; line-height: 1.48; }
+    .loading-tagline {
+      color: var(--cp-text-muted);
+      font-size: 15px;
+      max-width: 34ch;
+    }
+
+    /* Storybook 2.5D miniature island diorama built from real 3D production assets */
+    #loading-showcase {
+      grid-area: showcase;
+      min-width: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .diorama-stage {
+      position: relative;
+      width: min(100%, 360px);
+      height: 224px;
+      margin: 0 auto;
+      border-radius: 28px;
+      overflow: hidden;
+      background:
+        radial-gradient(62% 54% at 76% 20%, rgba(255, 240, 184, 0.85), transparent 72%),
+        linear-gradient(180deg, #b8e4f9 0%, #ddf4fa 56%, #f4ecd7 100%);
+      border: 2px solid color-mix(in srgb, var(--cp-border), #ffffff 18%);
+      box-shadow:
+        inset 0 2px 0 rgba(255, 255, 255, 0.7),
+        0 18px 34px var(--cp-stage-shadow);
+    }
+    html[data-theme="dark"] .diorama-stage {
+      background:
+        radial-gradient(62% 54% at 76% 20%, rgba(245, 206, 114, 0.28), transparent 72%),
+        linear-gradient(180deg, #1b3f52 0%, #20494f 58%, #223d35 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.14),
+        0 18px 34px var(--cp-stage-shadow);
+    }
+    .diorama-hill-back {
+      position: absolute;
+      left: -12%;
+      right: -12%;
+      bottom: -36px;
+      height: 112px;
+      border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+      background: linear-gradient(180deg, #91da96 0%, #5fb87b 100%);
+    }
+    .diorama-hill-front {
+      position: absolute;
+      left: -6%;
+      right: -6%;
+      bottom: -54px;
+      height: 108px;
+      border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+      background: linear-gradient(180deg, #74cb81 0%, #449964 100%);
+      box-shadow: inset 0 6px 0 rgba(212, 250, 198, 0.45);
+    }
+    html[data-theme="dark"] .diorama-hill-back {
+      background: linear-gradient(180deg, #336d59 0%, #234d42 100%);
+    }
+    html[data-theme="dark"] .diorama-hill-front {
+      background: linear-gradient(180deg, #2d624d 0%, #1d4438 100%);
+      box-shadow: inset 0 4px 0 rgba(160, 224, 184, 0.18);
+    }
+    .diorama-piece {
+      position: absolute;
+      display: block;
+      pointer-events: none;
+      object-fit: contain;
+      filter: drop-shadow(0 8px 12px rgba(24, 48, 40, 0.24));
+    }
+    .diorama-castle {
+      width: 38%;
+      right: 5%;
+      bottom: 44px;
+      opacity: 0.94;
+    }
+    .diorama-cottage {
+      width: 54%;
+      left: 5%;
+      bottom: 24px;
+      z-index: 2;
+    }
+    .diorama-chest {
+      width: 33%;
+      right: 12%;
+      bottom: 14px;
+      z-index: 3;
+      animation: float-slow 5.6s ease-in-out infinite;
+    }
+    .diorama-gel {
+      width: 17%;
+      z-index: 4;
+      animation: float-bob 4.4s ease-in-out infinite;
+    }
+    .diorama-gel-mint { left: 48%; bottom: 18px; animation-delay: -0.4s; }
+    .diorama-gel-coral { left: 10%; top: 18px; width: 15%; animation-delay: -1.8s; }
+    .diorama-gel-lilac { right: 42%; top: 16px; width: 14%; animation-delay: -3.1s; }
+    .diorama-star {
+      width: 11%;
+      right: 13%;
+      top: 18px;
+      z-index: 4;
+      filter: drop-shadow(0 4px 10px rgba(245, 190, 56, 0.55));
+      animation: star-pulse 3.8s ease-in-out infinite;
+    }
+    @keyframes float-bob {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-6px); }
+    }
+    @keyframes float-slow {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-3px); }
+    }
+    @keyframes star-pulse {
+      0%, 100% { transform: scale(1) rotate(-4deg); }
+      50% { transform: scale(1.08) rotate(4deg); }
+    }
+    html[data-reduced-motion="true"] .diorama-piece { animation: none !important; }
+
+    /* Hidden compatibility mount for theme picker contract */
     #loading-themes { grid-area: themes; min-width: 0; }
-    .loading-theme-heading { display: flex; justify-content: space-between; align-items: center;
-      gap: 8px; padding: 0 4px 6px; font-size: 14px; text-align: left; }
-    #loading-theme-label { font-weight: 800; }
-    #loading-theme-name { color: var(--cp-accent); font-weight: 600; }
     #loading-theme-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 8px; padding: 4px; scroll-padding-inline: 4px; }
     .loading-theme { min-width: 0; display: flex; flex-direction: column; justify-content: center;
       align-items: center; gap: 7px; min-height: 70px; padding: 10px 4px;
       border: 2px solid transparent; border-radius: 14px;
       background: var(--cp-surface); color: var(--cp-text-muted); font-size: 13px; font-weight: 600; }
-    .loading-theme-icon { font-size: 22px; line-height: 1; }
-    .loading-theme[aria-pressed="true"] { border-color: var(--cp-accent); color: var(--cp-accent);
-      background: var(--cp-accent-soft); box-shadow: 0 2px 0 var(--cp-accent); }
-    .loading-theme:focus-visible { outline-offset: 1px; }
-    h1 { margin: 0 0 8px; font-size: clamp(30px, 8vw, 44px); font-weight: 800; line-height: 1.15; letter-spacing: -0.025em; }
-    p { margin: 0; line-height: 1.5; }
-    #loading-play { grid-area: toy; min-width: 0; -webkit-tap-highlight-color: var(--cp-tap-highlight); }
-    #loading-play, #loading-play * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-    .toy-scene { position: relative; display: grid; grid-template-columns: 45% 55%;
-      align-items: end; width: min(100%, 380px); height: 228px; margin: 0 auto; }
-    #loading-toy { display: block; width: 100%; height: 180px; min-height: 44px; border: 0; padding: 0;
-      border-radius: 16px; background: transparent; color: var(--cp-text); touch-action: pinch-zoom;
-      -webkit-appearance: none; appearance: none; }
-    #loading-toy:focus:not(:focus-visible) { outline: none; }
-    #loading-toy:active { background: transparent; }
-    #loading-toy svg { width: 100%; height: 100%; overflow: visible; pointer-events: none;
-      transform: translateX(10px); }
-    #loading-duck { position: relative; width: 100%; height: 228px; min-height: 44px; padding: 0;
-      border-radius: 18px; background: transparent; color: var(--cp-text); touch-action: manipulation; }
-    #loading-duck:focus-visible { outline-offset: 0; }
-    #loading-duck svg { display: block; width: 100%; height: 100%; pointer-events: none;
-      transform: translateX(-16px); }
-    #loading-duck .loading-pip-outgoing { position: absolute; inset: 0; }
-    #loading-theme-name, #loading-percent, .loading-theme, #enter-game {
-      transition: color 260ms ease, background-color 260ms ease, border-color 260ms ease; }
-    #loading-toy svg [fill], #loading-toy svg [stroke] { transition: fill 260ms ease, stroke 260ms ease; }
-    #progress::-webkit-progress-value { transition: background-color 260ms ease; }
-    #progress::-moz-progress-bar { transition: background-color 260ms ease; }
-    #loading-pip-body { transform-origin: 60px 104px; }
-    #loading-pip-head { transform-origin: 60px 69px; }
-    #loading-pip-left-wing { transform-origin: 45px 79px; }
-    #loading-pip-right-wing { transform-origin: 75px 79px; }
-    #loading-pip-left-foot { transform-origin: 48px 106px; }
-    #loading-pip-right-foot { transform-origin: 72px 106px; }
-    #loading-duck .pip-shy-cheeks, #loading-duck .pip-bonk-stars { opacity: 0; }
-    #loading-duck[data-pose="shy"] .pip-shy-cheeks { opacity: .8; }
-    #loading-duck[data-pose="bonk"] .pip-bonk-stars { opacity: 1; }
-    @keyframes pip-blink { 0%, 95%, 100% { background-position: 0% 0%; } 96%, 99% { background-position: 66.6667% 0%; } }
-    #chest-art { transform-origin: 140px 185px; }
-    #chest-lid { transform-origin: 140px 118px; }
-    #loading-surprise { position: absolute; width: 76px; height: 76px; top: 25%;
-      left: calc(50% - 38px); opacity: 0; pointer-events: none; }
-    #loading-sparks { position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: 16px; }
-    .loading-spark { position: absolute; left: calc(50% - 8px); top: 48%; width: 16px; height: 16px; display: block; }
-    .loading-spark svg { display: block; width: 100%; height: 100%; }
-    .play-caption { margin-top: 0; display: flex; flex-wrap: wrap; align-items: center;
-      justify-content: center; gap: 6px 8px; }
-    .play-caption span { font-size: 14px; color: var(--cp-text-soft); }
+
     .loading-download {
-      grid-area: download; display: grid; gap: 12px;
-      padding: 18px 20px; border-radius: 22px;
+      grid-area: download;
+      display: grid;
+      gap: 12px;
+      padding: 18px 20px;
+      border-radius: 22px;
       background: var(--cp-surface);
-      border: 2px solid color-mix(in srgb, var(--cp-border), #c9ab72 45%);
+      border: 2px solid var(--cp-border);
       border-bottom-width: 5px;
-      box-shadow: 0 8px 20px rgba(30, 50, 44, 0.08);
+      box-shadow: 0 12px 26px rgba(24, 48, 40, 0.10);
     }
-    .loading-line { display: flex; justify-content: space-between; align-items: center; gap: 12px;
-      font-size: 14px; text-align: left; color: var(--cp-text-soft); }
+    .loading-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-size: 14px;
+      text-align: left;
+      color: var(--cp-text-soft);
+    }
     #message { color: var(--cp-text); font-weight: 800; }
     #loading-percent { font-variant-numeric: tabular-nums; font-weight: 800; color: var(--cp-accent); }
-    progress { appearance: none; width: 100%; height: 14px; border: 2px solid color-mix(in srgb, var(--cp-border), #9cb0a5 40%);
-      border-radius: 999px; overflow: hidden; background: var(--cp-surface-soft); color: var(--cp-accent); accent-color: var(--cp-accent);
-      box-shadow: inset 0 2px 3px rgba(24, 43, 39, 0.12); }
+    progress {
+      appearance: none;
+      width: 100%;
+      height: 12px;
+      border: 1.5px solid var(--cp-border-soft);
+      border-radius: 999px;
+      overflow: hidden;
+      background: var(--cp-surface-soft);
+      color: var(--cp-accent);
+      accent-color: var(--cp-accent);
+      box-shadow: inset 0 2px 3px rgba(24, 43, 39, 0.10);
+    }
     progress::-webkit-progress-bar { background: var(--cp-surface-soft); border-radius: 999px; }
     progress::-webkit-progress-value {
-      background: linear-gradient(180deg, color-mix(in srgb, var(--cp-accent), #ffffff 22%) 0%, var(--cp-accent) 60%, color-mix(in srgb, var(--cp-accent), #000000 10%) 100%);
+      background: linear-gradient(180deg, color-mix(in srgb, var(--cp-accent), #ffffff 22%) 0%, var(--cp-accent) 62%, color-mix(in srgb, var(--cp-accent), #000000 10%) 100%);
       border-radius: 999px;
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+      transition: background-color 260ms ease;
     }
     progress::-moz-progress-bar {
-      background: linear-gradient(180deg, color-mix(in srgb, var(--cp-accent), #ffffff 22%) 0%, var(--cp-accent) 60%, color-mix(in srgb, var(--cp-accent), #000000 10%) 100%);
+      background: linear-gradient(180deg, color-mix(in srgb, var(--cp-accent), #ffffff 22%) 0%, var(--cp-accent) 62%, color-mix(in srgb, var(--cp-accent), #000000 10%) 100%);
       border-radius: 999px;
+      transition: background-color 260ms ease;
     }
-    #loading-note { font-size: 13px; color: var(--cp-text-soft); }
+    #loading-note { font-size: 13px; color: var(--cp-text-soft); text-align: left; }
     #download-status { font-size: 12px; color: var(--cp-text-soft); }
-    .map-credits { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 4px; margin: -10px -4px; color: var(--cp-text-soft); font-size: 13px; text-underline-offset: 3px; white-space: nowrap; }
+    .map-credits {
+      display: inline-flex; align-items: center; min-height: 44px; padding: 6px 4px; margin: -10px -4px;
+      color: var(--cp-text-soft); font-size: 12px; text-underline-offset: 3px; white-space: nowrap;
+    }
     .map-credits:focus-visible { outline: 3px solid var(--cp-accent); outline-offset: 2px; border-radius: 6px; }
-    button { min-height: 48px; padding: 12px 24px; border: 0; border-radius: 0.625rem;
-      background: var(--cp-accent); color: var(--cp-accent-fg); font: inherit; cursor: pointer; }
+    button {
+      min-height: 48px; padding: 12px 24px; border: 0; border-radius: 16px;
+      background: var(--cp-accent); color: var(--cp-accent-fg); font: inherit; cursor: pointer;
+    }
     button:focus-visible { outline: 3px solid var(--cp-accent); outline-offset: 4px; }
+    #enter-game {
+      position: relative; overflow: hidden;
+      min-height: 54px; font-size: 17px; font-weight: 800; letter-spacing: 0.01em;
+      border: 2px solid var(--cp-accent-lip);
+      border-bottom-width: 5px;
+      border-radius: 18px;
+      background: linear-gradient(180deg, color-mix(in srgb, var(--cp-accent), #ffffff 12%) 0%, var(--cp-accent) 100%);
+      box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.28), 0 8px 18px rgba(20, 56, 42, 0.22);
+      text-shadow: 0 1px 0 rgba(0, 0, 0, 0.20);
+      transition: background-color 220ms ease, transform 120ms ease, box-shadow 220ms ease;
+    }
+    #enter-game:hover:not(:disabled) {
+      background: linear-gradient(180deg, color-mix(in srgb, var(--cp-accent), #ffffff 20%) 0%, color-mix(in srgb, var(--cp-accent), #ffffff 5%) 100%);
+      box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.36), 0 10px 22px rgba(20, 56, 42, 0.26);
+    }
+    #enter-game:active:not(:disabled) {
+      transform: translateY(3px);
+      border-bottom-width: 2px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 2px 6px rgba(20, 56, 42, 0.18);
+    }
+    #enter-game:disabled {
+      background: var(--cp-disabled-bg); border-color: var(--cp-disabled-border); border-bottom-width: 3px;
+      color: var(--cp-disabled-fg); box-shadow: none; text-shadow: none; cursor: default;
+    }
+    #retry { min-height: 50px; font-size: 16px; font-weight: 800; }
     #retry:hover { background: var(--cp-accent-hover); }
-    #enter-game, #retry { min-height: 52px; font-size: 16px; font-weight: 800; }
-    #enter-game:disabled { background: var(--cp-disabled-bg); border-color: var(--cp-disabled-border); border-bottom-width: 3px; color: var(--cp-disabled-fg); box-shadow: none; text-shadow: none; cursor: default; }
+    html[data-reduced-motion="true"] #enter-game:active:not(:disabled) { transform: none; }
     html[data-reduced-motion="true"] #status,
     html[data-reduced-motion="true"] #status * { transition: none !important; }
     html[data-reduced-motion="true"] #progress::-webkit-progress-value { transition: none; }
     html[data-reduced-motion="true"] #progress::-moz-progress-bar { transition: none; }
-    #status[data-state="error"] .loader-layout { grid-template-areas: "heading" "download";
-      grid-template-columns: 1fr; max-width: 440px; }
-    #status[data-state="error"] .loading-heading { margin-bottom: 0; }
+
+    #status[data-state="error"] .loader-layout {
+      grid-template-areas: "heading" "download";
+      grid-template-columns: 1fr;
+      max-width: 440px;
+    }
+    #status[data-state="error"] .loading-heading { justify-items: center; text-align: center; }
     #status[data-state="error"] .loading-tagline { display: none; }
     #status[data-state="error"] .loading-download { gap: 16px; }
     #status[data-state="error"] #message { font-size: 16px; font-weight: 600; line-height: 1.5; }
     #status[data-state="slow"] #enter-game { display: none; }
+
     @media (min-width: 900px) and (min-height: 501px) {
-      .loader-layout { width: min(100%, 1000px); grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
-        grid-template-areas: "toy heading" "toy download";
-        gap: 24px 56px; align-items: center; }
-      .loading-heading { align-self: end; text-align: left; }
-      h1 { font-size: 48px; }
-      .loading-tagline { font-size: 18px; }
-      .toy-scene { width: min(100%, 480px); height: 320px; }
-      #loading-toy { height: 276px; }
-      #loading-duck { height: 320px; }
-      .loading-theme { min-height: 74px; font-size: 14px; }
-      .loading-theme-icon { font-size: 26px; }
-      .loading-download { align-self: start; gap: 10px; }
+      .loader-layout {
+        width: min(100%, 960px);
+        grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+        grid-template-areas: "showcase heading" "showcase download";
+        gap: 20px 52px;
+        align-items: center;
+      }
+      .loading-heading { align-self: end; justify-items: start; text-align: left; }
+      h1 { font-size: 52px; }
+      .loading-tagline { font-size: 17px; }
+      .diorama-stage { width: min(100%, 470px); height: 320px; border-radius: 32px; }
+      .loading-download { align-self: start; padding: 22px 24px; }
       #enter-game { min-height: 56px; font-size: 18px; }
-      #status[data-state="error"] .loading-heading { text-align: center; }
+      #status[data-state="error"] .loading-heading { justify-items: center; text-align: center; }
     }
     @media (max-height: 650px) {
-      #status { padding: 16px; }
+      #status { padding: 14px; }
       .loader-layout { gap: 12px; }
-      h1 { font-size: 32px; margin-bottom: 4px; }
-      .loading-heading { margin-bottom: 0; }
+      h1 { font-size: 30px; }
       .loading-tagline { display: none; }
-      .toy-scene { width: min(100%, 256px); height: 156px; }
-      #loading-toy { height: 132px; }
-      #loading-duck { height: 156px; }
-      .loading-theme { min-height: 54px; gap: 4px; padding: 6px 2px; font-size: 12px; }
-      .loading-theme-icon { font-size: 20px; }
-      .loading-download { gap: 6px; }
-    }
-    @media (max-height: 600px) and (max-width: 899px) {
-      .toy-scene { width: min(100%, 216px); height: 116px; }
-      #loading-toy { height: 98px; }
-      #loading-duck { height: 116px; }
-      .loading-theme-heading { display: none; }
+      .diorama-stage { width: min(100%, 280px); height: 148px; border-radius: 22px; }
+      .loading-download { padding: 14px 16px; gap: 8px; }
     }
     @media (max-height: 500px) and (min-width: 501px) {
-      #status { padding: 8px 16px; }
-      .loading-heading { margin-bottom: 0; }
-      h1 { font-size: 28px; margin-bottom: 2px; }
-      .loader-layout { width: min(100%, 720px); grid-template-columns: 1fr 1fr;
-        grid-template-areas: "heading toy" "download download"; gap: 8px 20px; align-items: center; }
-      .toy-scene { width: min(100%, 230px); height: 112px; }
-      #loading-toy { height: 96px; }
-      #loading-duck { height: 112px; }
-      .play-caption span { font-size: 12px; }
-      .loading-download { position: relative; grid-template-columns: minmax(0, 1fr) minmax(160px, .7fr);
-        padding: 10px 16px; gap: 4px 20px; border-radius: 18px; align-items: center; }
-      .loading-download > .loading-line, .loading-download > progress { grid-column: 1; }
-      #enter-game { grid-column: 2; grid-row: 1 / 4; min-height: 44px; padding: 8px 18px; }
-      #loading-note { grid-column: 1; font-size: 12px; }
-      #retry { grid-column: 2; grid-row: 4; min-height: 44px; padding: 8px 18px; }
+      #status { padding: 10px 18px; }
+      .loader-layout {
+        width: min(100%, 720px);
+        grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+        grid-template-areas: "showcase heading" "showcase download";
+        gap: 8px 24px;
+        align-items: center;
+      }
+      .loading-heading { justify-items: start; text-align: left; gap: 4px; }
+      h1 { font-size: 28px; }
+      .diorama-stage { width: 100%; height: 196px; border-radius: 22px; }
+      .loading-download { padding: 12px 16px; gap: 8px; border-radius: 18px; }
+      #enter-game, #retry { min-height: 44px; padding: 8px 18px; font-size: 15px; }
       .map-credits { min-height: 36px; margin: -6px -4px; }
-      #status[data-state="slow"] .loading-tagline { display: none; }
-      #status[data-state="slow"] #retry { grid-row: 1 / 5; }
-      #status[data-state="error"] .loading-download { display: grid; grid-template-columns: 1fr; }
-      #status[data-state="error"] #retry { grid-column: 1; grid-row: auto; }
     }
     @media (max-height: 420px) and (max-width: 500px) {
-      #status { padding: 12px; }
-      .loader-layout, .loading-download { gap: 4px; }
-      .loading-download { padding: 10px 12px; border-radius: 16px; }
-      .loading-heading { margin-bottom: 0; }
+      #status { padding: 10px; }
+      .loader-layout { gap: 8px; }
       .loading-tagline { display: none; }
-      h1 { font-size: 28px; }
-      .loading-theme-heading { display: none; }
+      h1 { font-size: 24px; }
+      .diorama-stage { width: 188px; height: 92px; border-radius: 18px; }
+      .loading-download { padding: 10px 12px; gap: 6px; border-radius: 16px; }
+      #enter-game, #retry { min-height: 44px; padding: 8px 14px; font-size: 15px; }
       #loading-theme-options { display: flex; overflow-x: auto; overscroll-behavior-x: contain;
         touch-action: pan-x pinch-zoom; }
       .loading-theme { flex: 0 0 auto; flex-direction: row; min-height: 44px; padding: 8px 12px; gap: 7px; }
-      .play-caption span { font-size: 12px; }
-      .toy-scene { width: 126px; height: 64px; }
-      #loading-toy { height: 56px; }
-      #loading-duck { height: 64px; }
-      #loading-toy svg { transform: translateX(3px); }
-      #loading-duck svg { transform: translateX(-4px); }
-      #status[data-state="slow"] .toy-scene,
-      #status[data-state="slow"] #loading-toy,
-      #status[data-state="slow"] #loading-duck { height: 44px; }
-      #loading-surprise { width: 48px; height: 48px; left: calc(50% - 24px); }
-      .play-caption { margin-top: 0; }
     }
     .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden;
       clip-path: inset(50%); white-space: nowrap; }
@@ -312,7 +424,7 @@
       <canvas id="canvas" tabindex="0" inert aria-label="Pip's world word game" aria-describedby="help selection-status">
         This game needs a browser with WebGL 2 support.
       </canvas>
-      <p id="help" class="sr-only">Pip's world uses one Home for everyday English vocabulary. Open Word Library to browse words by age, check mastery streaks, and hear pronunciations. Choose Jelly Words to play. Use touch, Tab and Enter, or an Xbox controller. Use the D-pad or left stick to move, A to choose or hold the chest, B to cancel or go back, and Y or Menu to open the word library during gameplay. Pip the duck grows with your learning. Use the house button to return Home whenever you want to pause or open Word Library to browse words. An unfinished game pauses at Home. Selecting a completed game starts a fresh round. Escape stays on Home until you choose Jelly Words. Tap Pip for a silent age-appropriate move. Jelly Words explores a continuous 99-stage map and survival Challenge with reviewed word-building, picture matching, permanent upgrades, combos, and Boss encounters. Master three consecutive answers for each word to grow Pip from Lv0 to Lv99 and Baby through Age 12+. When you earn a chest, hold until the lid opens and the light flashes. Adjust sound on Home. Motion follows your device's reduced-motion setting.</p>
+      <p id="help" class="sr-only">Pip's world opens directly into the 99-stage Jelly Journey map. Choose Play Stage or any unlocked stage node, or open Challenge, Upgrades, Adventurer Pack, Word Library, or Sound directly from the map lobby. Open Word Library to browse words by age, check mastery streaks, and hear pronunciations. Use touch, Tab and Enter, or an Xbox controller. Use the D-pad or left stick to move, A to choose or hold the chest, B to cancel or go back, and Y or Menu to open the word library during gameplay. Pip the duck grows with your learning. Use the map button to return to the stage map whenever you want to leave a stage. Jelly Words explores a continuous 99-stage map and survival Challenge with reviewed word-building, picture matching, permanent upgrades, combos, and Boss encounters. Master three consecutive answers for each word to grow Pip from Lv0 to Lv99 and Baby through Age 12+. When you earn a chest, hold until the lid opens and the light flashes. Adjust sound on the map lobby. Motion follows your device's reduced-motion setting.</p>
       <p id="game-status" class="sr-only" role="status" aria-live="polite"></p>
       <div id="chest-progress" class="sr-only" role="progressbar" aria-label="Treasure chest unlock progress"
         aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden></div>
@@ -325,58 +437,23 @@
       <p id="audio-status" class="sr-only" role="status" aria-live="polite"></p>
       <div id="status" role="region" aria-labelledby="loading-title">
         <div class="loader-layout">
-          <header class="loading-heading">
-            <h1 id="loading-title">Pip's world</h1>
-            <p class="loading-tagline">Play, practise, and grow.</p>
-          </header>
-          <div id="loading-play">
-            <div class="toy-scene">
-              <button id="loading-toy" type="button" aria-label="Tap or wiggle the treasure chest" aria-describedby="loading-hint">
-                <svg viewBox="48 12 188 210" aria-hidden="true">
-                  <circle cx="140" cy="119" r="89" fill="var(--cp-accent-soft)"/>
-                  <path d="M41 75q22-28 29-8Q66 86 41 75M219 172q24-10 23 11-18 10-23-11" fill="var(--cp-success)"/>
-                  <path d="m224 54 5 12 13 5-13 5-5 13-5-13-13-5 13-5Z" fill="var(--cp-warning)"/>
-                  <circle cx="57" cy="170" r="5" fill="var(--cp-accent)"/>
-                  <circle cx="201" cy="37" r="3" fill="var(--cp-accent)"/>
-                  <ellipse cx="140" cy="206" rx="80" ry="7" fill="var(--cp-highlight)"/>
-                  <g id="chest-art">
-                    <g id="chest-lid">
-                      <path d="M67 121V97q0-39 40-39h66q40 0 40 39v24Z" fill="var(--cp-warning)"/>
-                      <path d="M90 110V98q0-25 25-25h50q25 0 25 25v12Z" fill="var(--cp-accent)"/>
-                    </g>
-                    <rect x="65" y="114" width="150" height="83" rx="14" fill="var(--cp-accent-hover)"/>
-                    <rect x="75" y="121" width="130" height="64" rx="9" fill="var(--cp-accent)"/>
-                    <path d="M67 121h146M90 118v77m100-77v77" fill="none" stroke="var(--cp-warning)" stroke-width="10"/>
-                    <rect x="123" y="109" width="34" height="39" rx="10" fill="var(--cp-warning)"/>
-                    <path d="m140 116 3 7 8 1-6 6 1 8-6-4-6 4 1-8-6-6 8-1Z" fill="var(--cp-accent-fg)"/>
-                    <circle cx="119" cy="163" r="4" fill="var(--cp-accent-fg)"/>
-                    <circle cx="161" cy="163" r="4" fill="var(--cp-accent-fg)"/>
-                    <path d="M133 173q7 7 14 0" fill="none" stroke="var(--cp-accent-fg)" stroke-width="3" stroke-linecap="round"/>
-                  </g>
-                </svg>
-              </button>
-              <button id="loading-duck" type="button" aria-label="Play with Pip the duck" aria-describedby="loading-hint" data-activity="idle" data-pose="idle" data-queued="0">
-                <svg viewBox="-14 -40 148 168" aria-hidden="true">
-                  <g stroke="#785D3E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-                    <ellipse cx="60" cy="114" rx="28" ry="4" fill="#65708A" opacity=".14" stroke="none"/>
-                    $PIP_LOADING_ART
-                  </g>
-                </svg>
-              </button>
-              <div id="loading-sparks" aria-hidden="true"></div>
-              <svg id="loading-surprise" viewBox="0 0 100 100" aria-hidden="true">
-                <path d="m50 6 12 27 30 4-22 20 7 30-27-15-27 15 7-30L8 37l30-4Z"
-                  fill="var(--cp-warning)" stroke="var(--cp-accent)" stroke-width="3" stroke-linejoin="round"/>
-                <circle cx="41" cy="47" r="3" fill="var(--cp-accent)"/>
-                <circle cx="59" cy="47" r="3" fill="var(--cp-accent)"/>
-                <path d="M42 57q8 8 16 0" fill="none" stroke="var(--cp-accent)" stroke-width="3" stroke-linecap="round"/>
-              </svg>
-            </div>
-            <div class="play-caption">
-              <span id="loading-score" class="sr-only" role="status">0 sparkles</span>
-              <span id="loading-hint" aria-live="polite">Tap Pip for a surprise!</span>
+          <div id="loading-showcase" aria-hidden="true">
+            <div class="diorama-stage">
+              <div class="diorama-hill-back"></div>
+              <div class="diorama-hill-front"></div>
+              <img class="diorama-piece diorama-castle" src="$LAUNCH_CASTLE_URI" alt="" decoding="async">
+              <img class="diorama-piece diorama-cottage" src="$LAUNCH_COTTAGE_URI" alt="" decoding="async">
+              <img class="diorama-piece diorama-chest" src="$LAUNCH_CHEST_URI" alt="" decoding="async">
+              <img class="diorama-piece diorama-gel diorama-gel-mint" src="$LAUNCH_GEL_MINT_URI" alt="" decoding="async">
+              <img class="diorama-piece diorama-gel diorama-gel-coral" src="$LAUNCH_GEL_CORAL_URI" alt="" decoding="async">
+              <img class="diorama-piece diorama-gel diorama-gel-lilac" src="$LAUNCH_GEL_LILAC_URI" alt="" decoding="async">
+              <img class="diorama-piece diorama-star" src="$LAUNCH_STAR_URI" alt="" decoding="async">
             </div>
           </div>
+          <header class="loading-heading">
+            <h1 id="loading-title">Pip's world</h1>
+            <p class="loading-tagline">99-stage storybook word puzzle. Fuse word jellies, chain combos, and conquer bosses.</p>
+          </header>
           <section id="loading-themes" aria-label="Learning theme" hidden inert>
             <div class="loading-theme-heading">
               <span id="loading-theme-label">Choose a theme</span>
@@ -387,16 +464,16 @@
           <!-- impeccable-disable-next-line border-accent-on-rounded -- intentional 3D Nintendo tactile bottom bezel -->
           <div class="loading-download">
             <div class="loading-line">
-              <p id="message" role="status">Loading game...</p>
+              <p id="message" role="status">Loading world…</p>
               <strong id="loading-percent" aria-hidden="true"></strong>
             </div>
             <progress id="progress" max="1" aria-label="Game loading progress"></progress>
             <div class="loading-line">
-              <p id="download-status">Waiting for game data...</p>
+              <p id="download-status">Preparing engine &amp; stages…</p>
               <a class="map-credits" href="map-credits.html" target="_blank" rel="noopener">Art credits</a>
             </div>
-            <button id="enter-game" type="button" disabled>Enter game<span id="enter-game-controller" hidden> · Start</span></button>
-            <p id="loading-note" hidden>Still loading. Please wait...</p>
+            <button id="enter-game" type="button" disabled>Play<span id="enter-game-controller" hidden> · Start</span></button>
+            <p id="loading-note" hidden>Still loading. Please wait…</p>
             <button id="retry" type="button" hidden>Try again</button>
           </div>
         </div>
@@ -415,6 +492,10 @@
       const retry = document.getElementById('retry');
       const enterButton = document.getElementById('enter-game');
       const enterController = document.getElementById('enter-game-controller');
+      const loadingShowcase = document.getElementById('loading-showcase');
+      const loadingNote = document.getElementById('loading-note');
+      const percent = document.getElementById('loading-percent');
+      const downloadStatus = document.getElementById('download-status');
       const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
       const loadingPreferences = (() => {
         try {
@@ -424,6 +505,7 @@
       })();
       const loadingMotionReduced = () => motion.matches;
       document.documentElement.dataset.reducedMotion = String(loadingMotionReduced());
+
       function createInterfaceClickSound() {
         let player = null;
         let muted = loadingPreferences.muted === true;
@@ -470,11 +552,9 @@
             finish = complete;
             player.addEventListener('ended', ended);
             player.addEventListener('error', error);
-            // A reload must still work if a media backend never settles play().
             timer = window.setTimeout(() => { if (request === generation) stop(); }, 1500);
             try {
               Promise.resolve(player.play()).then(() => {
-                // A pending browser resume cannot resurrect a hidden-page cue.
                 if (request !== generation && !playing) player.pause();
               }).catch(error);
             } catch { error(); }
@@ -495,8 +575,6 @@
       }
       const interfaceClickSound = createInterfaceClickSound();
       function installInterfaceClickFeedback(sound) {
-        // Native click covers pointer, touch, Enter and Space exactly once.
-        // Capture also reaches diagnostics that isolate their events from Godot.
         document.addEventListener('click', event => {
           const control = event.target.closest?.('button, input[type="button"], input[type="submit"], input[type="reset"], input[type="checkbox"], input[type="radio"], summary, [role="button"]');
           if (!event.isTrusted || event.defaultPrevented || !control || control.matches(':disabled') ||
@@ -506,92 +584,12 @@
         }, { capture: true });
       }
       installInterfaceClickFeedback(interfaceClickSound);
-      const toy = document.getElementById('loading-toy');
-      const chestArt = document.getElementById('chest-art');
-      const chestLid = document.getElementById('chest-lid');
-      const sparks = document.getElementById('loading-sparks');
-      const surprise = document.getElementById('loading-surprise');
-      const score = document.getElementById('loading-score');
-      const hint = document.getElementById('loading-hint');
-      const loadingPlay = document.getElementById('loading-play');
-      const loadingNote = document.getElementById('loading-note');
-      const percent = document.getElementById('loading-percent');
-      const loadingDuck = document.getElementById('loading-duck');
-      const pipParts = Object.fromEntries(['body', 'head', 'left-wing', 'right-wing', 'left-foot', 'right-foot']
-        .map(part => [part, document.getElementById('loading-pip-' + part)]));
-      const pipWardrobe = $PIP_WARDROBE_JSON;
-      const loadingPipArt = loadingDuck.querySelector('svg');
-      let outgoingPipArt = null;
-      let pipThemeAnimations = [];
-      function clearPipThemeTransition() {
-        for (const animation of pipThemeAnimations) animation.cancel();
-        pipThemeAnimations = [];
-        outgoingPipArt?.remove();
-        outgoingPipArt = null;
-      }
-      function finishLoadingThemeTransition() {
-        clearPipThemeTransition();
-        // Finish palette changes without interrupting the current reaction timeline.
-        for (const animation of status.getAnimations({ subtree: true })) {
-          if (animation instanceof CSSTransition) animation.finish();
-        }
-      }
-      function setPipTheme(requested, animate = false) {
-        const theme = Object.hasOwn(pipWardrobe, requested) ? requested : 'spring';
-        if (document.documentElement.dataset.pipTheme === theme) return;
-        clearPipThemeTransition();
-        if (animate && !loadingMotionReduced() && !document.hidden) {
-          outgoingPipArt = loadingPipArt.cloneNode(true);
-          // Freeze the outgoing pose while the live parts retain the current reaction.
-          for (const [part, element] of Object.entries(pipParts)) {
-            const snapshot = outgoingPipArt.querySelector('#loading-pip-' + part);
-            const pose = getComputedStyle(element);
-            snapshot.style.transform = pose.transform;
-            snapshot.style.transformOrigin = pose.transformOrigin;
-          }
-          // Keep each costume's gradients and paper filters local to its snapshot.
-          const snapshotIds = new Map();
-          for (const element of outgoingPipArt.querySelectorAll('[id]')) {
-            const original = element.id;
-            element.id = 'loading-pip-outgoing-' + original;
-            snapshotIds.set(original, element.id);
-          }
-          for (const element of outgoingPipArt.querySelectorAll('*')) {
-            for (const attribute of [...element.attributes]) {
-              let value = attribute.value.replace(/url\(#([^)]+)\)/g,
-                (reference, id) => snapshotIds.has(id) ? `url(#${snapshotIds.get(id)})` : reference);
-              if (attribute.localName === 'href' && value.startsWith('#') && snapshotIds.has(value.slice(1))) {
-                value = '#' + snapshotIds.get(value.slice(1));
-              }
-              if (value !== attribute.value) attribute.value = value;
-            }
-          }
-          outgoingPipArt.classList.add('loading-pip-outgoing');
-          outgoingPipArt.setAttribute('aria-hidden', 'true');
-          loadingDuck.appendChild(outgoingPipArt);
-        }
-        const outfit = pipWardrobe[theme];
-        document.documentElement.dataset.pipTheme = theme;
-        loadingDuck.dataset.theme = theme;
-        for (const [part, element] of Object.entries(pipParts)) element.innerHTML = outfit.parts[part];
-        pipParts.head.insertAdjacentHTML('beforeend',
-          '<g class="pip-shy-cheeks" fill="#EE8C9C" stroke="none"><ellipse cx="40" cy="55" rx="5.5" ry="3.5"/><ellipse cx="80" cy="55" rx="5.5" ry="3.5"/></g>' +
-          '<g class="pip-bonk-stars" fill="#FFD979" stroke="#B88535" stroke-width="1.5"><path d="m10 20 2-5 2 5 5 2-5 2-2 5-2-5-5-2Z"/><path d="m109 12 2-5 2 5 5 2-5 2-2 5-2-5-5-2Z"/></g>');
-        if (outgoingPipArt) {
-          const options = { duration: 650, easing: 'ease-in-out' };
-          const incoming = loadingPipArt.animate([{ opacity: 0 }, { opacity: 1 }], options);
-          const outgoing = outgoingPipArt.animate([{ opacity: 1 }, { opacity: 0 }], options);
-          pipThemeAnimations = [incoming, outgoing];
-          outgoing.finished.then(() => {
-            if (pipThemeAnimations.includes(outgoing)) clearPipThemeTransition();
-          }).catch(() => {});
-        }
-      }
+
       const themePicker = document.getElementById('loading-themes');
       const themeOptions = document.getElementById('loading-theme-options');
       const themeName = document.getElementById('loading-theme-name');
       const loadingThemes = {
-        spring: { name: 'Spring', icon: '🌸', background: '#fbf8f0', accent: '#346953', light: '#dcebd3' },
+        spring: { name: 'Spring', icon: '🌸', background: '#eef7f1', accent: '#227955', light: '#52b788' },
         summer: { name: 'Summer', icon: '☀️', background: '#fff4df', accent: '#b94545', light: '#ffd192' },
         autumn: { name: 'Autumn', icon: '🍁', background: '#fff2e5', accent: '#995323', light: '#ffd19b' },
         winter: { name: 'Winter', icon: '❄️', background: '#eef5ff', accent: '#456791', light: '#c9dcf5' },
@@ -602,8 +600,6 @@
       };
       const themeIds = Object.keys(loadingThemes);
       let selectedTheme = 'spring';
-      // The selected learning path owns its theme. Historical preferences stay
-      // saved for reward compatibility, without overriding the path chooser.
       const themeButtons = themeIds.map(id => {
         const button = document.createElement('button');
         button.type = 'button';
@@ -613,6 +609,10 @@
         themeOptions.appendChild(button);
         return button;
       });
+      function setPipTheme(requested) {
+        const theme = Object.hasOwn(loadingThemes, requested) ? requested : 'spring';
+        document.documentElement.dataset.pipTheme = theme;
+      }
       function revealThemeChoice(button) {
         if (themeOptions.scrollWidth <= themeOptions.clientWidth) return;
         const rail = themeOptions.getBoundingClientRect(), choice = button.getBoundingClientRect();
@@ -622,20 +622,19 @@
         if (offset) themeOptions.scrollBy({ left: offset, behavior: loadingMotionReduced() ? 'instant' : 'smooth' });
       }
       function selectLoadingTheme(requested, focus = false, automatic = false) {
-        const animate = Boolean(status.dataset.theme);
         selectedTheme = Object.hasOwn(loadingThemes, requested) ? requested : 'spring';
         const palette = loadingThemes[selectedTheme];
         const dark = document.documentElement.dataset.theme === 'dark';
         status.dataset.theme = selectedTheme;
-        status.style.setProperty('--cp-bg', dark ? '#152e29' : palette.background);
+        status.style.setProperty('--cp-bg', dark ? '#142a25' : palette.background);
         status.style.setProperty('--cp-accent', dark ? palette.light : palette.accent);
         status.style.setProperty('--cp-accent-hover', dark ? palette.light : palette.accent);
         status.style.setProperty('--cp-accent-soft', dark ? `${palette.light}22` : `${palette.accent}12`);
         status.style.setProperty('--cp-highlight', `${palette.accent}22`);
         themeName.setAttribute('aria-live', automatic ? 'off' : 'polite');
         themeName.textContent = palette.name;
-        setPipTheme(selectedTheme, animate);
-        document.querySelector('meta[name="theme-color"]').content = dark ? '#152e29' : palette.background;
+        setPipTheme(selectedTheme);
+        document.querySelector('meta[name="theme-color"]').content = dark ? '#142a25' : palette.background;
         for (const button of themeButtons) {
           const selected = button.dataset.theme === selectedTheme;
           button.setAttribute('aria-pressed', String(selected));
@@ -653,42 +652,47 @@
         colorSchemeMedia.addEventListener('change', event => {
           document.documentElement.setAttribute('data-theme', event.matches ? 'dark' : 'light');
           selectLoadingTheme(selectedTheme, false, true);
-        }, { signal: undefined });
+        });
       }
-      const downloadStatus = document.getElementById('download-status');
+
       const loadingEvents = new AbortController();
       const loadingListener = { signal: loadingEvents.signal };
-      const sparkColors = ['var(--cp-accent)', 'var(--cp-warning)', 'var(--cp-success)'];
-      const reactions = ['Boing! Keep tapping!', 'Peekaboo! What a surprise!', 'Twinkle! You made magic!'];
-      const sparkShapes = ['star', 'heart', 'bubble'];
-      const sparkIcons = {
-        star: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l3.1 6.8 7.4.9-5.4 5 1.4 7.3L12 17.9 5.5 21.5l1.4-7.3-5.4-5 7.4-.9Z" fill="currentColor"/></svg>',
-        heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.2 4.1 13.4A5.4 5.4 0 0 1 12 6.1a5.4 5.4 0 0 1 7.9 7.3Z" fill="currentColor"/></svg>',
-        bubble: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="currentColor"/><circle cx="8.5" cy="8.5" r="2.5" fill="#ffffff" fill-opacity=".45"/></svg>'
-      };
-      let sparkleCount = 0;
       let gamepadFrame = 0;
-      let gamepadPressed = false;
       let gamepadStartPressed = false;
-      let gamepadThemeDirection = 0;
       let enterOnStartRelease = false;
       let gamepadBlocked = false;
-      let gesture = null;
-      let swipeHandled = false;
+      let loadingPageSuspended = false;
       let failed = false;
       let readyReceived = false;
       let entered = false;
-      let themeCycleTimer = 0;
-      let themeChosenByPlayer = false;
       let revealGame = null;
       let engine = null;
       let vocabularyLoader = null;
+
+      themeButtons.forEach(button => {
+        button.addEventListener('click', () => selectLoadingTheme(button.dataset.theme), loadingListener);
+        button.addEventListener('keydown', event => {
+          const index = themeIds.indexOf(selectedTheme);
+          const next = { ArrowLeft: (index + themeIds.length - 1) % themeIds.length,
+            ArrowRight: (index + 1) % themeIds.length, ArrowUp: (index + themeIds.length - 4) % themeIds.length,
+            ArrowDown: (index + 4) % themeIds.length, Home: 0, End: themeIds.length - 1 }[event.key];
+          if (next === undefined) return;
+          event.preventDefault();
+          void interfaceClickSound.play(event.isTrusted);
+          selectLoadingTheme(themeIds[next], true);
+        }, loadingListener);
+      });
+
+      function canPlayLoadingInteraction() {
+        return !loadingEvents.signal.aborted && !document.hidden && !loadingPageSuspended;
+      }
+
       function vocabularyLoadingHint(age, state, loaded, error) {
         if (readyReceived || failed) return;
         const label = age === 12 ? 'Age 12+' : `Age ${age}`;
         if (state === 'loading') {
-          message.textContent = `Loading ${label} words...`;
-          downloadStatus.textContent = `${label} words: ${Math.floor(Math.max(0, Math.min(1, loaded)) * 100)}%`;
+          message.textContent = `Loading ${label} words…`;
+          downloadStatus.textContent = `${label} pack: ${Math.floor(Math.max(0, Math.min(1, loaded)) * 100)}%`;
           loadingNote.hidden = true;
         } else if (state === 'failed') {
           message.textContent = `${label} words are not ready yet.`;
@@ -696,10 +700,11 @@
           loadingNote.hidden = false;
           retry.hidden = false;
         } else if (state === 'ready') {
-          message.textContent = 'Getting your words ready...';
+          message.textContent = 'Getting your map ready…';
           loadingNote.hidden = true;
         }
       }
+
       function createGameAudioRecovery() {
         let context = null;
         let inGame = false;
@@ -707,8 +712,6 @@
         function resume() {
           if (!inGame || document.hidden || !context || context.state === 'running' || context.state === 'closed') return;
           try {
-            // A browser may require a fresh gesture after an interruption. A
-            // rejected or pending attempt must not prevent that later retry.
             Promise.resolve(context.resume()).catch(() => {});
           } catch (_) {}
         }
@@ -729,51 +732,6 @@
         loadingNote.hidden = false;
         status.dataset.state = 'slow';
       }, 16000);
-      function stopLoadingThemeCycle() {
-        window.clearTimeout(themeCycleTimer);
-        themeCycleTimer = 0;
-      }
-
-      function scheduleLoadingThemeCycle() {
-        stopLoadingThemeCycle();
-        if (themePicker.hidden || themeChosenByPlayer || !canPlayLoadingInteraction()) return;
-        themeCycleTimer = window.setTimeout(() => {
-          themeCycleTimer = 0;
-          if (themeChosenByPlayer || !canPlayLoadingInteraction()) return;
-          // Keep a focused choice, entry press, or character reaction stable.
-          if (!gesture && !gamepadStartPressed && loadingDuck.dataset.activity !== 'reacting' &&
-              !themePicker.contains(document.activeElement) && document.activeElement !== enterButton) {
-            const next = (themeIds.indexOf(selectedTheme) + 1) % themeIds.length;
-            selectLoadingTheme(themeIds[next], false, true);
-          }
-          scheduleLoadingThemeCycle();
-        }, 4500);
-      }
-
-      function chooseLoadingTheme(requested, focus = false) {
-        themeChosenByPlayer = true;
-        stopLoadingThemeCycle();
-        selectLoadingTheme(requested, focus);
-      }
-
-      // Browsing the rail must not be interrupted by an automatic scroll.
-      themeOptions.addEventListener('pointerdown', () => {
-        themeChosenByPlayer = true;
-        stopLoadingThemeCycle();
-      }, loadingListener);
-      themeButtons.forEach(button => {
-        button.addEventListener('click', () => chooseLoadingTheme(button.dataset.theme), loadingListener);
-        button.addEventListener('keydown', event => {
-          const index = themeIds.indexOf(selectedTheme);
-          const next = { ArrowLeft: (index + themeIds.length - 1) % themeIds.length,
-            ArrowRight: (index + 1) % themeIds.length, ArrowUp: (index + themeIds.length - 4) % themeIds.length,
-            ArrowDown: (index + 4) % themeIds.length, Home: 0, End: themeIds.length - 1 }[event.key];
-          if (next === undefined) return;
-          event.preventDefault();
-          void interfaceClickSound.play(event.isTrusted);
-          chooseLoadingTheme(themeIds[next], true);
-        }, loadingListener);
-      });
 
       function createStartupProgress() {
         let active = true;
@@ -795,8 +753,8 @@
           progress.value = displayed;
           percent.textContent = Math.floor(displayed * 100) + '%';
           if (displayed === 1) {
-            message.textContent = 'Ready to play!';
-            downloadStatus.textContent = 'Keep playing, or enter the game.';
+            message.textContent = 'Ready to play';
+            downloadStatus.textContent = '99-Stage Map · Instant start';
           }
         }
 
@@ -817,10 +775,9 @@
               return;
             }
             const next = Math.min(target, milestones.find(value => value > displayed));
-            // Quick sweeps with a brief rest at each milestone; cap catch-up after a busy frame.
             displayed = loadingMotionReduced() ? next :
-              Math.min(next, displayed + Math.max(0, Math.min(now - lastFrame, 50)) * 0.002);
-            if (displayed === next && milestones.includes(next)) pauseUntil = now + 140;
+              Math.min(next, displayed + Math.max(0, Math.min(now - lastFrame, 50)) * 0.0025);
+            if (displayed === next && milestones.includes(next)) pauseUntil = now + 90;
             paint();
           }
           lastFrame = now;
@@ -831,7 +788,6 @@
           async prepareRuntime() {
             this.update(1, 1);
             preparingRuntime = true;
-            // Finish painting the download milestones before synchronous engine setup.
             do { await new Promise(window.requestAnimationFrame); }
             while (active && displayed < 0.98);
             await new Promise(window.requestAnimationFrame);
@@ -841,9 +797,8 @@
             if (!active || finish || preparingRuntime || !Number.isFinite(current) || current < 0) return;
             const known = Number.isFinite(total) && total > 0 && current <= total;
             const starting = known && current === total;
-            message.textContent = 'Loading game...';
+            message.textContent = 'Loading world…';
             if (known) {
-              // Reserve completion for the ready callback; downloading is only one startup phase.
               target = Math.min(0.98, current / total);
               if (target < displayed) {
                 cancelFrame();
@@ -859,7 +814,7 @@
               progress.removeAttribute('value');
               percent.textContent = '';
             }
-            downloadStatus.textContent = starting ? 'Getting ready to play...' : known ?
+            downloadStatus.textContent = starting ? 'Initializing storybook map…' : known ?
               `Game data: ${(current / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB` :
               `Game data: ${(current / 1048576).toFixed(1)} MB received`;
           },
@@ -874,364 +829,6 @@
         };
       }
       const startupProgress = createStartupProgress();
-
-      function createLoadingPipSounds() {
-        let players = [];
-        let activePlayer = null;
-        let clearCompletion = () => {};
-        let generation = 0;
-        let lastIndex = -1;
-        let bag = [];
-        try {
-          if (typeof window.Audio === 'function') players = $PIP_SOUNDS_JSON.map(uri => {
-            const player = new Audio(uri);
-            player.preload = 'auto';
-            player.volume = .55;
-            return player;
-          });
-        } catch { /* Pip still reacts when browser audio is unavailable. */ }
-
-        function stop() {
-          generation++;
-          clearCompletion();
-          activePlayer = null;
-          for (const player of players) {
-            player.pause();
-            try { player.currentTime = 0; } catch { /* Metadata may still be loading. */ }
-          }
-        }
-
-        function play(gestureAllowed) {
-          if (loadingPreferences.muted === true || !gestureAllowed || !canPlayLoadingInteraction() || !players.length || activePlayer) return;
-          stop();
-          if (!bag.length) {
-            bag = players.map((_, index) => index);
-            for (let index = bag.length - 1; index > 0; index--) {
-              const other = Math.floor(Math.random() * (index + 1));
-              [bag[index], bag[other]] = [bag[other], bag[index]];
-            }
-            if (bag.length > 1 && bag.at(-1) === lastIndex) [bag[0], bag[bag.length - 1]] = [bag.at(-1), bag[0]];
-          }
-          lastIndex = bag.pop();
-          const player = players[lastIndex];
-          const request = generation;
-          activePlayer = player;
-          const finish = () => {
-            if (request !== generation) return;
-            clearCompletion();
-            activePlayer = null;
-          };
-          player.addEventListener('ended', finish);
-          player.addEventListener('error', finish);
-          clearCompletion = () => {
-            player.removeEventListener('ended', finish);
-            player.removeEventListener('error', finish);
-            clearCompletion = () => {};
-          };
-          try {
-            Promise.resolve(player.play()).then(() => {
-              // A pending play must not resume an old sound, or stop a newer
-              // click that has already reused the same preloaded element.
-              if (request !== generation) {
-                if (activePlayer !== player) player.pause();
-              } else if (!canPlayLoadingInteraction()) stop();
-            }).catch(finish);
-          } catch { finish(); }
-        }
-
-        return { play, stop, isBusy: () => activePlayer !== null };
-      }
-      const loadingPipSounds = createLoadingPipSounds();
-
-      function createLoadingMusic() {
-        let context = null;
-        let output = null;
-        let timer = 0;
-        let generation = 0;
-        let nextNote = 0;
-        let beat = 0;
-        const voices = new Set();
-        const melody = [72, 76, 79, 76, 81, 79, 76, 74, 72, 76, 79, 84, 83, 79, 76, 74];
-
-        function stop() {
-          generation++;
-          window.clearTimeout(timer);
-          timer = 0;
-          for (const voice of voices) {
-            try { voice.oscillator.stop(); } catch (_) { /* Already ended. */ }
-            voice.oscillator.disconnect();
-            voice.envelope.disconnect();
-          }
-          voices.clear();
-          output?.disconnect();
-          output = null;
-          const closing = context;
-          context = null;
-          if (closing && closing.state !== 'closed') closing.close().catch(() => {});
-        }
-
-        function note(pitch, when, duration, strength, type) {
-          const oscillator = context.createOscillator();
-          const envelope = context.createGain();
-          oscillator.type = type;
-          oscillator.frequency.value = 440 * Math.pow(2, (pitch - 69) / 12);
-          envelope.gain.setValueAtTime(.0001, when);
-          envelope.gain.linearRampToValueAtTime(strength, when + .012);
-          envelope.gain.exponentialRampToValueAtTime(.0001, when + duration);
-          oscillator.connect(envelope);
-          envelope.connect(output);
-          const voice = { oscillator, envelope };
-          voices.add(voice);
-          oscillator.onended = () => {
-            voices.delete(voice);
-            oscillator.disconnect();
-            envelope.disconnect();
-          };
-          oscillator.start(when);
-          oscillator.stop(when + duration + .02);
-        }
-
-        function schedule() {
-          timer = 0;
-          if (!context || context.state !== 'running' || document.hidden || loadingEvents.signal.aborted) return;
-          // Never catch up a backlog of notes after a busy engine frame.
-          nextNote = Math.max(nextNote, context.currentTime + .015);
-          while (nextNote < context.currentTime + .12) {
-            note(melody[beat % melody.length], nextNote, .17, .42, 'sine');
-            if (beat % 4 === 0) note([48, 53, 48, 55][Math.floor(beat / 4) % 4], nextNote, .28, .28, 'triangle');
-            nextNote += .22;
-            beat++;
-          }
-          timer = window.setTimeout(schedule, 35);
-        }
-
-        function start(gestureAllowed) {
-          if (loadingPreferences.muted === true || !gestureAllowed || document.hidden || loadingEvents.signal.aborted || context) return;
-          const Audio = window.AudioContext || window.webkitAudioContext;
-          if (!Audio) return;
-          const request = ++generation;
-          try {
-            context = new Audio();
-            output = context.createGain();
-            output.gain.value = .09;
-            output.connect(context.destination);
-            const opening = context;
-            Promise.resolve(opening.resume()).then(() => {
-              if (context !== opening || request !== generation) return;
-              if (document.hidden || loadingEvents.signal.aborted || opening.state !== 'running') { stop(); return; }
-              beat = 0;
-              nextNote = opening.currentTime + .025;
-              schedule();
-            }).catch(() => {
-              if (context === opening) stop();
-            });
-          } catch (_) { stop(); }
-        }
-
-        return { start, stop };
-      }
-      const loadingMusic = createLoadingMusic();
-      let pipReactionGeneration = 0;
-      let reactionTimer = 0;
-      let loadingPageSuspended = false;
-      let reactionBag = [];
-      let previousReaction = '';
-      const pipReactionLabels = {
-        jump: 'Boing! Pip jumps for you!',
-        shy: 'Aww! Pip feels shy!',
-        bonk: 'Boop! Pip bounces right back!'
-      };
-
-      function clearLoadingPipReaction() {
-        pipReactionGeneration++;
-        window.clearTimeout(reactionTimer);
-        reactionTimer = 0;
-        loadingDuck.dataset.activity = 'idle';
-        loadingDuck.dataset.pose = 'idle';
-        loadingDuck.dataset.queued = '0';
-        for (const part of Object.values(pipParts)) {
-          part.getAnimations().forEach(animation => animation.cancel());
-          part.style.transform = '';
-        }
-      }
-
-      const loadingPipJoints = Object.fromEntries(Object.entries(pipParts).map(([name, part]) =>
-        [name, getComputedStyle(part).transformOrigin.split(' ').map(parseFloat)]));
-
-      function anchorLoadingWings(pose) {
-        const result = { ...pose };
-        const body = new DOMMatrix(pose.body || 'none');
-        const [bodyX, bodyY] = loadingPipJoints.body;
-        for (const name of ['left-wing', 'right-wing']) {
-          const [x, y] = loadingPipJoints[name];
-          const shoulder = body.transformPoint({ x: x - bodyX, y: y - bodyY });
-          const wing = new DOMMatrix(pose[name] || 'none');
-          // Match the shoulder's body-space position while retaining independent feather motion.
-          wing.e = shoulder.x + bodyX - x;
-          wing.f = shoulder.y + bodyY - y;
-          result[name] = wing.toString();
-        }
-        return result;
-      }
-
-      function canPlayLoadingInteraction() {
-        return !loadingEvents.signal.aborted && !document.hidden && !loadingPageSuspended;
-      }
-
-      function nextPipReaction() {
-        if (!reactionBag.length) {
-          reactionBag = Object.keys(pipReactionLabels);
-          for (let i = reactionBag.length - 1; i > 0; i--) {
-            const other = Math.floor(Math.random() * (i + 1));
-            [reactionBag[i], reactionBag[other]] = [reactionBag[other], reactionBag[i]];
-          }
-          if (reactionBag[0] === previousReaction) [reactionBag[0], reactionBag[1]] = [reactionBag[1], reactionBag[0]];
-        }
-        previousReaction = reactionBag.shift();
-        return previousReaction;
-      }
-
-      function pipReaction(name) {
-        const neutral = {};
-        const crouch = { body: 'translateY(4px) scale(1.08, .91)', head: 'translateY(5px)',
-          'left-wing': 'rotate(-12deg)', 'right-wing': 'rotate(12deg)' };
-        const jump = { body: 'translateY(-22px) rotate(-3deg)', head: 'translateY(-22px) rotate(4deg)',
-          'left-wing': 'translateY(-22px) rotate(88deg)', 'right-wing': 'translateY(-22px) rotate(-88deg)',
-          'left-foot': 'translateY(-20px) rotate(-15deg)', 'right-foot': 'translateY(-20px) rotate(15deg)' };
-        const shy = { body: 'translateX(3px) rotate(3deg)', head: 'translate(2px, 3px) rotate(9deg)',
-          'left-wing': 'translateX(3px) rotate(24deg)', 'right-wing': 'translate(-6px, -36px) rotate(-135deg)',
-          'left-foot': 'rotate(-5deg)', 'right-foot': 'rotate(-6deg)' };
-        const scratch = { ...shy, head: 'translate(2px, 4px) rotate(7deg)',
-          'right-wing': 'translate(-2px, -33px) rotate(-128deg)' };
-        const bonk = { body: 'translate(7px, 4px) rotate(10deg)', head: 'translate(8px, 7px) rotate(15deg)',
-          'left-wing': 'translate(5px, 3px) rotate(62deg)', 'right-wing': 'translate(5px, 3px) rotate(-70deg)',
-          'left-foot': 'rotate(-9deg)', 'right-foot': 'rotate(12deg)' };
-        const rebound = { body: 'translate(-5px, -3px) rotate(-8deg)', head: 'translate(-6px, -5px) rotate(-12deg)',
-          'left-wing': 'rotate(34deg)', 'right-wing': 'rotate(-40deg)',
-          'left-foot': 'rotate(7deg)', 'right-foot': 'rotate(-8deg)' };
-        if (name === 'jump') return { duration: 850, still: { ...jump,
-          body: 'translateY(-3px)', head: 'translateY(-3px)',
-          'left-wing': 'rotate(70deg)', 'right-wing': 'rotate(-70deg)',
-          'left-foot': 'rotate(-10deg)', 'right-foot': 'rotate(10deg)' },
-          beats: [[0, neutral], [.16, crouch], [.38, jump], [.60, jump], [.82, crouch], [1, neutral]] };
-        if (name === 'shy') return { duration: 1150, still: shy,
-          beats: [[0, neutral], [.20, shy], [.36, scratch], [.52, shy], [.68, scratch], [.84, shy], [1, neutral]] };
-        return { duration: 850, still: { ...bonk, body: 'rotate(6deg)', head: 'rotate(8deg)' },
-          beats: [[0, neutral], [.16, bonk], [.36, rebound], [.60, { ...bonk, head: 'rotate(4deg)' }], [.82, neutral], [1, neutral]] };
-      }
-
-      function playWithDuck(gestureAllowed = false, describe = true) {
-        if (!canPlayLoadingInteraction() || loadingDuck.dataset.activity === 'reacting' || loadingPipSounds.isBusy()) return false;
-        loadingMusic.start(gestureAllowed);
-        const name = nextPipReaction(), reaction = pipReaction(name);
-        // Ignore repeat input until both the action and its recording finish.
-        // There is no queued poke to replay after the player stops tapping.
-        clearLoadingPipReaction();
-        loadingDuck.dataset.activity = 'reacting';
-        loadingDuck.dataset.pose = name;
-        if (describe) hint.textContent = pipReactionLabels[name];
-        const generation = pipReactionGeneration;
-        const finish = () => {
-          if (generation !== pipReactionGeneration) return;
-          clearLoadingPipReaction();
-        };
-        if (loadingMotionReduced()) {
-          for (const [part, transform] of Object.entries(anchorLoadingWings(reaction.still))) pipParts[part].style.transform = transform;
-          reactionTimer = window.setTimeout(finish, reaction.duration);
-          return true;
-        }
-        const anchoredBeats = reaction.beats.map(([offset, pose]) => [offset, anchorLoadingWings(pose)]);
-        for (const [partName, part] of Object.entries(pipParts)) {
-          const animation = part.animate(anchoredBeats.map(([offset, pose]) => ({
-            offset, transform: pose[partName] || 'translate(0, 0) rotate(0deg)', easing: 'ease-in-out'
-          })), { duration: reaction.duration });
-          if (partName === 'body') animation.onfinish = finish;
-        }
-        return true;
-      }
-
-      function clearLoadingEffects() {
-        finishLoadingThemeTransition();
-        loadingPlay.getAnimations({ subtree: true }).forEach(animation => animation.cancel());
-        sparks.replaceChildren();
-        chestArt.style.transform = '';
-        clearLoadingPipReaction();
-        gesture = null;
-      }
-
-      function stopLoadingPlay() {
-        window.clearTimeout(slowNotice);
-        stopLoadingThemeCycle();
-        stopLoadingGamepad();
-        loadingMusic.stop();
-        loadingPipSounds.stop();
-        loadingEvents.abort();
-        clearLoadingEffects();
-        toy.disabled = true;
-        loadingDuck.disabled = true;
-        themeButtons.forEach(button => { button.disabled = true; });
-      }
-
-      loadingDuck.addEventListener('click', event => {
-        if (playWithDuck(event.isTrusted)) loadingPipSounds.play(event.isTrusted);
-      }, loadingListener);
-
-      function playWithTreasure(gestureAllowed = false) {
-        if (!canPlayLoadingInteraction()) return;
-        sparkleCount++;
-        score.textContent = sparkleCount + (sparkleCount === 1 ? ' sparkle' : ' sparkles');
-        const party = sparkleCount % 5 === 0;
-        const reaction = (sparkleCount - 1) % reactions.length;
-        hint.textContent = party ? 'High five! Star party!' : reactions[reaction];
-        playWithDuck(gestureAllowed, false);
-        if (loadingMotionReduced()) return;
-        chestArt.getAnimations({ subtree: true }).forEach(animation => animation.cancel());
-        score.getAnimations().forEach(animation => animation.cancel());
-        const direction = sparkleCount % 2 === 0 ? 1 : -1;
-        const duration = party ? 640 : 480;
-        chestArt.animate([
-          { transform: 'translateY(0) scale(1, 1)' },
-          { transform: 'translateY(5px) scale(1.1, 0.9)', offset: 0.18 },
-          { transform: `translateY(${party ? -14 : -8}px) rotate(${direction * (reaction + 4)}deg) scale(0.97, 1.07)`, offset: 0.5 },
-          { transform: 'translateY(0) rotate(0deg) scale(1, 1)' }
-        ], { duration, easing: 'ease-out' });
-        chestLid.animate([
-          { transform: 'translateY(0) rotate(0deg)' },
-          { transform: `translateY(${party || reaction === 1 ? -18 : -7}px) rotate(-8deg) scaleY(0.88)`, offset: 0.4 },
-          { transform: 'translateY(0) rotate(0deg) scaleY(1)' }
-        ], { duration, easing: 'ease-out' });
-        score.animate([{ transform: 'scale(1.12)' }, { transform: 'scale(1)' }], { duration: 260 });
-        if (party) {
-          surprise.getAnimations().forEach(animation => animation.cancel());
-          surprise.animate([
-            { transform: 'translateY(12px) rotate(-15deg) scale(0.25)', opacity: 0 },
-            { transform: 'translateY(-25px) rotate(10deg) scale(1.15)', opacity: 1, offset: 0.45 },
-            { transform: 'translateY(-34px) rotate(0deg) scale(0.8)', opacity: 0 }
-          ], { duration: 850, easing: 'ease-out' });
-        }
-        const count = party ? 10 : 6;
-        for (let i = 0; i < count; i++) {
-          if (sparks.childElementCount >= 12) {
-            const oldest = sparks.firstElementChild;
-            oldest.getAnimations().forEach(animation => animation.cancel());
-            oldest.remove();
-          }
-          const star = document.createElement('span');
-          star.className = 'loading-spark';
-          const shape = party ? sparkShapes[i % sparkShapes.length] : sparkShapes[reaction];
-          star.dataset.shape = shape;
-          star.style.color = sparkColors[(sparkleCount + i) % sparkColors.length];
-          star.innerHTML = sparkIcons[shape];
-          sparks.appendChild(star);
-          const x = (i - (count - 1) * 0.5) * (party ? 22 : 30);
-          const animation = star.animate([
-            { transform: 'translate(0, 0) scale(0.4)', opacity: 1 },
-            { transform: `translate(${x}px, ${-75 - (i % 3) * 24}px) rotate(${x}deg) scale(${party ? 1.4 : 1})`, opacity: 1, offset: 0.65 },
-            { transform: `translate(${x * 1.1}px, -40px) scale(0.3)`, opacity: 0 }
-          ], { duration: 700, easing: 'ease-out' });
-          animation.onfinish = animation.oncancel = () => star.remove();
-        }
-      }
 
       function loadingGamepads() {
         if (gamepadBlocked || typeof navigator.getGamepads !== 'function') return [];
@@ -1248,9 +845,7 @@
       function stopLoadingGamepad() {
         window.cancelAnimationFrame(gamepadFrame);
         gamepadFrame = 0;
-        gamepadPressed = false;
         gamepadStartPressed = false;
-        gamepadThemeDirection = 0;
         enterOnStartRelease = false;
       }
 
@@ -1260,17 +855,6 @@
         const pads = loadingGamepads();
         enterController.hidden = !pads.length;
         if (!pads.length) { stopLoadingGamepad(); return; }
-        const pressed = pads.some(pad => pad.buttons[0]?.pressed);
-        if (pressed && !gamepadPressed) playWithTreasure();
-        gamepadPressed = pressed;
-        const themeDirection = Number(pads.some(pad => pad.buttons[5]?.pressed))
-          - Number(pads.some(pad => pad.buttons[4]?.pressed));
-        if (!themePicker.hidden && themeDirection && themeDirection !== gamepadThemeDirection) {
-          const next = (themeIds.indexOf(selectedTheme) + themeDirection + themeIds.length) % themeIds.length;
-          void interfaceClickSound.play(true);
-          chooseLoadingTheme(themeIds[next]);
-        }
-        gamepadThemeDirection = themeDirection;
         const startPressed = pads.some(pad => pad.buttons[9]?.pressed);
         if (startPressed && !gamepadStartPressed) enterOnStartRelease = !enterButton.disabled;
         // Enter on release so the same Start press cannot open an overlay in Godot.
@@ -1283,13 +867,17 @@
         if (gamepadFrame || !canPlayLoadingInteraction()) return;
         if (ignoreHeld) {
           const pads = loadingGamepads();
-          gamepadPressed = pads.some(pad => pad.buttons[0]?.pressed);
           gamepadStartPressed = pads.some(pad => pad.buttons[9]?.pressed);
-          gamepadThemeDirection = Number(pads.some(pad => pad.buttons[5]?.pressed))
-            - Number(pads.some(pad => pad.buttons[4]?.pressed));
           enterOnStartRelease = false;
         }
         pollLoadingGamepad();
+      }
+
+      function stopLoadingPlay() {
+        window.clearTimeout(slowNotice);
+        stopLoadingGamepad();
+        loadingEvents.abort();
+        themeButtons.forEach(button => { button.disabled = true; });
       }
 
       window.addEventListener('gamepadconnected', () => startLoadingGamepad(), loadingListener);
@@ -1297,68 +885,23 @@
         stopLoadingGamepad();
         startLoadingGamepad(true);
       }, loadingListener);
-      toy.addEventListener('click', event => {
-        if (swipeHandled && event.detail !== 0) { swipeHandled = false; return; }
-        playWithTreasure(event.isTrusted);
-      }, loadingListener);
-      toy.addEventListener('pointerdown', event => {
-        if (!event.isPrimary || event.button !== 0) return;
-        swipeHandled = false;
-        gesture = { id: event.pointerId, x: event.clientX, distance: 0 };
-        toy.setPointerCapture(event.pointerId);
-      }, loadingListener);
-      toy.addEventListener('pointermove', event => {
-        if (!gesture || event.pointerId !== gesture.id) return;
-        const offset = event.clientX - gesture.x;
-        gesture.distance = Math.max(gesture.distance, Math.abs(offset));
-        if (!loadingMotionReduced()) chestArt.style.transform = `rotate(${Math.max(-9, Math.min(9, offset / 4))}deg)`;
-      }, loadingListener);
-      toy.addEventListener('pointerup', event => {
-        if (!gesture || event.pointerId !== gesture.id) return;
-        const wiggled = gesture.distance >= 18;
-        gesture = null;
-        chestArt.style.transform = '';
-        if (wiggled) { swipeHandled = true; playWithTreasure(event.isTrusted); }
-      }, loadingListener);
-      function resetLoadingEffects() {
-        clearLoadingEffects();
-      }
-      toy.addEventListener('pointercancel', resetLoadingEffects, loadingListener);
-      toy.addEventListener('lostpointercapture', event => {
-        if (gesture?.id === event.pointerId) resetLoadingEffects();
-      }, loadingListener);
       motion.addEventListener('change', () => {
         document.documentElement.dataset.reducedMotion = String(loadingMotionReduced());
-        resetLoadingEffects();
       }, loadingListener);
       document.addEventListener('visibilitychange', () => {
-        if (document.hidden) {
-          stopLoadingThemeCycle();
-          clearLoadingEffects();
-          stopLoadingGamepad();
-          loadingMusic.stop();
-          loadingPipSounds.stop();
-        } else {
-          startLoadingGamepad(true);
-          scheduleLoadingThemeCycle();
-        }
+        if (document.hidden) stopLoadingGamepad();
+        else startLoadingGamepad(true);
       }, loadingListener);
       window.addEventListener('pagehide', () => {
         loadingPageSuspended = true;
-        stopLoadingThemeCycle();
-        clearLoadingEffects();
         stopLoadingGamepad();
-        loadingMusic.stop();
-        loadingPipSounds.stop();
       }, loadingListener);
       window.addEventListener('pageshow', () => {
         if (!loadingPageSuspended) return;
         loadingPageSuspended = false;
         startLoadingGamepad(true);
-        scheduleLoadingThemeCycle();
       }, loadingListener);
       startLoadingGamepad();
-      scheduleLoadingThemeCycle();
 
       function fail(reason) {
         gameAudioRecovery.stop();
@@ -1374,7 +917,7 @@
         canvas.inert = true;
         status.hidden = false;
         status.dataset.state = 'error';
-        loadingPlay.hidden = true;
+        loadingShowcase.hidden = true;
         themePicker.hidden = true;
         loadingNote.hidden = true;
         percent.hidden = true;
@@ -1392,7 +935,6 @@
 
       function onEngineFailure(event) {
         const reason = event.reason;
-        // A streamed download can fail after Engine.load has already received its headers.
         const downloadFailed = reason instanceof TypeError && /network|fetch|load failed|terminated/i.test(reason.message);
         if (reason instanceof WebAssembly.CompileError || reason instanceof WebAssembly.LinkError ||
             reason instanceof WebAssembly.RuntimeError || downloadFailed) startupFailure(reason);
@@ -1438,8 +980,6 @@
         },
         vocabularyLoadingHint,
         attachAudioContext(context) {
-          // Godot provides its existing playback context; the host never creates
-          // a second engine, resumes a recording or replays an interrupted cue.
           gameAudioRecovery.attach(context);
         },
         ready(onReveal) {
@@ -1638,8 +1178,6 @@
           progress.setAttribute('aria-valuetext', phase === 'release' ? 'Opening!' : `${status}. ${value}%`);
         },
         chestCue(theme, cue, step) {
-          // A small read-only event exposes the same physical beat used by Godot
-          // audio; it does not open a chest or award a reward.
           window.dispatchEvent(new CustomEvent('wordbuddies:chest-cue', {
             detail: { theme: String(theme), cue: String(cue), step: Number(step) || 0, at: performance.now() }
           }));
@@ -1677,9 +1215,6 @@
             previousGeometry = current;
             if (changed) onInputCanceled();
           };
-          // Mobile browsers can deliver a release before their resize callbacks
-          // reach Godot. Check the live geometry in capture before that release
-          // can commit a held Finish or chest gesture against its old position.
           for (const type of ['mousedown', 'touchstart']) {
             window.addEventListener(type, event => {
               if (event.isTrusted) cancelResizedInput();
@@ -1688,11 +1223,7 @@
           window.addEventListener('resize', cancelResizedInput);
           if (window.visualViewport) window.visualViewport.addEventListener('resize', cancelResizedInput);
           new ResizeObserver(cancelResizedInput).observe(canvas);
-          // Complete active drag and hold gestures even if the canvas loses a release.
-          // Capture at the window before canvas handlers; preserve finger identity.
           window.addEventListener('touchend', event => {
-            // Godot stores browser touch IDs as signed i32 values. A negative
-            // identifier is still a finger, so carry the input source separately.
             if (event.isTrusted) {
               cancelResizedInput();
               for (const touch of event.changedTouches) onPointerReleased(touch.identifier | 0, true);
@@ -1704,7 +1235,6 @@
               onPointerReleased(-1, false);
             }
           }, { capture: true });
-          // Godot Web translates touchcancel into an ordinary release.
           for (const type of ['touchcancel', 'pointercancel']) {
             canvas.addEventListener(type, () => onInputCanceled(), { capture: true });
           }
@@ -1739,8 +1269,6 @@
         void interfaceClickSound.play(event.isTrusted).then(() => window.location.reload());
       });
       canvas.addEventListener('webglcontextlost', event => {
-        // Godot 4.7's handler only opens a blocking reload alert; it cannot recover
-        // this renderer. Use the existing accessible failure screen and stop input.
         event.preventDefault();
         event.stopImmediatePropagation();
         fail('The graphics stopped. Try again to reload the game. Your saved rewards are kept.');
@@ -1762,8 +1290,6 @@
           return;
         }
         if (typeof OffscreenCanvas === 'undefined') {
-          // MSAA selects Emscripten's built-in shader presenter. Its framebuffer-blit
-          // presenter fails after the first frame in Windows WebKit.
           const context = canvas.getContext('webgl2', {
             alpha: false, antialias: true, depth: true, stencil: false, preserveDrawingBuffer: true
           });
@@ -1787,9 +1313,7 @@
             return startRuntime(...args);
           };
         }
-        // Godot 4.7's init wrapper does not forward all WASM promise rejections.
         window.addEventListener('unhandledrejection', onEngineFailure);
-        // Observe the shared load promise for failures without delaying the pack's first request.
         Promise.all([
           Engine.load(config.executable, config.fileSizes[config.executable + '.wasm']),
           engine.startGame({

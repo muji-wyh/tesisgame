@@ -61,10 +61,7 @@ async function openModeMenu(page) {
     bounds = await metrics(page);
     jelly = await page.locator('#game-status').evaluate(node => JSON.parse(node.dataset.jelly || '{}'));
   }
-  if (!bounds.library?.visible && jelly.campaign_map?.visible) {
-    const rect = jelly.campaign_map.home.rect;
-    await tap(page, rect.x + rect.width / 2, rect.y + rect.height / 2);
-    await expect.poll(async () => (await metrics(page)).library?.visible).toBe(true);
+  if (jelly.campaign_map?.visible) {
     await rendered(page);
     return;
   }
@@ -75,16 +72,16 @@ async function openModeMenu(page) {
       const action = await page.evaluate(() => {
         const element = document.querySelector('#jelly-reward-status');
         const state = JSON.parse(element?.dataset.snapshot || '{}');
-        return state.visible ? state.actions?.find(item => item.text === 'Home') : null;
+        return state.visible ? state.actions?.find(item => item.text === 'Home' || item.text === 'Back to map') : null;
       });
-      expect(action?.visible && !action.disabled, 'The settlement exposes its own available Home action.').toBe(true);
+      expect(action?.visible && !action.disabled, 'The settlement exposes its own available exit action.').toBe(true);
       const [x, y, width, height] = action.rect;
       home = { x: x + width / 2, y: y + height / 2 };
     }
     await tap(page, home.x, home.y);
     await expect.poll(async () => {
       const state = await page.locator('#game-status').evaluate(node => JSON.parse(node.dataset.jelly || '{}'));
-      return state.finish_confirmation?.visible || (await metrics(page)).library?.visible;
+      return state.finish_confirmation?.visible || state.campaign_map?.visible || (await metrics(page)).library?.visible;
     }).toBe(true);
     const state = await page.locator('#game-status').evaluate(node => JSON.parse(node.dataset.jelly || '{}'));
     if (state.finish_confirmation?.visible) {
@@ -95,8 +92,10 @@ async function openModeMenu(page) {
       confirmedExit = true;
     }
   }
-  await expect.poll(async () => (await metrics(page)).library?.visible,
-    { timeout: confirmedExit ? 90000 : 10000 }).toBe(true);
+  await expect.poll(async () => {
+    const state = await page.locator('#game-status').evaluate(node => JSON.parse(node.dataset.jelly || '{}'));
+    return state.campaign_map?.visible || (await metrics(page)).library?.visible;
+  }, { timeout: confirmedExit ? 90000 : 10000 }).toBe(true);
   await rendered(page);
 }
 
@@ -196,9 +195,12 @@ async function waitForCampaignMap(page, options = {}) {
 
 async function chooseMode(page, name, options = {}) {
   await openModeMenu(page);
-  modeRect(await metrics(page), name, options);
-  await activateLibraryControl(page, `Mode_${name}`);
-  await expect.poll(async () => (await metrics(page)).library?.visible).toBe(false);
+  const currentJelly = await page.locator('#game-status').evaluate(node => JSON.parse(node.dataset.jelly || '{}'));
+  if (!currentJelly.campaign_map?.visible) {
+    modeRect(await metrics(page), name, options);
+    await activateLibraryControl(page, `Mode_${name}`);
+    await expect.poll(async () => (await metrics(page)).library?.visible).toBe(false);
+  }
   if (name === 'word_jelly') {
     const state = await page.locator('#game-status').evaluate(node => JSON.parse(node.dataset.jelly || '{}'));
     if (state.campaign_map?.visible) {
@@ -210,7 +212,10 @@ async function chooseMode(page, name, options = {}) {
       await tap(page, rect.x + rect.width / 2, rect.y + rect.height / 2);
     }
   }
-  await expect.poll(async () => (await metrics(page)).library?.current).toBe(name);
+  await expect.poll(async () => {
+    const state = await page.locator('#game-status').evaluate(node => JSON.parse(node.dataset.jelly || '{}'));
+    return state.visible || (await metrics(page)).library?.current === name;
+  }, { timeout: 60000 }).toBe(true);
 }
 
 async function chooseTheme(page, index) {
@@ -401,7 +406,11 @@ async function openRewards(page) {
   if (!(await growthView(page)).visible) {
     const bounds = await metrics(page);
     if (bounds.growth?.settlement?.visible) await openModeMenu(page);
-    if ((await metrics(page)).library?.visible) await activateLibraryControl(page, 'HomeCollection');
+    const jelly = await page.locator('#game-status').evaluate(node => JSON.parse(node.dataset.jelly || '{}'));
+    if (jelly.campaign_map?.visible && jelly.campaign_map.home?.visible) {
+      const rect = jelly.campaign_map.home.rect;
+      await tap(page, rect.x + rect.width / 2, rect.y + rect.height / 2);
+    } else if ((await metrics(page)).library?.visible) await activateLibraryControl(page, 'HomeCollection');
     else await activateGrowthControl(page, 'GrowthProgressButton');
   }
   await expect.poll(async () => (await growthView(page)).visible).toBe(true);
@@ -525,8 +534,10 @@ async function enterGame(scope, { home = false, mode = 'word_jelly', challenge =
   await enter.click();
   await expect(scope.locator('body')).toHaveAttribute('data-engine-ready', 'true');
   await expect(scope.locator('#status')).toBeHidden();
-  await expect.poll(async () => (await metrics(scope)).library?.visible,
-    { message: 'Entering the game opens the home screen before a mode is selected' }).toBe(true);
+  await expect.poll(async () => {
+    const state = await scope.locator('#game-status').evaluate(node => JSON.parse(node.dataset.jelly || '{}'));
+    return state.campaign_map?.visible === true || (await metrics(scope)).library?.visible === true;
+  }, { timeout: 60000, message: 'Entering the game opens the 99-Stage Map Main Lobby' }).toBe(true);
   if (!home) await chooseMode(scope, mode, { challenge });
 }
 

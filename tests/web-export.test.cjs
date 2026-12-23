@@ -10,7 +10,7 @@ test("Pip's world branding keeps the existing internal save identity", () => {
   assert.equal(shell.match(/<title>([^<]*)<\/title>/)?.[1], "Pip's world");
   assert.match(shell, /id="loading-title">Pip's world<\/h1>/);
   assert.match(shell, /aria-label="Pip's world word game"/);
-  assert.match(shell, /id="help"[^>]*>Pip's world uses one Home/);
+  assert.match(shell, /id="help"[^>]*>Pip's world opens directly into the 99-stage Jelly Journey map/);
   const data = fs.readFileSync(path.join(root, 'scripts', 'game_data.gd'), 'utf8');
   assert.match(data, /const GAME_NAME: String = "Pip's world"/);
   for (const file of ['scripts/game_library.gd']) {
@@ -294,7 +294,7 @@ test('accessible help describes current Home navigation and Jelly Words', () => 
   assert.doesNotMatch(help, /\bFX\b|season menu|Reduce motion button|sound and motion on Home|until you choose a preference|without a penalty|Y or Menu for More|fresh Match round after the card games/i);
   assert.doesNotMatch(help, /Professional English|career|Voice Pop|Phrase Builder|Jelly Match|Match hints|\bMemory\b|10-second observation|eye button/i);
   assert.match(help, /device.*reduced-motion/i);
-  assert.match(help, /Choose Jelly Words to play\./);
+  assert.match(help, /Choose Play Stage or any unlocked stage node/);
   assert.match(help, /Open Word Library to browse words by age/);
   assert.match(help, /99-stage map and survival Challenge/);
   assert.match(help, /Lv0 to Lv99 and Baby through Age 12\+/);
@@ -304,7 +304,7 @@ test('accessible help describes current Home navigation and Jelly Words', () => 
 test('the web shell retires Talk Quest and retired modes without accessing or clearing saved progress', () => {
   const shell = fs.readFileSync(path.join(root, 'web', 'shell.html'), 'utf8');
   const help = shell.match(/<p\b[^>]*id="help"[^>]*>([\s\S]*?)<\/p>/)?.[1];
-  assert.match(help, /choose Jelly Words to play\./i);
+  assert.match(help, /99-stage Jelly Journey map/i);
   assert.doesNotMatch(shell, /Talk Quest|quest-status|createQuestHost|questHost|questProgress|saveQuestProgress|questStatus|observeQuestSpeech|questTargets?/);
   assert.doesNotMatch(shell, /createSpeechHost|createLocalSpeechPreparation|createSpeechDebugPanel|popRewardState|phraseStatus|voiceMatchFeedback/);
   assert.doesNotMatch(shell, /wordBuddies\.talkQuest|localStorage\.clear\s*\(/,

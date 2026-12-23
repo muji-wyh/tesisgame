@@ -693,8 +693,8 @@ func _check_layout(view: Control, context: String) -> void:
 		check(not title.get_global_rect().intersects(wallet.get_global_rect())
 			and not title.get_global_rect().intersects(wallet_icon.get_global_rect()),
 			context + ": the title and journey hint remain separate from the saved wallet")
-	check(challenge.get_global_rect().end.y <= _scroll(view).get_global_rect().position.y,
-		context + ": the challenge entrance is in the header, not a large map footer")
+	check(challenge.get_global_rect().position.y >= _scroll(view).get_global_rect().end.y - 0.5,
+		context + ": the challenge entrance lives cleanly in the main lobby action dock below the scroll viewport")
 
 
 func _check_status_copy(view: Control, source: Dictionary, context: String) -> void:

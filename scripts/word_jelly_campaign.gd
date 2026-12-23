@@ -70,7 +70,8 @@ func configure(app, path: String, host: Object = null) -> void:
 	map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	map.stage_selected.connect(request_stage)
 	map.challenge_selected.connect(request_challenge)
-	map.home_requested.connect(_home)
+	map.collection_requested.connect(_open_collection)
+	map.sound_toggled.connect(_toggle_sound)
 	map.retry_requested.connect(retry)
 	map.upgrades_requested.connect(open_upgrades)
 	map.rpg_requested.connect(open_rpg)
@@ -649,6 +650,8 @@ func _show_map() -> void:
 	upgrades.close()
 	_sync_map_audio()
 	map.open(_map_state(), _app.reduced_motion)
+	if _app.has_method("_prefetch_vocabulary"):
+		_app._prefetch_vocabulary()
 	if _app.has_method("pulse_screen_veil"):
 		_app.pulse_screen_veil()
 	_app._sync_jelly()
@@ -718,6 +721,8 @@ func _map_state() -> Dictionary:
 	return {"highest_cleared": highest, "best_stars": ratings, "frontier": mini(highest + 1, 99),
 		"context_key": context_key,
 		"pip_age": _app.growth.age,
+		"pip_level": _app.growth.level,
+		"muted": _app.audio.muted if _app.audio != null else false,
 		"coins": _app.coin_wallet.balance, "error": error,
 		"loading": starting, "pending_stage": selected_stage,
 		"boss_markers": BossCatalog.map_markers(mini(highest + 1, 99)),
@@ -1222,6 +1227,21 @@ func start_failed(message: String) -> void:
 		map.configure(_map_state(), _app.reduced_motion)
 
 
+func _open_collection() -> void:
+	if _buying_upgrade or starting or settling or _app._page_hidden:
+		return
+	_app._show_collection()
+
+
+func _toggle_sound() -> void:
+	if _app._page_hidden:
+		return
+	_app._toggle_sound_preference()
+	if map.visible:
+		map.configure(_map_state(), _app.reduced_motion)
+		_publish()
+
+
 func _home() -> void:
 	if _buying_upgrade:
 		return
@@ -1233,9 +1253,9 @@ func _home() -> void:
 		return
 	if starting:
 		_app._cancel_vocabulary_round()
-	cancel_start()
-	map.close()
-	_app._show_mode_menu()
+		cancel_start()
+		return
+	# The 99-Stage Map IS the Main Lobby — pressing Escape/Back at the root map stays on the map.
 
 
 func snapshot() -> Dictionary:

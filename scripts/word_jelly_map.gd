@@ -4,6 +4,8 @@ extends Control
 signal stage_selected(number: int)
 signal challenge_selected
 signal home_requested
+signal collection_requested
+signal sound_toggled
 signal retry_requested
 signal upgrades_requested
 signal rpg_requested
@@ -117,6 +119,9 @@ var _upgrades := Button.new()
 var _upgrade_label: Label
 var _upgrade_sparkle: TextureRect
 var _frontier_pill: Button
+var _play_cta: Button
+var _sound_button: Button
+var _dock_plate := Panel.new()
 var _rpg_pill: Button
 var _status: Label
 var _home: Button
@@ -167,39 +172,30 @@ func _init() -> void:
 	_header_plate.name = "MapHeaderPlate"
 	_header_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_header_plate)
-	_heading = _label(self, "Jelly Journey", 30)
+	_heading = _label(self, "Pip's World", 30)
 	_heading.add_theme_font_override("font", Style.DISPLAY_FONT)
-	_subtitle = _label(self, "99 little adventures. Collect words, earn stars.", 14)
+	_subtitle = _label(self, "99-Stage Journey", 14)
 	_wallet_pill.name = "MapWalletPill"
 	_wallet_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_wallet_pill)
 	_wallet = _label(self, "", 16)
 	_wallet_icon = _image(self, COIN)
-	_upgrades.name = "JellyUpgrades"
-	add_child(_upgrades)
-	_upgrades.add_child(_merged_level_badge)
-	_upgrade_label = _label(_upgrades, "Upgrade", 13)
-	_upgrade_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_upgrade_sparkle = _image(_upgrades, SPARKLE)
-	_upgrade_sparkle.modulate = Color("#ffd859")
-	_upgrade_sparkle.hide()
-	_upgrades.pressed.connect(func() -> void:
-		if _active and not _upgrades.disabled:
-			upgrades_requested.emit())
-	_home = Icons.new()
-	_home.set("symbol", Icons.Symbol.HOME)
-	_home.accessibility_name = "Home. Back to game library"
+	_home = Button.new()
+	_home.name = "MapWordLibrary"
+	_home.text = "Lv0 · Words"
+	_home.accessibility_name = "Word library and Pip level"
 	add_child(_home)
-	_home.pressed.connect(func() -> void: home_requested.emit())
-	_challenge = Button.new()
-	_challenge.text = "Challenge"
-	_challenge.icon = MEDAL
-	_challenge.expand_icon = true
-	_challenge.accessibility_name = "Survival Challenge. 75 seconds. Collect words for extra time."
-	add_child(_challenge)
-	_challenge.pressed.connect(func() -> void:
-		if not _challenge.disabled:
-			challenge_selected.emit())
+	_home.pressed.connect(func() -> void:
+		collection_requested.emit()
+		home_requested.emit())
+	_sound_button = Button.new()
+	_sound_button.name = "MapSound"
+	_sound_button.text = "Sound"
+	_sound_button.accessibility_name = "Sound on. Toggle game audio"
+	add_child(_sound_button)
+	_sound_button.pressed.connect(func() -> void:
+		if _active:
+			sound_toggled.emit())
 	_status = _label(self, "", 15)
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -213,6 +209,42 @@ func _init() -> void:
 		_set_pressed(int(button.get_meta("map_stage", 0)) if is_instance_valid(button) else 0))
 	_scroll.user_scroll_delta.connect(_on_user_scroll)
 	add_child(_scroll)
+	_dock_plate.name = "MapDockPlate"
+	_dock_plate.z_index = 4
+	_dock_plate.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_dock_plate)
+	_upgrades.name = "JellyUpgrades"
+	_upgrades.z_index = 5
+	add_child(_upgrades)
+	_upgrades.add_child(_merged_level_badge)
+	_upgrade_label = _label(_upgrades, "Upgrade", 13)
+	_upgrade_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_upgrade_sparkle = _image(_upgrades, SPARKLE)
+	_upgrade_sparkle.modulate = Color("#ffd859")
+	_upgrade_sparkle.hide()
+	_upgrades.pressed.connect(func() -> void:
+		if _active and not _upgrades.disabled:
+			upgrades_requested.emit())
+	_challenge = Button.new()
+	_challenge.name = "MapChallenge"
+	_challenge.z_index = 5
+	_challenge.text = "Challenge"
+	_challenge.icon = MEDAL
+	_challenge.expand_icon = true
+	_challenge.accessibility_name = "Survival Challenge. 75 seconds. Collect words for extra time."
+	add_child(_challenge)
+	_challenge.pressed.connect(func() -> void:
+		if not _challenge.disabled:
+			challenge_selected.emit())
+	_play_cta = _button("Play Stage 1", "Play your current frontier stage")
+	_play_cta.name = "MapPlayStage"
+	_play_cta.z_index = 5
+	_play_cta.icon = PLAY
+	_play_cta.expand_icon = true
+	_play_cta.pressed.connect(func() -> void:
+		if _active and not _play_cta.disabled:
+			var frontier: int = mini(clampi(int(_state.get("highest_cleared", 0)), 0, 99) + 1, 99)
+			stage_selected.emit(frontier))
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(_content)
 	_content.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -349,7 +381,7 @@ func _init() -> void:
 	_frontier_pill.hide()
 	_rpg_pill = _button("Adventurer Pack", "Open Pip's Adventurer Pack: build, relics, quests, and codex")
 	_rpg_pill.name = "JellyRpgEntry"
-	_rpg_pill.z_index = 4
+	_rpg_pill.z_index = 5
 	_rpg_pill.focus_mode = Control.FOCUS_ALL
 	_rpg_pill.pressed.connect(func() -> void:
 		if _active and not _rpg_pill.disabled:
@@ -489,6 +521,19 @@ func configure(state: Dictionary, reduced_motion: bool = false) -> void:
 	_challenge.focus_mode = Control.FOCUS_NONE if blocked else Control.FOCUS_ALL
 	_upgrades.disabled = blocked
 	_upgrades.focus_mode = Control.FOCUS_NONE if blocked else Control.FOCUS_ALL
+	var frontier_stage: int = mini(highest + 1, 99)
+	_play_cta.disabled = blocked
+	_play_cta.focus_mode = Control.FOCUS_NONE if blocked else Control.FOCUS_ALL
+	_play_cta.text = "Play Stage %d" % frontier_stage
+	_play_cta.accessibility_name = "Play Stage %d. Launch your next stage immediately." % frontier_stage
+	var pip_lv: int = int(state.get("pip_level", 0))
+	_home.text = "Lv%d · Words" % pip_lv if state.has("pip_level") else "Words"
+	_home.accessibility_name = "Word library and Pip level %d. Back to library." % pip_lv
+	var is_muted: bool = bool(state.get("muted", false))
+	_sound_button.visible = state.has("muted")
+	_sound_button.text = "Muted" if is_muted else "Sound"
+	_sound_button.accessibility_name = "Sound off. Turn game sound on" if is_muted else "Sound on. Mute game sound"
+	_sound_button.focus_mode = Control.FOCUS_ALL if _sound_button.visible else Control.FOCUS_NONE
 	var affordable: bool = not blocked and bool(state.get("upgrade_affordable", false))
 	var prestige: int = int(state.get("prestige_rank", 0))
 	_upgrade_sparkle.visible = affordable
@@ -747,6 +792,10 @@ func navigation_controls() -> Array[Control]:
 	if not is_visible_in_tree():
 		return controls
 	controls.append(_home)
+	if _sound_button.is_visible_in_tree() and not _sound_button.disabled:
+		controls.append(_sound_button)
+	if not _play_cta.disabled:
+		controls.append(_play_cta)
 	if not _upgrades.disabled:
 		controls.append(_upgrades)
 	if not _challenge.disabled:
@@ -771,45 +820,166 @@ func _layout() -> void:
 	_sky.size = size
 	_biome_backdrop.size = size
 	_biome_backdrop.position = Vector2.ZERO
-	var narrow: bool = size.x * s < 760.0
+	var css_w: float = size.x * s
+	var css_h: float = size.y * s
+	var narrow: bool = css_w < 700.0
+	var compact_h: bool = css_h <= 430.0
 	var width: float = minf(size.x - 24.0 / s, 1000.0 / s)
 	var left: float = (size.x - width) * 0.5
-	var top: float = 14.0 / s
-	var header_bottom: float = top + (112.0 if narrow else 72.0) / s
+	var top: float = (8.0 if compact_h else 12.0) / s
+	var header_bottom: float = top + (54.0 if compact_h else 62.0) / s
 	_header_plate.position = Vector2(0.0, 0.0)
-	_header_plate.size = Vector2(size.x, header_bottom - 2.0 / s)
+	_header_plate.size = Vector2(size.x, header_bottom)
 	var hdr_box := StyleBoxFlat.new()
-	hdr_box.bg_color = Color("#fffaf0", 0.92)
-	hdr_box.border_color = Color("#cbb284", 0.90)
-	hdr_box.border_width_bottom = maxi(2, ceili(3.5 / s))
-	hdr_box.shadow_color = Color("#1e312c", 0.14)
+	hdr_box.bg_color = Color("#fffbf2", 0.94)
+	hdr_box.border_color = Color("#cbb284", 0.88)
+	hdr_box.border_width_bottom = maxi(2, ceili(3.0 / s))
+	hdr_box.shadow_color = Color("#1e312c", 0.13)
 	hdr_box.shadow_size = ceili(10.0 / s)
 	hdr_box.shadow_offset = Vector2(0.0, 3.0 / s)
 	_header_plate.add_theme_stylebox_override("panel", hdr_box)
-	Style.square_icon_button(_home, Style.GOOD)
-	_home.position = Vector2(left, top + 4.0 / s)
-	_home.size = Vector2.ONE * ceilf(44.0 / s)
-	Style.action_button(_challenge, Style.GOOD)
+
+	# Top-left: Word Library / Pip Level pill (serves as _home contract)
+	Style.action_button(_home, Style.GOOD, false)
+	_home.custom_minimum_size = Vector2.ZERO
+	var home_font_px: int = ceili((12.0 if narrow else 13.5) / s)
+	_home.add_theme_font_size_override("font_size", home_font_px)
+	for st: String in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var surf: StyleBox = _home.get_theme_stylebox(st)
+		surf.content_margin_left = (8.0 if narrow else 12.0) / s
+		surf.content_margin_right = (8.0 if narrow else 12.0) / s
+		surf.content_margin_top = 4.0 / s
+		surf.content_margin_bottom = 4.0 / s
+	var home_label_w: float = _home.get_theme_font("font").get_string_size(_home.text, HORIZONTAL_ALIGNMENT_LEFT, -1, home_font_px).x
+	var home_w: float = maxf(ceilf(44.0 / s), ceilf(home_label_w + (20.0 if narrow else 28.0) / s))
+	var hdr_btn_h: float = ceilf(44.0 / s)
+	var hdr_btn_y: float = (header_bottom - hdr_btn_h) * 0.5
+	_home.position = Vector2(left, hdr_btn_y)
+	_home.size = Vector2(home_w, hdr_btn_h)
+
+	# Top-right: Sound toggle (when app supplies mute state) + Gold Coins capsule
+	var right_edge: float = left + width
+	if _sound_button.visible:
+		var muted: bool = bool(_state.get("muted", false))
+		Style.action_button(_sound_button, Style.MUTED if muted else Style.GOOD, false)
+		_sound_button.custom_minimum_size = Vector2.ZERO
+		var snd_px: int = ceili((11.5 if narrow else 13.0) / s)
+		_sound_button.add_theme_font_size_override("font_size", snd_px)
+		for st: String in ["normal", "hover", "pressed", "disabled", "focus"]:
+			var surf: StyleBox = _sound_button.get_theme_stylebox(st)
+			surf.content_margin_left = 8.0 / s
+			surf.content_margin_right = 8.0 / s
+			surf.content_margin_top = 4.0 / s
+			surf.content_margin_bottom = 4.0 / s
+		var snd_w: float = maxf(ceilf(44.0 / s), ceilf(_sound_button.get_theme_font("font").get_string_size(_sound_button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, snd_px).x + 20.0 / s))
+		_sound_button.size = Vector2(snd_w, hdr_btn_h)
+		_sound_button.position = Vector2(right_edge - snd_w, hdr_btn_y)
+		right_edge = _sound_button.position.x - 8.0 / s
+
+	_wallet.visible = true
+	var wallet_pixels: int = ceili((14.5 if narrow else 16.0) / s)
+	_wallet.add_theme_font_size_override("font_size", wallet_pixels)
+	var wallet_ink: float = _wallet.get_theme_font("font").get_string_size(_wallet.text,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, wallet_pixels).x
+	var wallet_end: float = right_edge - 9.0 / s
+	_wallet.position = Vector2(wallet_end - wallet_ink, hdr_btn_y)
+	_wallet.size = Vector2(wallet_ink, hdr_btn_h)
+	_wallet.add_theme_color_override("font_color", Color("#563812"))
+	_wallet_icon.size = Vector2.ONE * (20.0 if narrow else 22.0) / s
+	_wallet_icon.position = Vector2(_wallet.position.x - (24.0 if narrow else 28.0) / s,
+		hdr_btn_y + (hdr_btn_h - _wallet_icon.size.y) * 0.5)
+	var pill_left: float = _wallet_icon.position.x - 8.0 / s
+	var pill_right: float = right_edge
+	_wallet_pill.position = Vector2(pill_left, hdr_btn_y + 4.0 / s)
+	_wallet_pill.size = Vector2(maxf(44.0 / s, pill_right - pill_left), hdr_btn_h - 8.0 / s)
+	_wallet_pill.add_theme_stylebox_override("panel", Style.tactile_pill(Color("#fff4ce"), Color("#c98c24"), 18.0, s, 3.2, false, Color("#6e440c")))
+
+	# Top-center title & live status subtitle
+	_heading.position = Vector2(_home.get_rect().end.x + 10.0 / s, (4.0 if compact_h else 8.0) / s)
+	var title_end: float = _wallet_pill.position.x - 10.0 / s
+	var title_width: float = maxf(1.0, title_end - _heading.position.x)
+	var heading_pixels: int = ceili((20.0 if narrow or compact_h else 27.0) / s)
+	var heading_font: Font = _heading.get_theme_font("font")
+	var heading_ink: float = heading_font.get_string_size(_heading.text, HORIZONTAL_ALIGNMENT_LEFT, -1, heading_pixels).x
+	if heading_ink > title_width:
+		heading_pixels = maxi(1, floori(heading_pixels * title_width / heading_ink))
+	_heading.add_theme_font_size_override("font_size", heading_pixels)
+	_heading.size = Vector2(title_width, (24.0 if compact_h else 30.0) / s)
+	_subtitle.position = Vector2(_heading.position.x, _heading.position.y + _heading.size.y - 2.0 / s)
+	_subtitle.size = Vector2(title_width, 19.0 / s)
+	var highest: int = int(_state.get("highest_cleared", 0))
+	var frontier_stage: int = mini(highest + 1, 99)
+	var target: int = BossCatalog.chase_target(highest)
+	_subtitle.text = "Stage %d / 99" % frontier_stage if narrow else "Stage %d / 99 · Collect words, earn stars" % frontier_stage
+	if highest > 0 and target > 0:
+		_subtitle.text = "Pirate · Stage %d" % target if narrow else "Catch Pirate · Stage %d" % target
+	elif highest == 99:
+		_subtitle.text = "Compass recovered!" if 8 in _state.get("boss_victories", []) \
+			else "99 adventures complete"
+	var sub_px: int = ceili((11.5 if narrow else 13.0) / s)
+	var sub_font: Font = _subtitle.get_theme_font("font")
+	var sub_ink: float = sub_font.get_string_size(_subtitle.text, HORIZONTAL_ALIGNMENT_LEFT, -1, sub_px).x
+	if sub_ink > title_width:
+		sub_px = maxi(1, floori(sub_px * title_width / sub_ink))
+	_subtitle.add_theme_font_size_override("font_size", sub_px)
+	_subtitle.add_theme_color_override("font_color", Color("#35554c"))
+
+	var status_height: float = 64.0 / s if _status.visible else 0.0
+	_status.position = Vector2(left, header_bottom)
+	_status.size = Vector2(width - (84.0 / s if _retry.visible else 0.0), status_height)
+	_status.add_theme_font_size_override("font_size", ceili(14.0 / s))
+	_retry.position = Vector2(left + width - 78.0 / s, header_bottom + 8.0 / s)
+	_retry.size = Vector2(78, 44) / s
+
+	# Bottom Main Lobby Action Dock — sits cleanly BELOW _scroll so NO dock button ever overlaps the map viewport!
+	var rpg_ready: bool = _state.has("rpg_claimable")
+	var blocked: bool = bool(_state.get("loading", false)) or not str(_state.get("error", "")).is_empty()
+	var two_row_dock: bool = narrow and not compact_h
+	var dock_btn_h: float = ceilf(44.0 / s)
+	var dock_cta_h: float = ceilf((46.0 if compact_h else 50.0) / s)
+	var dock_pad_v: float = (6.0 if compact_h else 10.0) / s
+	var dock_gap: float = 8.0 / s
+	var dock_h: float = (dock_pad_v * 2.0 + dock_cta_h + dock_gap + dock_btn_h) if two_row_dock else (dock_pad_v * 2.0 + dock_cta_h)
+	var dock_top: float = size.y - dock_h
+	_dock_plate.position = Vector2(0.0, dock_top)
+	_dock_plate.size = Vector2(size.x, dock_h)
+	var dock_box := StyleBoxFlat.new()
+	dock_box.bg_color = Color("#fffbf2", 0.96)
+	dock_box.border_color = Color("#cbb284", 0.88)
+	dock_box.border_width_top = maxi(2, ceili(2.5 / s))
+	dock_box.shadow_color = Color("#1e312c", 0.14)
+	dock_box.shadow_size = ceili(10.0 / s)
+	dock_box.shadow_offset = Vector2(0.0, -3.0 / s)
+	_dock_plate.add_theme_stylebox_override("panel", dock_box)
+
+	# Style primary Play Stage CTA
+	Style.action_button(_play_cta, Color("#1f7d57"), true)
+	_play_cta.custom_minimum_size = Vector2.ZERO
+	_play_cta.add_theme_font_size_override("font_size", ceili((15.5 if narrow or compact_h else 17.0) / s))
+	_play_cta.add_theme_constant_override("icon_max_width", ceili(18.0 / s))
+	for st: String in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var surf: StyleBox = _play_cta.get_theme_stylebox(st)
+		surf.content_margin_left = 12.0 / s
+		surf.content_margin_right = 12.0 / s
+		surf.content_margin_top = 4.0 / s
+		surf.content_margin_bottom = 4.0 / s
+
+	# Style Challenge button
+	Style.action_button(_challenge, Style.GOOD, false)
 	_challenge.custom_minimum_size = Vector2.ZERO
-	_challenge.add_theme_font_size_override("font_size", ceili(14.0 / s))
-	_challenge.add_theme_constant_override("icon_max_width", ceili(22.0 / s))
+	_challenge.add_theme_font_size_override("font_size", ceili((13.0 if narrow else 14.0) / s))
+	_challenge.add_theme_constant_override("icon_max_width", ceili((18.0 if narrow else 22.0) / s))
 	for state: String in ["normal", "hover", "pressed", "disabled", "focus"]:
 		var surface: StyleBox = _challenge.get_theme_stylebox(state)
 		surface.content_margin_left = 8.0 / s
 		surface.content_margin_right = 8.0 / s
-		surface.content_margin_top = 6.0 / s
-		surface.content_margin_bottom = 6.0 / s
-	var action_width: float = minf(width, 380.0 / s)
-	var upgrade_width: float = (action_width - 8.0 / s) * 0.57 if narrow else 176.0 / s
-	var challenge_width: float = action_width - upgrade_width - 8.0 / s if narrow else 132.0 / s
-	var actions_y: float = top + (56.0 if narrow else 6.0) / s
-	_challenge.position = Vector2(left + width - challenge_width, actions_y)
-	_challenge.size = Vector2(ceilf(challenge_width), ceilf(44.0 / s))
-	_upgrades.position = Vector2(_challenge.position.x - upgrade_width - (8.0 if narrow else 12.0) / s, actions_y)
-	_upgrades.size = Vector2(ceilf(upgrade_width), ceilf(44.0 / s))
-	Style.action_button(_upgrades, Color("#b57a20") if bool(_state.get("upgrade_affordable", false)) else Style.GOOD)
-	_upgrades.custom_minimum_size = Vector2.ZERO
+		surface.content_margin_top = 4.0 / s
+		surface.content_margin_bottom = 4.0 / s
+
+	# Style Upgrades button (with merged level badge + affordable gold glow)
 	var affordable: bool = not _upgrades.disabled and bool(_state.get("upgrade_affordable", false))
+	Style.action_button(_upgrades, Color("#b57a20") if affordable else Style.GOOD)
+	_upgrades.custom_minimum_size = Vector2.ZERO
 	if affordable:
 		_upgrades.add_theme_stylebox_override("normal", Style.gold_button_box(s, false, false))
 		_upgrades.add_theme_stylebox_override("hover", Style.gold_button_box(s, true, false))
@@ -820,62 +990,103 @@ func _layout() -> void:
 		_upgrades.add_theme_stylebox_override("hover", Style.tactile_pill(Color("#ffffff"), Color("#5d9973"), 14.0, s, 4.2, false))
 		_upgrades.add_theme_stylebox_override("pressed", Style.tactile_pill(Color("#dcf2e3"), Color("#3e7c5a"), 14.0, s, 4.0, true))
 		_upgrade_label.add_theme_color_override("font_color", Style.INK)
+
+	# Style Adventurer Pack (RPG) pill inside the dock
+	_rpg_pill.visible = rpg_ready and not blocked and is_visible_in_tree()
+	_rpg_pill.disabled = blocked
+	if rpg_ready:
+		var claims: int = int(_state.get("rpg_claimable", 0))
+		var stance_badge: String = str(_state.get("rpg_stance_badge", "PACK"))
+		_rpg_pill.text = "%s · %d!" % [stance_badge, claims] if claims > 0 else stance_badge
+		_rpg_pill.accessibility_name = "Pip's Adventurer Pack. %s.%s" % [
+			stance_badge, " %d rewards ready to claim." % claims if claims > 0 else ""]
+		Style.action_button(_rpg_pill, Style.AMBER_INK if claims > 0 else Style.GOOD, claims > 0)
+		if claims > 0:
+			_rpg_pill.add_theme_stylebox_override("normal", Style.gold_button_box(s, false, false))
+			_rpg_pill.add_theme_stylebox_override("hover", Style.gold_button_box(s, true, false))
+			_rpg_pill.add_theme_stylebox_override("pressed", Style.gold_button_box(s, false, true))
+			_rpg_pill.add_theme_color_override("font_color", Color("#563812"))
+			_rpg_pill.add_theme_constant_override("outline_size", 0)
+		_rpg_pill.custom_minimum_size = Vector2.ZERO
+		_rpg_pill.add_theme_font_size_override("font_size", ceili((12.0 if narrow else 13.0) / s))
+
+	# Position Dock controls cleanly:
+	# - Narrow Portrait (two rows): Row 1 = full-width Hero `Play Stage N`; Row 2 = `Upgrades` | `Challenge` | `Pack`
+	# - Wide / Landscape (single row): `Upgrades` | `Play Stage N` (hero center) | `Challenge` | `Pack`
+	var dock_w: float = minf(width, (460.0 if two_row_dock else 920.0) / s)
+	var dock_x: float = (size.x - dock_w) * 0.5
+	if two_row_dock:
+		_play_cta.position = Vector2(dock_x, dock_top + dock_pad_v)
+		_play_cta.size = Vector2(dock_w, dock_cta_h)
+		var row2_y: float = _play_cta.position.y + dock_cta_h + dock_gap
+		var has_rpg: bool = _rpg_pill.visible
+		var gaps_total: float = dock_gap * (2.0 if has_rpg else 1.0)
+		var avail: float = maxf(1.0, dock_w - gaps_total)
+		var upg_w: float = floorf(avail * (0.44 if has_rpg else 0.56))
+		var ch_w: float = floorf(avail * (0.34 if has_rpg else 0.44))
+		var rpg_w: float = maxf(44.0 / s, avail - upg_w - ch_w)
+		_upgrades.position = Vector2(dock_x, row2_y)
+		_upgrades.size = Vector2(upg_w, dock_btn_h)
+		_challenge.position = Vector2(_upgrades.position.x + upg_w + dock_gap, row2_y)
+		_challenge.size = Vector2(ch_w, dock_btn_h)
+		if has_rpg:
+			_rpg_pill.position = Vector2(_challenge.position.x + ch_w + dock_gap, row2_y)
+			_rpg_pill.size = Vector2(rpg_w, dock_btn_h)
+	else:
+		var row_y: float = dock_top + dock_pad_v
+		var has_rpg: bool = _rpg_pill.visible
+		var gaps_total: float = dock_gap * (3.0 if has_rpg else 2.0)
+		var avail: float = maxf(1.0, dock_w - gaps_total)
+		var upg_w: float = minf(190.0 / s, floorf(avail * (0.28 if has_rpg else 0.34)))
+		var ch_w: float = minf(148.0 / s, floorf(avail * (0.22 if has_rpg else 0.28)))
+		var rpg_w: float = minf(124.0 / s, floorf(avail * 0.18)) if has_rpg else 0.0
+		var cta_w: float = maxf(130.0 / s, avail - upg_w - ch_w - rpg_w)
+		var used_w: float = upg_w + cta_w + ch_w + rpg_w + gaps_total
+		var start_x: float = (size.x - used_w) * 0.5
+		_upgrades.position = Vector2(start_x, row_y + (dock_cta_h - dock_btn_h) * 0.5)
+		_upgrades.size = Vector2(upg_w, dock_btn_h)
+		_play_cta.position = Vector2(_upgrades.position.x + upg_w + dock_gap, row_y)
+		_play_cta.size = Vector2(cta_w, dock_cta_h)
+		_challenge.position = Vector2(_play_cta.position.x + cta_w + dock_gap, row_y + (dock_cta_h - dock_btn_h) * 0.5)
+		_challenge.size = Vector2(ch_w, dock_btn_h)
+		if has_rpg:
+			_rpg_pill.position = Vector2(_challenge.position.x + ch_w + dock_gap, row_y + (dock_cta_h - dock_btn_h) * 0.5)
+			_rpg_pill.size = Vector2(rpg_w, dock_btn_h)
+
+	# Fit Upgrades inner badge & text cleanly inside _upgrades.size
 	_merged_level_badge.set_level(int(_state.get("merged_level", 1)))
 	_merged_level_badge.tooltip_text = ""
-	_merged_level_badge.layout_badge(Rect2(Vector2(7, 8) / s, Vector2(96, 28) / s), s)
+	var badge_w: float = minf(92.0 / s, _upgrades.size.x * 0.52)
+	_merged_level_badge.layout_badge(Rect2(Vector2(6.0 / s, (_upgrades.size.y - 28.0 / s) * 0.5), Vector2(badge_w, 28.0 / s)), s)
 	_merged_level_badge.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	_upgrade_label.position = Vector2(106.0 / s, 0)
-	_upgrade_label.size = Vector2(maxf(1.0, upgrade_width - 114.0 / s), 44.0 / s)
-	_upgrade_label.add_theme_font_size_override("font_size", ceili((12.0 if narrow else 13.0) / s))
+	var upg_txt_x: float = badge_w + 8.0 / s
+	var upg_txt_w: float = maxf(1.0, _upgrades.size.x - upg_txt_x - 6.0 / s)
+	var upg_font_px: int = ceili((12.0 if narrow else 13.0) / s)
+	var upg_font: Font = _upgrade_label.get_theme_font("font")
+	var upg_ink: float = upg_font.get_string_size(_upgrade_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, upg_font_px).x
+	if upg_ink > upg_txt_w:
+		upg_font_px = maxi(1, floori(upg_font_px * upg_txt_w / upg_ink))
+	_upgrade_label.position = Vector2(upg_txt_x, 0.0)
+	_upgrade_label.size = Vector2(upg_txt_w, _upgrades.size.y)
+	_upgrade_label.add_theme_font_size_override("font_size", upg_font_px)
 	_upgrade_sparkle.size = Vector2.ONE * 16.0 / s
 	_upgrade_sparkle.position = Vector2(_upgrades.size.x - 14.0 / s, 2.0 / s)
-	_wallet.visible = true
-	var wallet_pixels: int = ceili((15.0 if narrow else 16.0) / s)
-	_wallet.add_theme_font_size_override("font_size", wallet_pixels)
-	var wallet_ink: float = _wallet.get_theme_font("font").get_string_size(_wallet.text,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, wallet_pixels).x
-	var wallet_end: float = (left + width - 9.0 / s) if narrow else (_upgrades.position.x - 16.0 / s)
-	_wallet.position = Vector2(wallet_end - wallet_ink, top + 6.0 / s)
-	_wallet.size = Vector2(wallet_ink, 44.0 / s)
-	_wallet.add_theme_color_override("font_color", Color("#563812"))
-	_wallet_icon.size = Vector2.ONE * 22.0 / s
-	_wallet_icon.position = Vector2(_wallet.position.x - 28.0 / s, _wallet.position.y + 11.0 / s)
-	var pill_left: float = _wallet_icon.position.x - 9.0 / s
-	var pill_right: float = wallet_end + 9.0 / s
-	_wallet_pill.position = Vector2(pill_left, top + 10.0 / s)
-	_wallet_pill.size = Vector2(maxf(44.0 / s, pill_right - pill_left), 36.0 / s)
-	_wallet_pill.add_theme_stylebox_override("panel", Style.tactile_pill(Color("#fff4ce"), Color("#c98c24"), 18.0, s, 3.4, false, Color("#6e440c")))
-	_heading.position = Vector2(_home.get_rect().end.x + 12.0 / s, top)
-	var title_end: float = _wallet_pill.position.x - (10.0 if narrow else 18.0) / s
-	var title_width: float = maxf(1.0, title_end - _heading.position.x)
-	var heading_pixels: int = ceili((22.0 if narrow else 28.0) / s)
-	var heading_font: Font = _heading.get_theme_font("font")
-	var heading_ink: float = heading_font.get_string_size(_heading.text, HORIZONTAL_ALIGNMENT_LEFT, -1, heading_pixels).x
-	if heading_ink > title_width:
-		heading_pixels = maxi(1, floori(heading_pixels * title_width / heading_ink))
-	_heading.add_theme_font_size_override("font_size", heading_pixels)
-	_heading.size = Vector2(title_width, 32.0 / s)
-	_subtitle.position = Vector2(_heading.position.x, top + 32.0 / s)
-	_subtitle.size = Vector2(title_width, 22.0 / s)
-	_subtitle.text = "Collect words. Earn stars."
-	var highest: int = int(_state.get("highest_cleared", 0))
-	var target: int = BossCatalog.chase_target(highest)
-	if highest > 0 and target > 0:
-		_subtitle.text = "Pirate · Stage %d" % target if narrow else "Catch Pirate · Stage %d" % target
-	elif highest == 99:
-		_subtitle.text = "Compass recovered!" if 8 in _state.get("boss_victories", []) \
-			else "99 adventures complete"
-	_subtitle.add_theme_font_size_override("font_size", ceili((12.0 if narrow else 13.0) / s))
-	_subtitle.add_theme_color_override("font_color", Color("#35554c"))
-	var status_height: float = 76.0 / s if _status.visible else 0.0
-	_status.position = Vector2(left, header_bottom)
-	_status.size = Vector2(width - (84.0 / s if _retry.visible else 0.0), status_height)
-	_status.add_theme_font_size_override("font_size", ceili(14.0 / s))
-	_retry.position = Vector2(left + width - 78.0 / s, header_bottom + 8.0 / s)
-	_retry.size = Vector2(78, 44) / s
+
+	# Ensure Challenge label + medal fit cleanly on every narrow screen
+	var ch_surface: StyleBox = _challenge.get_theme_stylebox("normal")
+	var ch_inner_w: float = maxf(1.0, _challenge.size.x - ch_surface.get_minimum_size().x)
+	var ch_px: int = ceili((12.5 if narrow else 14.0) / s)
+	var ch_icon_w: float = (16.0 if narrow else 22.0) / s
+	_challenge.add_theme_constant_override("icon_max_width", ceili(ch_icon_w))
+	var ch_gap: float = float(_challenge.get_theme_constant("h_separation"))
+	var ch_font: Font = _challenge.get_theme_font("font")
+	while ch_px > 9 and ch_font.get_string_size(_challenge.text, HORIZONTAL_ALIGNMENT_LEFT, -1, ch_px).x + ch_icon_w + ch_gap > ch_inner_w:
+		ch_px -= 1
+	_challenge.add_theme_font_size_override("font_size", ch_px)
+
 	_content.custom_minimum_size.x = 0.0
 	_scroll.position = Vector2(left, header_bottom + status_height)
-	_scroll.size = Vector2(width, maxf(1.0, size.y - _scroll.position.y - 12.0 / s))
+	_scroll.size = Vector2(width, maxf(1.0, dock_top - _scroll.position.y))
 	var chapter_height: float = 1160.0 / s
 	var summit_space: float = 132.0 / s
 	var node_size := Vector2(98, 104) / s
@@ -1089,39 +1300,10 @@ func _layout() -> void:
 	_frontier_pill.add_theme_stylebox_override("pressed",
 		Style.tactile_pill(Color("#e5f4ea"), Style.GOOD, 18.0, s, 4.0, true))
 	_frontier_pill.add_theme_font_size_override("font_size", ceili(13.0 / s))
-	var rpg_ready: bool = _state.has("rpg_claimable")
-	var blocked: bool = bool(_state.get("loading", false)) or not str(_state.get("error", "")).is_empty()
-	_rpg_pill.visible = rpg_ready and not blocked and is_visible_in_tree()
-	_rpg_pill.disabled = blocked
 	var pill_h: float = ceilf(44.0 / s)
-	var bottom_y: float = _scroll.get_rect().end.y - pill_h - 10.0 / s
-	var pill_gap: float = 10.0 / s
-	var right_gutter: float = (_chapter_rail.size.x + 12.0 / s) if _chapter_rail.visible and _chapter_rail.position.x < left + width + 4.0 / s else 4.0 / s
-	if rpg_ready:
-		var claims: int = int(_state.get("rpg_claimable", 0))
-		var stance_badge: String = str(_state.get("rpg_stance_badge", "PACK"))
-		_rpg_pill.text = "%s · %d!" % [stance_badge, claims] if claims > 0 else stance_badge
-		_rpg_pill.accessibility_name = "Pip's Adventurer Pack. %s.%s" % [
-			stance_badge, " %d rewards ready to claim." % claims if claims > 0 else ""]
-		Style.action_button(_rpg_pill, Style.AMBER_INK if claims > 0 else Style.GOOD, claims > 0)
-		if claims > 0:
-			_rpg_pill.add_theme_stylebox_override("normal", Style.gold_button_box(s, false, false))
-			_rpg_pill.add_theme_stylebox_override("hover", Style.gold_button_box(s, true, false))
-			_rpg_pill.add_theme_stylebox_override("pressed", Style.gold_button_box(s, false, true))
-			_rpg_pill.add_theme_color_override("font_color", Color("#563812"))
-			_rpg_pill.add_theme_constant_override("outline_size", 0)
-		_rpg_pill.custom_minimum_size = Vector2.ZERO
-		_rpg_pill.add_theme_font_size_override("font_size", ceili((12.0 if narrow else 13.0) / s))
-		var max_rpg_w: float = minf(136.0 / s, (width - right_gutter - pill_gap - 8.0 / s) * 0.46)
-		_rpg_pill.size = Vector2(maxf(88.0 / s, max_rpg_w), pill_h)
-		_rpg_pill.position = Vector2(left + width - _rpg_pill.size.x - right_gutter, bottom_y)
-	var fp_max_w: float = minf(136.0 / s, (width - right_gutter - pill_gap - 8.0 / s) * 0.48)
-	_frontier_pill.size = Vector2(maxf(96.0 / s, fp_max_w), pill_h)
-	var centered_fp_x: float = left + (width - _frontier_pill.size.x) * 0.5
-	if _rpg_pill.visible and centered_fp_x + _frontier_pill.size.x + pill_gap > _rpg_pill.position.x:
-		_frontier_pill.position = Vector2(left + 4.0 / s, bottom_y)
-	else:
-		_frontier_pill.position = Vector2(centered_fp_x, bottom_y)
+	var fp_max_w: float = minf(152.0 / s, width * 0.56)
+	_frontier_pill.size = Vector2(maxf(104.0 / s, fp_max_w), pill_h)
+	_frontier_pill.position = Vector2(left + (width - _frontier_pill.size.x) * 0.5, _scroll.get_rect().end.y - pill_h - 10.0 / s)
 	_cache_journey_route()
 	_position_guide()
 	_refresh_locks()
@@ -1745,6 +1927,8 @@ func snapshot() -> Dictionary:
 		"upgrade_affordable": bool(_state.get("upgrade_affordable", false)),
 		"chapter_milestones": _state.get("chapter_milestones", []).duplicate(),
 		"frontier_pill": _control(_frontier_pill),
+		"play_cta": _control(_play_cta),
+		"sound_button": _control(_sound_button),
 		"rpg_entry": _control(_rpg_pill),
 		"final_boss_stage": 99,
 		"merged_level_indicator": _merged_level_badge.snapshot(),

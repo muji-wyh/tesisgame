@@ -82,6 +82,19 @@ function inlineMascot(html) {
       .map(filename => `data:audio/wav;base64,${fs.readFileSync(path.join(root, 'assets', 'audio', 'pip', filename)).toString('base64')}`);
     html = html.replaceAll('$PIP_SOUNDS_JSON', JSON.stringify(sounds));
   }
+  for (const [token, filename] of [
+    ['$LAUNCH_COTTAGE_URI', 'cottage.webp'],
+    ['$LAUNCH_CASTLE_URI', 'castle.webp'],
+    ['$LAUNCH_CHEST_URI', 'chest.webp'],
+    ['$LAUNCH_GEL_MINT_URI', 'gel-mint.webp'],
+    ['$LAUNCH_GEL_CORAL_URI', 'gel-coral.webp'],
+    ['$LAUNCH_GEL_LILAC_URI', 'gel-lilac.webp'],
+    ['$LAUNCH_STAR_URI', 'star.webp']
+  ]) {
+    if (!html.includes(token)) continue;
+    const bytes = fs.readFileSync(path.join(root, 'web', 'launch', filename));
+    html = html.replaceAll(token, `data:image/webp;base64,${bytes.toString('base64')}`);
+  }
   if (!html.includes('$PIP_WARDROBE_JSON') && !html.includes('$PIP_LOADING_ART')) return html;
   const partNames = ['body', 'head', 'left-wing', 'right-wing', 'left-foot', 'right-foot'];
   const directory = path.join(root, 'assets/images/mascots/storybook');

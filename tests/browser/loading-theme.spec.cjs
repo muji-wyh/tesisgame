@@ -45,7 +45,7 @@ async function maintainedShell(page) {
 async function expectAutomaticTheme(page) {
   await expect(page.locator('#loading-themes')).toBeHidden();
   await expect(page.locator('#loading-themes')).toHaveAttribute('inert');
-  await expect(page.locator('#loading-duck')).toHaveAttribute('data-theme', 'spring');
+  await expect(page.locator('#status')).toHaveAttribute('data-theme', 'spring');
   expect(await page.evaluate(() => wordBuddiesHost.loadingTheme())).toBe('spring');
 }
 for (const reducedMotion of ['no-preference', 'reduce']) {
@@ -72,7 +72,7 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
 }
 test('hidden historical choices cannot receive keyboard focus', async ({ page }) => {
   await maintainedShell(page);
-  await page.locator('#loading-duck').focus();
+  await page.locator('.map-credits').focus();
   for (let index = 0; index < 12; index++) {
     await page.keyboard.press('Tab');
     expect(await page.evaluate(() => Boolean(document.activeElement?.closest('#loading-themes')))).toBe(false);
@@ -120,22 +120,27 @@ test('loader entry stays visible at compact and wide sizes without a second them
     await page.screenshot({ path: testInfo.outputPath(`automatic-loading-${viewport.width}x${viewport.height}.png`), scale: 'css' });
   }
 });
-test('real Home preserves historical themes and rewards while Growth selects Garden automatically', async ({ page }) => {
+test('real Map lobby preserves historical themes and rewards while Growth selects Garden automatically', async ({ page }) => {
   test.setTimeout(150000);
   await seedProgress(page);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto('/');
+  await page.goto('/?jellyDiagnostics=1');
   await expectAutomaticTheme(page);
   await enterGame(page, { home: true });
-  expect((await metrics(page)).library.controls.filter(item => item.name.startsWith('Theme_') && item.visible)).toEqual([]);
   expect(await page.evaluate(() => localStorage.getItem('pipAndWords.presentation.v1'))).toBe(presentationSave);
   expect(await page.evaluate(() => localStorage.getItem('wordBuddies.playroom'))).toBe(roomSave);
   expect(JSON.parse((await page.evaluate(() => localStorage.getItem('wordBuddies.medalProgress')))
     .match(/^counts=(\{[\s\S]*?\})/m)[1])).toEqual({ 'spring-1': 3, 'autumn-1': 3, 'autumn-2': 1 });
   await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', GROWTH_BACKGROUND);
-  await activateLibraryControl(page, 'LibrarySound');
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pipAndWords.presentation.v1'))))
+  const mapSound = await page.locator('#game-status').evaluate(node => JSON.parse(node.dataset.jelly || '{}').campaign_map?.sound_button);
+  expect(mapSound?.visible).toBe(true);
+  const bounds = await metrics(page);
+  await page.mouse.click(
+    bounds.x + (mapSound.rect.x + mapSound.rect.width / 2) * bounds.scale,
+    bounds.y + (mapSound.rect.y + mapSound.rect.height / 2) * bounds.scale
+  );
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('pipAndWords.presentation.v1'))))
     .toEqual({ muted: true, preferred_theme: 'ocean' });
   await page.reload();
   await enterGame(page, { home: true });
@@ -157,7 +162,7 @@ test('blocked optional preferences do not block entry or learning-path selection
   });
   await page.goto('/');
   await enterGame(page, { home: true });
-  expect((await metrics(page)).library.visible).toBe(true);
+  expect(await page.locator('#game-status').evaluate(node => JSON.parse(node.dataset.jelly || '{}').campaign_map?.visible)).toBe(true);
   await expect(page.locator('#canvas')).not.toHaveAttribute('inert');
   await expectAutomaticTheme(page);
 });

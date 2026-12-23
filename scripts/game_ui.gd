@@ -261,7 +261,11 @@ func _finish_vocabulary_boot() -> void:
 	if not _vocabulary_booting:
 		return
 	_vocabulary_booting = false
-	_show_mode_menu()
+	if OS.has_feature("web") and _campaign != null:
+		_has_entered_game = true
+		_campaign.open_map()
+	else:
+		_show_mode_menu()
 	if _host != null:
 		get_tree().paused = true
 		_loading_finished_callback = JavaScriptBridge.create_callback(_on_loading_finished)
@@ -275,22 +279,27 @@ func _build_vocabulary_prompt() -> void:
 	_vocabulary_prompt.z_index = 200
 	_vocabulary_prompt.process_mode = Node.PROCESS_MODE_ALWAYS
 	_vocabulary_prompt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_vocabulary_prompt.add_theme_stylebox_override("panel", Style.box(Color("f4f6f1"), Color.TRANSPARENT, 0, 0))
+	_vocabulary_prompt.add_theme_stylebox_override("panel", Style.box(Color("#1a2f2a", 0.56), Color.TRANSPARENT, 0, 0))
 	add_child(_vocabulary_prompt)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_vocabulary_prompt.add_child(center)
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", Style.parchment_panel(1.0, 24.0, 20.0))
+	center.add_child(card)
 	var column := VBoxContainer.new()
 	column.custom_minimum_size.x = 270
-	column.add_theme_constant_override("separation", 18)
-	center.add_child(column)
-	_vocabulary_label = Style.label("Loading words…", 20)
+	column.add_theme_constant_override("separation", 16)
+	card.add_child(column)
+	_vocabulary_label = Style.label("Preparing stage words…", 20)
 	_vocabulary_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_vocabulary_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(_vocabulary_label)
 	_vocabulary_progress = ProgressBar.new()
-	_vocabulary_progress.custom_minimum_size.y = 12
+	_vocabulary_progress.custom_minimum_size.y = 14
 	_vocabulary_progress.show_percentage = false
+	_vocabulary_progress.add_theme_stylebox_override("background", Style.box(Style.SOFT, Style.EDGE, 7, 1))
+	_vocabulary_progress.add_theme_stylebox_override("fill", Style.box(Style.GOOD, Style.GOOD.darkened(0.15), 7, 1))
 	column.add_child(_vocabulary_progress)
 	_vocabulary_retry = Button.new()
 	_vocabulary_retry.name = "VocabularyRetry"
@@ -422,7 +431,7 @@ func _on_vocabulary_progress(age: int, _progress: float) -> void:
 func _prefetch_vocabulary() -> void:
 	if not _vocabulary_initialized or _vocabulary_booting or not growth.ready:
 		return
-	if not _has_entered_game and _home_context.is_empty():
+	if not OS.has_feature("web") and not _has_entered_game and _home_context.is_empty():
 		return
 	var age: int = growth.learning_age()
 	if str(vocabulary_loader.status(age).state) == "idle":
@@ -450,6 +459,10 @@ func _on_loading_finished(_args: Array) -> void:
 	_loading_revealed = true
 	_stop_controller_actions()
 	get_tree().paused = false
+	if _campaign != null and is_instance_valid(_campaign.map) and _campaign.map.visible:
+		_campaign.map._layout()
+		_campaign.map.focus_frontier.call_deferred()
+		_publish_active_jelly()
 	_restore_mode_music()
 
 
@@ -694,6 +707,10 @@ func _build_mode_menu() -> void:
 func _toggle_library_sound() -> void:
 	if not _mode_menu_open():
 		return
+	_toggle_sound_preference()
+
+
+func _toggle_sound_preference() -> void:
 	audio.set_muted(not audio.muted)
 	_play_ui_click()
 	_presentation.muted = audio.muted
@@ -1471,11 +1488,14 @@ func _request_jelly_finish(source_mode: String, return_home: bool = false) -> vo
 	_finish_confirmation_round = _round_id
 	_finish_confirmation_generation = _active_jelly()._generation
 	_finish_confirmation_home = return_home
+	var return_to_map: bool = return_home and OS.has_feature("web") and _campaign != null and _campaign.is_bound_round()
 	_finish_confirmation.configure(Data.theme(model.theme_id), reduced_motion)
-	_finish_confirmation.set_labels("Leave Jelly Words?" if return_home else "Finish this round?",
-		"Collect merged jellies and save your rewards before going Home."
+	_finish_confirmation.set_labels(
+		"Return to the map?" if return_to_map else "Leave Jelly Words?" if return_home else "Finish this round?",
+		"Collect merged jellies and save your rewards before returning to the stage map."
+		if return_to_map else "Collect merged jellies and save your rewards before going Home."
 		if return_home else "Your collected rewards will be kept.",
-		"Keep playing", "Exit" if return_home else "Finish")
+		"Keep playing", "Back to map" if return_to_map else "Exit" if return_home else "Finish")
 	_finish_confirmation.open()
 	_sync_reward_confetti()
 	_on_input_canceled()
@@ -1489,7 +1509,9 @@ func _request_jelly_finish(source_mode: String, return_home: bool = false) -> vo
 			_finish_confirmation_focus_modes[control] = control.focus_mode
 			control.focus_mode = Control.FOCUS_NONE
 	_finish_confirmation.keep_playing_button.grab_focus()
-	_announce_status("Leave Jelly Words? Keep playing, or Exit to collect and settle your rewards before returning Home."
+	_announce_status(
+		"Return to the map? Keep playing, or Back to map to collect and save your rewards."
+		if return_to_map else "Leave Jelly Words? Keep playing, or Exit to collect and settle your rewards before returning Home."
 		if return_home else "Finish this round? Keep playing, or Finish to see your score. Your collected rewards will be kept.")
 	_publish_active_jelly()
 
@@ -1531,7 +1553,7 @@ func _confirm_jelly_finish() -> void:
 	_close_finish_confirmation(false, false)
 	if same_round and _jelly_interaction_allowed():
 		if _campaign != null and _campaign.is_bound_round():
-			_campaign.return_home_after_settlement = return_home
+			_campaign.return_home_after_settlement = return_home and not OS.has_feature("web")
 		# Settle while paused so confirming cannot advance a queued motion or reward.
 		_active_jelly().game.finish_round()
 		_sync_jelly()
@@ -2678,7 +2700,7 @@ func _observe_activity(event: InputEvent) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if _campaign != null and _campaign.is_open() and not _vocabulary_prompt.visible:
+	if _campaign != null and _campaign.is_open() and not _vocabulary_prompt.visible and not collection_page.visible:
 		var upgrade_accept: bool = (event is InputEventKey and event.is_action("ui_accept")) \
 			or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_A)
 		if upgrade_accept and (_controller_holding_upgrade or _upgrade_charge_focused()):
@@ -3015,7 +3037,7 @@ func _valid_focus(control: Control) -> bool:
 		return false
 	if _jelly_pause_open():
 		return control == _jelly_pause_button
-	if _campaign != null and _campaign.is_open() and not _vocabulary_prompt.visible:
+	if _campaign != null and _campaign.is_open() and not _vocabulary_prompt.visible and not collection_page.visible:
 		return _campaign.allows_focus(control)
 	if _finish_confirmation_open():
 		return _finish_confirmation.is_ancestor_of(control)
@@ -3033,7 +3055,7 @@ func _valid_focus(control: Control) -> bool:
 
 
 func _default_focus() -> Control:
-	if _campaign != null and _campaign.is_open() and not _vocabulary_prompt.visible:
+	if _campaign != null and _campaign.is_open() and not _vocabulary_prompt.visible and not collection_page.visible:
 		return _campaign.default_focus()
 	if _jelly_pause_open():
 		return _jelly_pause_button
@@ -3247,8 +3269,9 @@ func _show_collection() -> void:
 		return
 	_coin_flight.sync(coin_wallet.balance)
 	_collection_from_home = _mode_menu_open()
+	var from_map: bool = _campaign != null and is_instance_valid(_campaign.map) and _campaign.map.visible
 	_hide_mode_menu(false, false)
-	_set_accessibility_name(_collection_back, "Back to home" if _collection_from_home else "Back to game")
+	_set_accessibility_name(_collection_back, "Back to home" if _collection_from_home else "Back to map" if from_map else "Back to game")
 	_focus_before_collection = get_viewport().gui_get_focus_owner()
 	_word_jelly.pause(true)
 	_jelly_rewards.pause()
@@ -3262,7 +3285,9 @@ func _show_collection() -> void:
 			_collection_focus_modes[control] = control.focus_mode
 			control.focus_mode = Control.FOCUS_NONE
 	_catalog_age = growth.learning_age()
+	collection_page.z_index = 120 if from_map else 50
 	collection_page.show()
+	collection_page.move_to_front()
 	pulse_screen_veil(Style.PAPER)
 	_sync_jelly()
 	_publish_jelly_rewards(_jelly_rewards.snapshot())
@@ -3276,6 +3301,7 @@ func _hide_collection() -> void:
 	audio.stop_voice()
 	_cancel_collection_rails()
 	collection_page.hide()
+	collection_page.z_index = 50
 	if not _collection_from_home:
 		pulse_screen_veil(Style.PAPER)
 	for control in _collection_focus_modes:
@@ -3285,6 +3311,8 @@ func _hide_collection() -> void:
 	if _collection_from_home:
 		_collection_from_home = false
 		_show_mode_menu()
+	elif _campaign != null and is_instance_valid(_campaign.map) and _campaign.map.visible:
+		_campaign.map.configure(_campaign._map_state(), reduced_motion)
 	_refresh()
 	_sync_music_filter()
 	if _valid_focus(_focus_before_collection):

@@ -47,7 +47,7 @@ for (const viewport of [{ width: 1473, height: 1175 }, { width: 390, height: 844
     await expect(page.locator('#loading-themes')).toBeHidden();
     await expect(page.locator('#retry')).toBeHidden();
     await expectNoOverflow(page);
-    for (const id of ['loading-toy', 'loading-duck', 'enter-game']) {
+    for (const id of ['loading-showcase', 'enter-game']) {
       const rect = await page.locator('#' + id).boundingBox();
       expect(rect.width).toBeGreaterThanOrEqual(44);
       expect(rect.height).toBeGreaterThanOrEqual(44);
