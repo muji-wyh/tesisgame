@@ -1,18 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#fbf8f0">
-  <title>Pip's world</title>
-  <script>
-    (() => {
-      const param = new URLSearchParams(window.location.search).get("scoutTheme");
-      const media = window.matchMedia("(prefers-color-scheme: dark)");
-      const theme = param || (media.matches ? "dark" : "light");
-      document.documentElement.setAttribute("data-theme", theme);
-    })();
-  </script>
+  <meta name="theme-color" content="#0b0a14">
+  <title>Sanctum of Runes</title>
   $GODOT_HEAD_INCLUDE
   <style>
     @font-face { font-family: Nunito; font-style: normal; font-weight: 600;
@@ -20,460 +12,157 @@
     @font-face { font-family: Nunito; font-style: normal; font-weight: 800;
       font-display: swap; src: url("$INTERFACE_HEADING_FONT_URI") format("woff"); }
     :root {
-      color-scheme: light;
-      --cp-bg: #eef7f1;
-      --cp-sky-top: #d7eef8;
-      --cp-sky-mid: #f4f7ec;
-      --cp-sky-bot: #faf2df;
-      --cp-surface: #fffdf7;
-      --cp-surface-soft: #eef3ea;
-      --cp-border: #d5c198;
-      --cp-border-soft: #dce2d7;
-      --cp-text: #1f3932;
-      --cp-text-muted: #4b6158;
-      --cp-text-soft: #52675e;
-      --cp-accent: #227955;
-      --cp-accent-hover: #1b6647;
-      --cp-accent-lip: #144d35;
-      --cp-accent-soft: rgba(34, 121, 85, 0.11);
-      --cp-accent-fg: #ffffff;
-      --cp-gold: #f5c64b;
-      --cp-gold-soft: rgba(245, 198, 75, 0.24);
-      --cp-disabled-bg: #e3e9e0;
-      --cp-disabled-border: #b9c5b6;
-      --cp-disabled-fg: #4a5a53;
-      --cp-success: #2f7a54;
-      --cp-danger: #a8493a;
-      --cp-warning: #d8a33e;
-      --cp-highlight: rgba(34, 121, 85, 0.12);
-      --cp-tap-highlight: transparent;
-      --cp-stage-shadow: rgba(28, 56, 48, 0.16);
-    }
-    html[data-theme="dark"] {
       color-scheme: dark;
-      --cp-bg: #142a25;
-      --cp-sky-top: #10252a;
-      --cp-sky-mid: #162e29;
-      --cp-sky-bot: #1f3329;
-      --cp-surface: #1e3932;
-      --cp-surface-soft: #27443b;
-      --cp-border: #607867;
-      --cp-border-soft: #435e53;
-      --cp-text: #f5f3e7;
-      --cp-text-muted: #bbd0c2;
-      --cp-text-soft: #b3c8ba;
-      --cp-accent: #52b788;
-      --cp-accent-hover: #67c99b;
-      --cp-accent-lip: #266b4c;
-      --cp-accent-soft: rgba(82, 183, 136, 0.18);
-      --cp-accent-fg: #0d241c;
-      --cp-gold: #f3c862;
-      --cp-gold-soft: rgba(243, 200, 98, 0.2);
-      --cp-disabled-bg: #2a433a;
-      --cp-disabled-border: #4e6a5f;
-      --cp-disabled-fg: #cfe0d4;
-      --cp-success: #8fd1a6;
-      --cp-danger: #efa08f;
-      --cp-warning: #e8c47c;
-      --cp-highlight: rgba(82, 183, 136, 0.18);
-      --cp-stage-shadow: rgba(0, 0, 0, 0.36);
+      --bg: #0b0a14;
+      --surface: #161326;
+      --surface-hi: #1f1a36;
+      --bronze: #c6964e;
+      --gold: #f5b83d;
+      --crimson: #e63946;
+      --jade: #2dd4bf;
+      --text: #f5eedc;
+      --muted: #b0a4c7;
     }
-    /* Hide scrollbar chrome without changing scrolling or focus navigation. */
     * { box-sizing: border-box; scrollbar-width: none; -ms-overflow-style: none; }
     *::-webkit-scrollbar { display: none; width: 0; height: 0; }
-    /* Let native browser scrollers retain touch momentum, including older iOS. */
-    #status, #loading-theme-options { -webkit-overflow-scrolling: touch; }
-    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--cp-bg); }
-    body { font-family: Nunito, "Segoe UI", Aptos, Calibri, -apple-system, BlinkMacSystemFont, sans-serif;
-      color: var(--cp-text); font-weight: 600; overscroll-behavior: none; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--bg); color: var(--text); }
+    body { font-family: Nunito, "Segoe UI", system-ui, sans-serif; font-weight: 600; overscroll-behavior: none; }
     #safe-area {
       position: fixed; inset: 0;
       padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
         env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
     }
     #game { position: relative; width: 100%; height: 100%; overflow: hidden; }
-    canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: manipulation; }
+    canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: manipulation; transition: opacity 260ms ease; }
+    body:not([data-engine-ready="true"]) canvas { opacity: 0; }
+    body[data-engine-ready="true"] canvas { opacity: 1; }
+    [hidden] { display: none !important; }
     #status {
       position: absolute; inset: 0; display: grid; place-items: center;
       padding: clamp(16px, 3.5vw, 44px); text-align: center;
       background:
-        radial-gradient(68% 48% at 78% 12%, var(--cp-gold-soft), transparent 70%),
-        radial-gradient(80% 56% at 18% 88%, var(--cp-accent-soft), transparent 72%),
-        linear-gradient(180deg, var(--cp-sky-top) 0%, var(--cp-sky-mid) 52%, var(--cp-sky-bot) 100%);
+        radial-gradient(62% 52% at 50% 18%, rgba(245, 184, 61, 0.16), transparent 72%),
+        radial-gradient(75% 60% at 85% 88%, rgba(45, 212, 191, 0.12), transparent 70%),
+        linear-gradient(180deg, #090812 0%, #141026 55%, #1c1224 100%);
       overflow: auto;
-      transition: background-color 280ms ease, opacity 280ms ease, transform 280ms ease;
     }
-    #status.leaving { opacity: 0; transform: scale(1.015); pointer-events: none; }
-    html[data-reduced-motion="true"] #status.leaving { transform: none; }
-    canvas { transition: opacity 280ms ease; }
-    html[data-reduced-motion="true"] canvas { transition: none; }
-    body:not([data-engine-ready="true"]) canvas { opacity: 0; }
-    body[data-engine-ready="true"] canvas { opacity: 1; }
-    [hidden] { display: none !important; }
-
     .loader-layout {
       display: grid;
-      grid-template-areas: "showcase" "heading" "download";
       gap: 20px;
-      width: min(100%, 440px);
+      width: min(100%, 460px);
       margin: auto;
-      min-width: 0;
+      align-items: center;
     }
-    .loading-heading {
-      grid-area: heading;
-      display: grid;
-      gap: 8px;
-      justify-items: center;
+    #loading-showcase {
+      border-radius: 16px;
+      overflow: hidden;
+      border: 2px solid var(--bronze);
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.68);
+      background: #0d0b18;
     }
+    #loading-showcase img {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+    }
+    .loading-heading { display: grid; gap: 8px; }
     h1 {
       margin: 0;
-      font-size: clamp(32px, 8vw, 48px);
+      font-size: clamp(30px, 7.5vw, 48px);
       font-weight: 800;
-      line-height: 1.08;
-      letter-spacing: -0.03em;
-      color: var(--cp-text);
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: var(--gold);
+      text-shadow: 0 3px 12px rgba(0, 0, 0, 0.72);
+      line-height: 1.06;
     }
-    p { margin: 0; line-height: 1.48; }
-    .loading-tagline {
-      color: var(--cp-text-muted);
-      font-size: 15px;
-      max-width: 34ch;
-    }
-
-    /* Storybook 2.5D miniature island diorama built from real 3D production assets */
-    #loading-showcase {
-      grid-area: showcase;
-      min-width: 0;
-      user-select: none;
-      -webkit-user-select: none;
-    }
-    .diorama-stage {
-      position: relative;
-      width: min(100%, 360px);
-      height: 224px;
-      margin: 0 auto;
-      border-radius: 28px;
-      overflow: hidden;
-      background:
-        radial-gradient(62% 54% at 76% 20%, rgba(255, 240, 184, 0.85), transparent 72%),
-        linear-gradient(180deg, #b8e4f9 0%, #ddf4fa 56%, #f4ecd7 100%);
-      border: 2px solid color-mix(in srgb, var(--cp-border), #ffffff 18%);
-      box-shadow:
-        inset 0 2px 0 rgba(255, 255, 255, 0.7),
-        0 18px 34px var(--cp-stage-shadow);
-    }
-    html[data-theme="dark"] .diorama-stage {
-      background:
-        radial-gradient(62% 54% at 76% 20%, rgba(245, 206, 114, 0.28), transparent 72%),
-        linear-gradient(180deg, #1b3f52 0%, #20494f 58%, #223d35 100%);
-      box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.14),
-        0 18px 34px var(--cp-stage-shadow);
-    }
-    .diorama-hill-back {
-      position: absolute;
-      left: -12%;
-      right: -12%;
-      bottom: -36px;
-      height: 112px;
-      border-radius: 50% 50% 0 0 / 100% 100% 0 0;
-      background: linear-gradient(180deg, #91da96 0%, #5fb87b 100%);
-    }
-    .diorama-hill-front {
-      position: absolute;
-      left: -6%;
-      right: -6%;
-      bottom: -54px;
-      height: 108px;
-      border-radius: 50% 50% 0 0 / 100% 100% 0 0;
-      background: linear-gradient(180deg, #74cb81 0%, #449964 100%);
-      box-shadow: inset 0 6px 0 rgba(212, 250, 198, 0.45);
-    }
-    html[data-theme="dark"] .diorama-hill-back {
-      background: linear-gradient(180deg, #336d59 0%, #234d42 100%);
-    }
-    html[data-theme="dark"] .diorama-hill-front {
-      background: linear-gradient(180deg, #2d624d 0%, #1d4438 100%);
-      box-shadow: inset 0 4px 0 rgba(160, 224, 184, 0.18);
-    }
-    .diorama-piece {
-      position: absolute;
-      display: block;
-      pointer-events: none;
-      object-fit: contain;
-      filter: drop-shadow(0 8px 12px rgba(24, 48, 40, 0.24));
-    }
-    .diorama-castle {
-      width: 38%;
-      right: 5%;
-      bottom: 44px;
-      opacity: 0.94;
-    }
-    .diorama-cottage {
-      width: 54%;
-      left: 5%;
-      bottom: 24px;
-      z-index: 2;
-    }
-    .diorama-chest {
-      width: 33%;
-      right: 12%;
-      bottom: 14px;
-      z-index: 3;
-      animation: float-slow 5.6s ease-in-out infinite;
-    }
-    .diorama-gel {
-      width: 17%;
-      z-index: 4;
-      animation: float-bob 4.4s ease-in-out infinite;
-    }
-    .diorama-gel-mint { left: 48%; bottom: 18px; animation-delay: -0.4s; }
-    .diorama-gel-coral { left: 10%; top: 18px; width: 15%; animation-delay: -1.8s; }
-    .diorama-gel-lilac { right: 42%; top: 16px; width: 14%; animation-delay: -3.1s; }
-    .diorama-star {
-      width: 11%;
-      right: 13%;
-      top: 18px;
-      z-index: 4;
-      filter: drop-shadow(0 4px 10px rgba(245, 190, 56, 0.55));
-      animation: star-pulse 3.8s ease-in-out infinite;
-    }
-    @keyframes float-bob {
-      0%, 100% { transform: translateY(0); }
-      50% { transform: translateY(-6px); }
-    }
-    @keyframes float-slow {
-      0%, 100% { transform: translateY(0); }
-      50% { transform: translateY(-3px); }
-    }
-    @keyframes star-pulse {
-      0%, 100% { transform: scale(1) rotate(-4deg); }
-      50% { transform: scale(1.08) rotate(4deg); }
-    }
-    html[data-reduced-motion="true"] .diorama-piece { animation: none !important; }
-
-    /* Hidden compatibility mount for theme picker contract */
-    #loading-themes { grid-area: themes; min-width: 0; }
-    #loading-theme-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 8px; padding: 4px; scroll-padding-inline: 4px; }
-    .loading-theme { min-width: 0; display: flex; flex-direction: column; justify-content: center;
-      align-items: center; gap: 7px; min-height: 70px; padding: 10px 4px;
-      border: 2px solid transparent; border-radius: 14px;
-      background: var(--cp-surface); color: var(--cp-text-muted); font-size: 13px; font-weight: 600; }
-
+    .loading-tagline { margin: 0; font-size: 15px; line-height: 1.48; color: var(--muted); }
     .loading-download {
-      grid-area: download;
-      display: grid;
-      gap: 12px;
-      padding: 18px 20px;
-      border-radius: 22px;
-      background: var(--cp-surface);
-      border: 2px solid var(--cp-border);
-      border-bottom-width: 5px;
-      box-shadow: 0 12px 26px rgba(24, 48, 40, 0.10);
+      display: grid; gap: 12px; padding: 18px 20px;
+      border-radius: 16px;
+      background: rgba(22, 19, 38, 0.94);
+      border: 2px solid var(--bronze);
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
     }
-    .loading-line {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      font-size: 14px;
-      text-align: left;
-      color: var(--cp-text-soft);
-    }
-    #message { color: var(--cp-text); font-weight: 800; }
-    #loading-percent { font-variant-numeric: tabular-nums; font-weight: 800; color: var(--cp-accent); }
+    .loading-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; color: var(--muted); }
+    #message { margin: 0; color: var(--text); font-weight: 800; }
+    #loading-percent { font-variant-numeric: tabular-nums; font-weight: 800; color: var(--gold); }
+    #download-status { margin: 0; font-size: 12px; color: var(--muted); }
     progress {
-      appearance: none;
-      width: 100%;
-      height: 12px;
-      border: 1.5px solid var(--cp-border-soft);
-      border-radius: 999px;
-      overflow: hidden;
-      background: var(--cp-surface-soft);
-      color: var(--cp-accent);
-      accent-color: var(--cp-accent);
-      box-shadow: inset 0 2px 3px rgba(24, 43, 39, 0.10);
+      appearance: none; width: 100%; height: 12px;
+      border: 1.5px solid #483d6b; border-radius: 999px; overflow: hidden;
+      background: #0d0b18; accent-color: var(--gold);
     }
-    progress::-webkit-progress-bar { background: var(--cp-surface-soft); border-radius: 999px; }
+    progress::-webkit-progress-bar { background: #0d0b18; border-radius: 999px; }
     progress::-webkit-progress-value {
-      background: linear-gradient(180deg, color-mix(in srgb, var(--cp-accent), #ffffff 22%) 0%, var(--cp-accent) 62%, color-mix(in srgb, var(--cp-accent), #000000 10%) 100%);
+      background: linear-gradient(90deg, var(--crimson) 0%, var(--gold) 65%, var(--jade) 100%);
       border-radius: 999px;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
-      transition: background-color 260ms ease;
     }
-    progress::-moz-progress-bar {
-      background: linear-gradient(180deg, color-mix(in srgb, var(--cp-accent), #ffffff 22%) 0%, var(--cp-accent) 62%, color-mix(in srgb, var(--cp-accent), #000000 10%) 100%);
-      border-radius: 999px;
-      transition: background-color 260ms ease;
-    }
-    #loading-note { font-size: 13px; color: var(--cp-text-soft); text-align: left; }
-    #download-status { font-size: 12px; color: var(--cp-text-soft); }
-    .map-credits {
-      display: inline-flex; align-items: center; min-height: 44px; padding: 6px 4px; margin: -10px -4px;
-      color: var(--cp-text-soft); font-size: 12px; text-underline-offset: 3px; white-space: nowrap;
-    }
-    .map-credits:focus-visible { outline: 3px solid var(--cp-accent); outline-offset: 2px; border-radius: 6px; }
     button {
-      min-height: 48px; padding: 12px 24px; border: 0; border-radius: 16px;
-      background: var(--cp-accent); color: var(--cp-accent-fg); font: inherit; cursor: pointer;
+      min-height: 52px; padding: 12px 24px; border-radius: 12px;
+      font: inherit; font-size: 17px; font-weight: 800; letter-spacing: 0.04em;
+      text-transform: uppercase; cursor: pointer;
     }
-    button:focus-visible { outline: 3px solid var(--cp-accent); outline-offset: 4px; }
     #enter-game {
-      position: relative; overflow: hidden;
-      min-height: 54px; font-size: 17px; font-weight: 800; letter-spacing: 0.01em;
-      border: 2px solid var(--cp-accent-lip);
-      border-bottom-width: 5px;
-      border-radius: 18px;
-      background: linear-gradient(180deg, color-mix(in srgb, var(--cp-accent), #ffffff 12%) 0%, var(--cp-accent) 100%);
-      box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.28), 0 8px 18px rgba(20, 56, 42, 0.22);
-      text-shadow: 0 1px 0 rgba(0, 0, 0, 0.20);
-      transition: background-color 220ms ease, transform 120ms ease, box-shadow 220ms ease;
+      background: linear-gradient(180deg, #dc2f3e 0%, #9f1b2b 100%);
+      color: #fffaf0;
+      border: 2px solid #ff9ca5;
+      border-bottom: 5px solid #590c17;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
     }
-    #enter-game:hover:not(:disabled) {
-      background: linear-gradient(180deg, color-mix(in srgb, var(--cp-accent), #ffffff 20%) 0%, color-mix(in srgb, var(--cp-accent), #ffffff 5%) 100%);
-      box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.36), 0 10px 22px rgba(20, 56, 42, 0.26);
-    }
-    #enter-game:active:not(:disabled) {
-      transform: translateY(3px);
-      border-bottom-width: 2px;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 2px 6px rgba(20, 56, 42, 0.18);
-    }
+    #enter-game:hover:not(:disabled) { background: linear-gradient(180deg, #ef3d4c 0%, #b82032 100%); }
+    #enter-game:active:not(:disabled) { transform: translateY(2px); border-bottom-width: 2px; }
     #enter-game:disabled {
-      background: var(--cp-disabled-bg); border-color: var(--cp-disabled-border); border-bottom-width: 3px;
-      color: var(--cp-disabled-fg); box-shadow: none; text-shadow: none; cursor: default;
+      background: #231e38; border-color: #3f375e; border-bottom-width: 3px;
+      color: #7d739e; box-shadow: none; cursor: default;
     }
-    #retry { min-height: 50px; font-size: 16px; font-weight: 800; }
-    #retry:hover { background: var(--cp-accent-hover); }
-    html[data-reduced-motion="true"] #enter-game:active:not(:disabled) { transform: none; }
-    html[data-reduced-motion="true"] #status,
-    html[data-reduced-motion="true"] #status * { transition: none !important; }
-    html[data-reduced-motion="true"] #progress::-webkit-progress-value { transition: none; }
-    html[data-reduced-motion="true"] #progress::-moz-progress-bar { transition: none; }
-
-    #status[data-state="error"] .loader-layout {
-      grid-template-areas: "heading" "download";
-      grid-template-columns: 1fr;
-      max-width: 440px;
-    }
-    #status[data-state="error"] .loading-heading { justify-items: center; text-align: center; }
-    #status[data-state="error"] .loading-tagline { display: none; }
-    #status[data-state="error"] .loading-download { gap: 16px; }
-    #status[data-state="error"] #message { font-size: 16px; font-weight: 600; line-height: 1.5; }
-    #status[data-state="slow"] #enter-game { display: none; }
-
+    #retry { background: var(--gold); color: #161020; border: 2px solid #ffe49c; border-bottom: 4px solid #8a5c14; }
     @media (min-width: 900px) and (min-height: 501px) {
       .loader-layout {
-        width: min(100%, 960px);
-        grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+        width: min(100%, 980px);
+        grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
         grid-template-areas: "showcase heading" "showcase download";
-        gap: 20px 52px;
-        align-items: center;
+        gap: 20px 44px;
       }
-      .loading-heading { align-self: end; justify-items: start; text-align: left; }
-      h1 { font-size: 52px; }
-      .loading-tagline { font-size: 17px; }
-      .diorama-stage { width: min(100%, 470px); height: 320px; border-radius: 32px; }
-      .loading-download { align-self: start; padding: 22px 24px; }
-      #enter-game { min-height: 56px; font-size: 18px; }
-      #status[data-state="error"] .loading-heading { justify-items: center; text-align: center; }
+      #loading-showcase { grid-area: showcase; }
+      .loading-heading { grid-area: heading; align-self: end; text-align: left; }
+      .loading-download { grid-area: download; align-self: start; }
     }
-    @media (max-height: 650px) {
-      #status { padding: 14px; }
-      .loader-layout { gap: 12px; }
-      h1 { font-size: 30px; }
+    @media (max-height: 520px) {
       .loading-tagline { display: none; }
-      .diorama-stage { width: min(100%, 280px); height: 148px; border-radius: 22px; }
-      .loading-download { padding: 14px 16px; gap: 8px; }
+      #loading-showcase img { max-height: 150px; }
     }
-    @media (max-height: 500px) and (min-width: 501px) {
-      #status { padding: 10px 18px; }
-      .loader-layout {
-        width: min(100%, 720px);
-        grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
-        grid-template-areas: "showcase heading" "showcase download";
-        gap: 8px 24px;
-        align-items: center;
-      }
-      .loading-heading { justify-items: start; text-align: left; gap: 4px; }
-      h1 { font-size: 28px; }
-      .diorama-stage { width: 100%; height: 196px; border-radius: 22px; }
-      .loading-download { padding: 12px 16px; gap: 8px; border-radius: 18px; }
-      #enter-game, #retry { min-height: 44px; padding: 8px 18px; font-size: 15px; }
-      .map-credits { min-height: 36px; margin: -6px -4px; }
-    }
-    @media (max-height: 420px) and (max-width: 500px) {
-      #status { padding: 10px; }
-      .loader-layout { gap: 8px; }
-      .loading-tagline { display: none; }
-      h1 { font-size: 24px; }
-      .diorama-stage { width: 188px; height: 92px; border-radius: 18px; }
-      .loading-download { padding: 10px 12px; gap: 6px; border-radius: 16px; }
-      #enter-game, #retry { min-height: 44px; padding: 8px 14px; font-size: 15px; }
-      #loading-theme-options { display: flex; overflow-x: auto; overscroll-behavior-x: contain;
-        touch-action: pan-x pinch-zoom; }
-      .loading-theme { flex: 0 0 auto; flex-direction: row; min-height: 44px; padding: 8px 12px; gap: 7px; }
-    }
-    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden;
-      clip-path: inset(50%); white-space: nowrap; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   </style>
 </head>
 <body>
   <div id="safe-area">
     <main id="game">
-      <canvas id="canvas" tabindex="0" inert aria-label="Pip's world word game" aria-describedby="help selection-status">
+      <canvas id="canvas" tabindex="0" inert aria-label="Sanctum of Runes match-3 roguelite">
         This game needs a browser with WebGL 2 support.
       </canvas>
-      <p id="help" class="sr-only">Pip's world opens directly into the 99-stage Jelly Journey map. Choose Play Stage or any unlocked stage node, or open Challenge, Upgrades, Adventurer Pack, Word Library, or Sound directly from the map lobby. Open Word Library to browse words by age, check mastery streaks, and hear pronunciations. Use touch, Tab and Enter, or an Xbox controller. Use the D-pad or left stick to move, A to choose or hold the chest, B to cancel or go back, and Y or Menu to open the word library during gameplay. Pip the duck grows with your learning. Use the map button to return to the stage map whenever you want to leave a stage. Jelly Words explores a continuous 99-stage map and survival Challenge with reviewed word-building, picture matching, permanent upgrades, combos, and Boss encounters. Master three consecutive answers for each word to grow Pip from Lv0 to Lv99 and Baby through Age 12+. When you earn a chest, hold until the lid opens and the light flashes. Adjust sound on the map lobby. Motion follows your device's reduced-motion setting.</p>
       <p id="game-status" class="sr-only" role="status" aria-live="polite"></p>
-      <div id="chest-progress" class="sr-only" role="progressbar" aria-label="Treasure chest unlock progress"
-        aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden></div>
-      <p id="selection-status" class="sr-only" role="status" aria-live="polite"></p>
-      <p id="growth-status" class="sr-only" role="status" aria-label="Learning progress" aria-live="polite" data-snapshot="{}"></p>
-      <div id="learning-progress" class="sr-only" role="progressbar" aria-label="Progress toward the next level"
-        aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
-      <p id="jelly-reward-status" class="sr-only" aria-label="Jelly game treasures" data-snapshot="{}"></p>
-      <p id="coin-status" class="sr-only" aria-label="Coins" data-snapshot="{}"></p>
-      <p id="audio-status" class="sr-only" role="status" aria-live="polite"></p>
       <div id="status" role="region" aria-labelledby="loading-title">
         <div class="loader-layout">
-          <div id="loading-showcase" aria-hidden="true">
-            <div class="diorama-stage">
-              <div class="diorama-hill-back"></div>
-              <div class="diorama-hill-front"></div>
-              <img class="diorama-piece diorama-castle" src="$LAUNCH_CASTLE_URI" alt="" decoding="async">
-              <img class="diorama-piece diorama-cottage" src="$LAUNCH_COTTAGE_URI" alt="" decoding="async">
-              <img class="diorama-piece diorama-chest" src="$LAUNCH_CHEST_URI" alt="" decoding="async">
-              <img class="diorama-piece diorama-gel diorama-gel-mint" src="$LAUNCH_GEL_MINT_URI" alt="" decoding="async">
-              <img class="diorama-piece diorama-gel diorama-gel-coral" src="$LAUNCH_GEL_CORAL_URI" alt="" decoding="async">
-              <img class="diorama-piece diorama-gel diorama-gel-lilac" src="$LAUNCH_GEL_LILAC_URI" alt="" decoding="async">
-              <img class="diorama-piece diorama-star" src="$LAUNCH_STAR_URI" alt="" decoding="async">
-            </div>
+          <div id="loading-showcase">
+            <img src="$SANCTUM_COVER_URI" alt="Sanctum of Runes dark-mythic temple altar and six elemental rune gems" decoding="async">
           </div>
           <header class="loading-heading">
-            <h1 id="loading-title">Pip's world</h1>
-            <p class="loading-tagline">99-stage storybook word puzzle. Fuse word jellies, chain combos, and conquer bosses.</p>
+            <h1 id="loading-title">Sanctum of Runes</h1>
+            <p class="loading-tagline">Match elemental runes to fuel tactical Spire combat, awaken ancient Totems, and evolve mythic Super-Weapons.</p>
           </header>
-          <section id="loading-themes" aria-label="Learning theme" hidden inert>
-            <div class="loading-theme-heading">
-              <span id="loading-theme-label">Choose a theme</span>
-              <span id="loading-theme-name" aria-live="off"></span>
-            </div>
-            <div id="loading-theme-options" role="group" aria-label="Themes"></div>
-          </section>
-          <!-- impeccable-disable-next-line border-accent-on-rounded -- intentional 3D Nintendo tactile bottom bezel -->
           <div class="loading-download">
             <div class="loading-line">
-              <p id="message" role="status">Loading world…</p>
-              <strong id="loading-percent" aria-hidden="true"></strong>
+              <p id="message" role="status">Summoning the Sanctum…</p>
+              <strong id="loading-percent" aria-hidden="true">0%</strong>
             </div>
-            <progress id="progress" max="1" aria-label="Game loading progress"></progress>
+            <progress id="progress" max="1" value="0" aria-label="Game loading progress"></progress>
             <div class="loading-line">
-              <p id="download-status">Preparing engine &amp; stages…</p>
-              <a class="map-credits" href="map-credits.html" target="_blank" rel="noopener">Art credits</a>
+              <p id="download-status">Loading WebAssembly &amp; Runes…</p>
             </div>
-            <button id="enter-game" type="button" disabled>Play<span id="enter-game-controller" hidden> · Start</span></button>
-            <p id="loading-note" hidden>Still loading. Please wait…</p>
+            <button id="enter-game" type="button" disabled>Enter Sanctum</button>
             <button id="retry" type="button" hidden>Try again</button>
           </div>
         </div>
@@ -481,852 +170,115 @@
     </main>
   </div>
   <script>
-    $VOCABULARY_LOADER_JS
     (() => {
       'use strict';
       const canvas = document.getElementById('canvas');
       const container = document.getElementById('game');
       const status = document.getElementById('status');
       const message = document.getElementById('message');
-      const progress = document.getElementById('progress');
-      const retry = document.getElementById('retry');
-      const enterButton = document.getElementById('enter-game');
-      const enterController = document.getElementById('enter-game-controller');
-      const loadingShowcase = document.getElementById('loading-showcase');
-      const loadingNote = document.getElementById('loading-note');
       const percent = document.getElementById('loading-percent');
+      const progress = document.getElementById('progress');
       const downloadStatus = document.getElementById('download-status');
+      const enterButton = document.getElementById('enter-game');
+      const retryButton = document.getElementById('retry');
       const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-      const loadingPreferences = (() => {
-        try {
-          const value = JSON.parse(localStorage.getItem('pipAndWords.presentation.v1'));
-          return value && typeof value === 'object' ? value : {};
-        } catch { return {}; }
-      })();
-      const loadingMotionReduced = () => motion.matches;
-      document.documentElement.dataset.reducedMotion = String(loadingMotionReduced());
+      let failed = false, entered = false, revealGame = null, engine = null, audioContext = null;
 
-      function createInterfaceClickSound() {
-        let player = null;
-        let muted = loadingPreferences.muted === true;
-        let mix = 1;
-        let finish = () => {};
-        let generation = 0;
-        let playing = false;
-        try {
-          if (typeof window.Audio === 'function') {
-            player = new Audio('$UI_CLICK_URI');
-            player.preload = 'auto';
-            player.volume = .48;
-          }
-        } catch { /* Interface actions remain available without browser audio. */ }
-
-        function stop() {
-          generation++;
-          playing = false;
-          finish(false);
-          if (!player) return;
-          player.pause();
-          try { player.currentTime = 0; } catch { /* Metadata may still be loading. */ }
-        }
-
-        function play(gestureAllowed) {
-          if (!gestureAllowed || muted || mix <= 0 || document.hidden || !player) return Promise.resolve(false);
-          stop();
-          const request = generation;
-          playing = true;
-          player.volume = .48 * mix;
-          return new Promise(resolve => {
-            let timer = 0;
-            const ended = () => complete(true);
-            const error = () => complete(false);
-            const complete = value => {
-              if (request !== generation && finish !== complete) return;
-              window.clearTimeout(timer);
-              player.removeEventListener('ended', ended);
-              player.removeEventListener('error', error);
-              if (finish === complete) finish = () => {};
-              if (request === generation) playing = false;
-              resolve(value);
-            };
-            finish = complete;
-            player.addEventListener('ended', ended);
-            player.addEventListener('error', error);
-            timer = window.setTimeout(() => { if (request === generation) stop(); }, 1500);
-            try {
-              Promise.resolve(player.play()).then(() => {
-                if (request !== generation && !playing) player.pause();
-              }).catch(error);
-            } catch { error(); }
-          });
-        }
-
-        document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
-        window.addEventListener('pagehide', stop);
-        return {
-          play, stop,
-          setMuted(value) { muted = value === true; if (muted) stop(); },
-          setMix(value) {
-            mix = Math.max(0, Math.min(1, Number(value) || 0));
-            if (player) player.volume = .48 * mix;
-            if (mix === 0) stop();
-          }
-        };
+      function resumeAudio() {
+        if (!entered || document.hidden || !audioContext || audioContext.state === 'running' || audioContext.state === 'closed') return;
+        try { Promise.resolve(audioContext.resume()).catch(() => {}); } catch {}
       }
-      const interfaceClickSound = createInterfaceClickSound();
-      function installInterfaceClickFeedback(sound) {
-        document.addEventListener('click', event => {
-          const control = event.target.closest?.('button, input[type="button"], input[type="submit"], input[type="reset"], input[type="checkbox"], input[type="radio"], summary, [role="button"]');
-          if (!event.isTrusted || event.defaultPrevented || !control || control.matches(':disabled') ||
-              control.closest('[hidden], [inert], [aria-disabled="true"]') || !control.getClientRects().length ||
-              ['loading-toy', 'loading-duck', 'enter-game', 'retry'].includes(control.id)) return;
-          void sound.play(true);
-        }, { capture: true });
-      }
-      installInterfaceClickFeedback(interfaceClickSound);
-
-      const themePicker = document.getElementById('loading-themes');
-      const themeOptions = document.getElementById('loading-theme-options');
-      const themeName = document.getElementById('loading-theme-name');
-      const loadingThemes = {
-        spring: { name: 'Spring', icon: '🌸', background: '#eef7f1', accent: '#227955', light: '#52b788' },
-        summer: { name: 'Summer', icon: '☀️', background: '#fff4df', accent: '#b94545', light: '#ffd192' },
-        autumn: { name: 'Autumn', icon: '🍁', background: '#fff2e5', accent: '#995323', light: '#ffd19b' },
-        winter: { name: 'Winter', icon: '❄️', background: '#eef5ff', accent: '#456791', light: '#c9dcf5' },
-        ocean: { name: 'Ocean', icon: '🌊', background: '#e7f8fa', accent: '#13758b', light: '#afdee6' },
-        space: { name: 'Space', icon: '🚀', background: '#f1edfb', accent: '#694a99', light: '#d6c8f0' },
-        jungle: { name: 'Jungle', icon: '🌿', background: '#f0f8e7', accent: '#2d7048', light: '#c8e3a4' },
-        candy: { name: 'Candy', icon: '🍬', background: '#fff0f7', accent: '#a53d73', light: '#f5c9e0' }
-      };
-      const themeIds = Object.keys(loadingThemes);
-      let selectedTheme = 'spring';
-      const themeButtons = themeIds.map(id => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'loading-theme';
-        button.dataset.theme = id;
-        button.innerHTML = `<span class="loading-theme-icon" aria-hidden="true">${loadingThemes[id].icon}</span><span>${loadingThemes[id].name}</span>`;
-        themeOptions.appendChild(button);
-        return button;
-      });
-      function setPipTheme(requested) {
-        const theme = Object.hasOwn(loadingThemes, requested) ? requested : 'spring';
-        document.documentElement.dataset.pipTheme = theme;
-      }
-      function revealThemeChoice(button) {
-        if (themeOptions.scrollWidth <= themeOptions.clientWidth) return;
-        const rail = themeOptions.getBoundingClientRect(), choice = button.getBoundingClientRect();
-        let offset = 0;
-        if (choice.left < rail.left + 4) offset = choice.left - rail.left - 4;
-        else if (choice.right > rail.right - 4) offset = choice.right - rail.right + 4;
-        if (offset) themeOptions.scrollBy({ left: offset, behavior: loadingMotionReduced() ? 'instant' : 'smooth' });
-      }
-      function selectLoadingTheme(requested, focus = false, automatic = false) {
-        selectedTheme = Object.hasOwn(loadingThemes, requested) ? requested : 'spring';
-        const palette = loadingThemes[selectedTheme];
-        const dark = document.documentElement.dataset.theme === 'dark';
-        status.dataset.theme = selectedTheme;
-        status.style.setProperty('--cp-bg', dark ? '#142a25' : palette.background);
-        status.style.setProperty('--cp-accent', dark ? palette.light : palette.accent);
-        status.style.setProperty('--cp-accent-hover', dark ? palette.light : palette.accent);
-        status.style.setProperty('--cp-accent-soft', dark ? `${palette.light}22` : `${palette.accent}12`);
-        status.style.setProperty('--cp-highlight', `${palette.accent}22`);
-        themeName.setAttribute('aria-live', automatic ? 'off' : 'polite');
-        themeName.textContent = palette.name;
-        setPipTheme(selectedTheme);
-        document.querySelector('meta[name="theme-color"]').content = dark ? '#142a25' : palette.background;
-        for (const button of themeButtons) {
-          const selected = button.dataset.theme === selectedTheme;
-          button.setAttribute('aria-pressed', String(selected));
-          button.tabIndex = selected ? 0 : -1;
-          if (selected) {
-            if (focus) button.focus({ preventScroll: true });
-            revealThemeChoice(button);
-          }
-        }
-      }
-      const colorSchemeMedia = window.matchMedia('(prefers-color-scheme: dark)');
-      const scoutThemeParam = new URLSearchParams(window.location.search).get('scoutTheme');
-      selectLoadingTheme(selectedTheme, false, true);
-      if (!scoutThemeParam) {
-        colorSchemeMedia.addEventListener('change', event => {
-          document.documentElement.setAttribute('data-theme', event.matches ? 'dark' : 'light');
-          selectLoadingTheme(selectedTheme, false, true);
-        });
-      }
-
-      const loadingEvents = new AbortController();
-      const loadingListener = { signal: loadingEvents.signal };
-      let gamepadFrame = 0;
-      let gamepadStartPressed = false;
-      let enterOnStartRelease = false;
-      let gamepadBlocked = false;
-      let loadingPageSuspended = false;
-      let failed = false;
-      let readyReceived = false;
-      let entered = false;
-      let revealGame = null;
-      let engine = null;
-      let vocabularyLoader = null;
-
-      themeButtons.forEach(button => {
-        button.addEventListener('click', () => selectLoadingTheme(button.dataset.theme), loadingListener);
-        button.addEventListener('keydown', event => {
-          const index = themeIds.indexOf(selectedTheme);
-          const next = { ArrowLeft: (index + themeIds.length - 1) % themeIds.length,
-            ArrowRight: (index + 1) % themeIds.length, ArrowUp: (index + themeIds.length - 4) % themeIds.length,
-            ArrowDown: (index + 4) % themeIds.length, Home: 0, End: themeIds.length - 1 }[event.key];
-          if (next === undefined) return;
-          event.preventDefault();
-          void interfaceClickSound.play(event.isTrusted);
-          selectLoadingTheme(themeIds[next], true);
-        }, loadingListener);
-      });
-
-      function canPlayLoadingInteraction() {
-        return !loadingEvents.signal.aborted && !document.hidden && !loadingPageSuspended;
-      }
-
-      function vocabularyLoadingHint(age, state, loaded, error) {
-        if (readyReceived || failed) return;
-        const label = age === 12 ? 'Age 12+' : `Age ${age}`;
-        if (state === 'loading') {
-          message.textContent = `Loading ${label} words…`;
-          downloadStatus.textContent = `${label} pack: ${Math.floor(Math.max(0, Math.min(1, loaded)) * 100)}%`;
-          loadingNote.hidden = true;
-        } else if (state === 'failed') {
-          message.textContent = `${label} words are not ready yet.`;
-          loadingNote.textContent = error || 'The words could not be loaded. Please try again.';
-          loadingNote.hidden = false;
-          retry.hidden = false;
-        } else if (state === 'ready') {
-          message.textContent = 'Getting your map ready…';
-          loadingNote.hidden = true;
-        }
-      }
-
-      function createGameAudioRecovery() {
-        let context = null;
-        let inGame = false;
-
-        function resume() {
-          if (!inGame || document.hidden || !context || context.state === 'running' || context.state === 'closed') return;
-          try {
-            Promise.resolve(context.resume()).catch(() => {});
-          } catch (_) {}
-        }
-
-        for (const type of ['pointerup', 'keydown']) {
-          document.addEventListener(type, event => { if (event.isTrusted) resume(); }, { capture: true });
-        }
-        document.addEventListener('visibilitychange', resume);
-        window.addEventListener('pageshow', resume);
-        return {
-          attach(value) { context = value; },
-          enter() { inGame = true; resume(); },
-          stop() { inGame = false; context = null; }
-        };
-      }
-      const gameAudioRecovery = createGameAudioRecovery();
-      const slowNotice = window.setTimeout(() => {
-        loadingNote.hidden = false;
-        status.dataset.state = 'slow';
-      }, 16000);
-
-      function createStartupProgress() {
-        let active = true;
-        let displayed = 0;
-        let target = 0;
-        let frame = 0;
-        let lastFrame = 0;
-        let pauseUntil = 0;
-        let finish = null;
-        let preparingRuntime = false;
-        const milestones = [0.2, 0.5, 0.8, 0.98, 1];
-
-        function cancelFrame() {
-          window.cancelAnimationFrame(frame);
-          frame = 0;
-        }
-
-        function paint() {
-          progress.value = displayed;
-          percent.textContent = Math.floor(displayed * 100) + '%';
-          if (displayed === 1) {
-            message.textContent = 'Ready to play';
-            downloadStatus.textContent = '99-Stage Map · Instant start';
-          }
-        }
-
-        function schedule() {
-          if (frame) return;
-          lastFrame = performance.now();
-          frame = window.requestAnimationFrame(advance);
-        }
-
-        function advance(now) {
-          frame = 0;
-          if (now >= pauseUntil) {
-            if (displayed === 1) {
-              active = false;
-              const reveal = finish;
-              finish = null;
-              reveal();
-              return;
-            }
-            const next = Math.min(target, milestones.find(value => value > displayed));
-            displayed = loadingMotionReduced() ? next :
-              Math.min(next, displayed + Math.max(0, Math.min(now - lastFrame, 50)) * 0.0025);
-            if (displayed === next && milestones.includes(next)) pauseUntil = now + 90;
-            paint();
-          }
-          lastFrame = now;
-          if (displayed < target || finish) frame = window.requestAnimationFrame(advance);
-        }
-
-        return {
-          async prepareRuntime() {
-            this.update(1, 1);
-            preparingRuntime = true;
-            do { await new Promise(window.requestAnimationFrame); }
-            while (active && displayed < 0.98);
-            await new Promise(window.requestAnimationFrame);
-            if (!active) throw new Error('Startup was cancelled.');
-          },
-          update(current, total) {
-            if (!active || finish || preparingRuntime || !Number.isFinite(current) || current < 0) return;
-            const known = Number.isFinite(total) && total > 0 && current <= total;
-            const starting = known && current === total;
-            message.textContent = 'Loading world…';
-            if (known) {
-              target = Math.min(0.98, current / total);
-              if (target < displayed) {
-                cancelFrame();
-                displayed = target;
-                pauseUntil = 0;
-              }
-              paint();
-              if (displayed < target) schedule();
-            } else {
-              cancelFrame();
-              displayed = target = 0;
-              pauseUntil = 0;
-              progress.removeAttribute('value');
-              percent.textContent = '';
-            }
-            downloadStatus.textContent = starting ? 'Initializing storybook map…' : known ?
-              `Game data: ${(current / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB` :
-              `Game data: ${(current / 1048576).toFixed(1)} MB received`;
-          },
-          complete(onComplete) {
-            if (!active || finish) return;
-            finish = onComplete;
-            target = 1;
-            paint();
-            schedule();
-          },
-          stop() { active = false; finish = null; cancelFrame(); }
-        };
-      }
-      const startupProgress = createStartupProgress();
-
-      function loadingGamepads() {
-        if (gamepadBlocked || typeof navigator.getGamepads !== 'function') return [];
-        try {
-          return Array.from(navigator.getGamepads()).filter(pad => pad && pad.connected && pad.mapping === 'standard');
-        } catch (error) {
-          if (error.name !== 'SecurityError') throw error;
-          gamepadBlocked = true;
-          console.warn('Gamepad access is blocked by this page. Touch and keyboard controls remain available.');
-          return [];
-        }
-      }
-
-      function stopLoadingGamepad() {
-        window.cancelAnimationFrame(gamepadFrame);
-        gamepadFrame = 0;
-        gamepadStartPressed = false;
-        enterOnStartRelease = false;
-      }
-
-      function pollLoadingGamepad() {
-        gamepadFrame = 0;
-        if (!canPlayLoadingInteraction()) return;
-        const pads = loadingGamepads();
-        enterController.hidden = !pads.length;
-        if (!pads.length) { stopLoadingGamepad(); return; }
-        const startPressed = pads.some(pad => pad.buttons[9]?.pressed);
-        if (startPressed && !gamepadStartPressed) enterOnStartRelease = !enterButton.disabled;
-        // Enter on release so the same Start press cannot open an overlay in Godot.
-        if (!startPressed && gamepadStartPressed && enterOnStartRelease) { enterGame(true); return; }
-        gamepadStartPressed = startPressed;
-        gamepadFrame = window.requestAnimationFrame(pollLoadingGamepad);
-      }
-
-      function startLoadingGamepad(ignoreHeld = false) {
-        if (gamepadFrame || !canPlayLoadingInteraction()) return;
-        if (ignoreHeld) {
-          const pads = loadingGamepads();
-          gamepadStartPressed = pads.some(pad => pad.buttons[9]?.pressed);
-          enterOnStartRelease = false;
-        }
-        pollLoadingGamepad();
-      }
-
-      function stopLoadingPlay() {
-        window.clearTimeout(slowNotice);
-        stopLoadingGamepad();
-        loadingEvents.abort();
-        themeButtons.forEach(button => { button.disabled = true; });
-      }
-
-      window.addEventListener('gamepadconnected', () => startLoadingGamepad(), loadingListener);
-      window.addEventListener('gamepaddisconnected', () => {
-        stopLoadingGamepad();
-        startLoadingGamepad(true);
-      }, loadingListener);
-      motion.addEventListener('change', () => {
-        document.documentElement.dataset.reducedMotion = String(loadingMotionReduced());
-      }, loadingListener);
-      document.addEventListener('visibilitychange', () => {
-        if (document.hidden) stopLoadingGamepad();
-        else startLoadingGamepad(true);
-      }, loadingListener);
-      window.addEventListener('pagehide', () => {
-        loadingPageSuspended = true;
-        stopLoadingGamepad();
-      }, loadingListener);
-      window.addEventListener('pageshow', () => {
-        if (!loadingPageSuspended) return;
-        loadingPageSuspended = false;
-        startLoadingGamepad(true);
-      }, loadingListener);
-      startLoadingGamepad();
+      for (const ev of ['pointerup', 'keydown']) document.addEventListener(ev, e => { if (e.isTrusted) resumeAudio(); }, { capture: true });
+      document.addEventListener('visibilitychange', resumeAudio);
 
       function fail(reason) {
-        gameAudioRecovery.stop();
         if (failed) return;
         failed = true;
-        revealGame = null;
-        enterButton.disabled = true;
         enterButton.hidden = true;
-        startupProgress.stop();
-        stopLoadingPlay();
-        window.removeEventListener('unhandledrejection', onEngineFailure);
-        document.body.dataset.engineReady = 'false';
-        canvas.inert = true;
-        status.hidden = false;
-        status.dataset.state = 'error';
-        loadingShowcase.hidden = true;
-        themePicker.hidden = true;
-        loadingNote.hidden = true;
-        percent.hidden = true;
-        downloadStatus.hidden = true;
-        message.textContent = reason;
         progress.hidden = true;
-        retry.hidden = false;
-        retry.focus({ preventScroll: true });
+        message.textContent = reason;
+        downloadStatus.hidden = true;
+        retryButton.hidden = false;
+        retryButton.focus({ preventScroll: true });
       }
+      retryButton.addEventListener('click', () => window.location.reload());
 
-      function startupFailure(error) {
-        const detail = error?.message || (error == null ? 'Please try again.' : String(error));
-        fail('The game could not start. ' + detail);
-      }
-
-      function onEngineFailure(event) {
-        const reason = event.reason;
-        const downloadFailed = reason instanceof TypeError && /network|fetch|load failed|terminated/i.test(reason.message);
-        if (reason instanceof WebAssembly.CompileError || reason instanceof WebAssembly.LinkError ||
-            reason instanceof WebAssembly.RuntimeError || downloadFailed) startupFailure(reason);
-      }
-
-      let nativeThemePresentation = null;
-
-      function enterGame(gestureAllowed = false) {
-        if (failed || entered || enterButton.disabled || document.hidden) return;
-        void interfaceClickSound.play(gestureAllowed === true);
+      function enterGame() {
+        if (failed || entered || enterButton.disabled) return;
         entered = true;
-        gameAudioRecovery.enter();
         enterButton.disabled = true;
-        const onReveal = revealGame;
-        revealGame = null;
-        try { onReveal?.(selectedTheme); }
-        catch (error) { startupFailure(error); return; }
-        if (failed) return;
-        document.querySelector('meta[name="theme-color"]').content =
-          nativeThemePresentation?.color ?? loadingThemes[selectedTheme].background;
-        if (nativeThemePresentation) setPipTheme(nativeThemePresentation.theme);
-        stopLoadingPlay();
-        window.removeEventListener('unhandledrejection', onEngineFailure);
+        resumeAudio();
+        try { revealGame?.(); } catch (err) { fail('Start failed: ' + err.message); return; }
         document.body.dataset.engineReady = 'true';
         status.hidden = true;
         canvas.inert = false;
         canvas.focus({ preventScroll: true });
       }
-      enterButton.addEventListener('click', event => enterGame(event.isTrusted), loadingListener);
+      enterButton.addEventListener('click', enterGame);
 
-      // Host lifecycle, storage and controller state, never gameplay mutations.
       window.wordBuddiesHost = Object.freeze({
-        requestVocabulary(age, callback) {
-          if (typeof callback !== 'function') return;
-          if (!vocabularyLoader) vocabularyLoader = window.createVocabularyLoader({
-            packs: () => config.vocabularyPacks, engine: () => engine
-          });
-          void vocabularyLoader.request(age, text => {
-            const state = JSON.parse(text);
-            vocabularyLoadingHint(state.age, state.state, state.progress, state.error);
-            callback(text);
-          });
-        },
-        vocabularyLoadingHint,
-        attachAudioContext(context) {
-          gameAudioRecovery.attach(context);
-        },
-        ready(onReveal) {
-          if (failed || readyReceived) return;
-          readyReceived = true;
-          revealGame = onReveal;
-          window.clearTimeout(slowNotice);
-          loadingNote.hidden = true;
-          retry.hidden = true;
-          startupProgress.complete(() => {
-            if (failed) return;
-            status.dataset.state = 'ready';
-            enterButton.disabled = false;
-          });
-        },
-        controllerAcceptHeld() {
-          return loadingGamepads().some(pad => pad.buttons[0]?.pressed);
-        },
-        loadingTheme() {
-          return selectedTheme;
-        },
-        growthState() {
-          try { return localStorage.getItem('growWithPip.growth.v1'); }
-          catch { return false; }
-        },
-        saveGrowthState(text, expectedText) {
-          if (typeof text !== 'string' || !text.length || text.length > 2 * 1024 * 1024) return false;
-          if (expectedText !== null && typeof expectedText !== 'string') return false;
-          try {
-            if (localStorage.getItem('growWithPip.growth.v1') !== expectedText) return false;
-            localStorage.setItem('growWithPip.growth.v1', text);
-            return localStorage.getItem('growWithPip.growth.v1') === text;
-          } catch { return false; }
-        },
-        coinStatus(json) {
-          let value;
-          try { value = JSON.parse(json); } catch (_) { return; }
-          if (!value || typeof value !== 'object') return;
-          const node = document.getElementById('coin-status');
-          const amount = Number.isSafeInteger(value.balance) && value.balance >= 0 ? value.balance : 0;
-          node.dataset.snapshot = JSON.stringify(value);
-          node.textContent = value.available ? `${amount} coins` : 'Coin balance unavailable. Retry saving.';
-        },
-        coinWalletState() {
-          try { return localStorage.getItem('growWithPip.coinWallet.v1'); }
-          catch { return false; }
-        },
-        saveCoinWalletState(text, expectedText) {
-          if (typeof text !== 'string' || !text.length || new TextEncoder().encode(text).length > 4 * 1024 * 1024) return false;
-          if (expectedText !== null && typeof expectedText !== 'string') return false;
-          try {
-            if (localStorage.getItem('growWithPip.coinWallet.v1') !== expectedText) return false;
-            localStorage.setItem('growWithPip.coinWallet.v1', text);
-            return localStorage.getItem('growWithPip.coinWallet.v1') === text;
-          } catch { return false; }
-        },
-        presentationState() {
-          try { return localStorage.getItem('pipAndWords.presentation.v1'); }
-          catch { return false; }
-        },
-        savePresentationState(text) {
-          if (typeof text !== 'string' || !text.length || text.length > 64 * 1024) return false;
-          try {
-            localStorage.setItem('pipAndWords.presentation.v1', text);
-            return localStorage.getItem('pipAndWords.presentation.v1') === text;
-          } catch { return false; }
-        },
-        presentationSettings(reduced, muted) {
-          document.documentElement.dataset.reducedMotion = String(Boolean(reduced));
-          if (typeof muted === 'boolean') interfaceClickSound.setMuted(muted);
-        },
-        haptic(kind = 'tap') {
-          if (document.hidden || document.documentElement.dataset.reducedMotion === 'true') return false;
-          if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return false;
-          if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return false;
-          const patterns = { tap: 8, merge: 14, merge_up: [12, 18, 16], dodge: [10, 14, 10], impact: [16, 22, 12], boss_power: [24, 18, 30] };
-          const pattern = patterns[kind] ?? patterns.tap;
-          try { return Boolean(navigator.vibrate(pattern)); }
-          catch { return false; }
-        },
-        libraryStatus(text) {
-          let value;
-          try { value = JSON.parse(text); } catch { return; }
-          if (!value || typeof value !== 'object' || !Array.isArray(value.controls)) return;
-          document.getElementById('game-status').dataset.library = JSON.stringify(value);
-        },
-        jellyDiagnosticsEnabled() {
-          return new URLSearchParams(window.location.search).get('jellyDiagnostics') === '1';
-        },
-        jellyStatus(text) {
-          let value;
-          try { value = JSON.parse(text); } catch { return; }
-          if (!value || typeof value !== 'object' || Array.isArray(value)) return;
-          const status = document.getElementById('game-status');
-          status.dataset.jelly = text;
-          canvas.style.touchAction = value.visible ? 'pinch-zoom' : 'manipulation';
-        },
-        jellyRewardState() {
-          try { return localStorage.getItem('growWithPip.jellyRewards.v1'); }
-          catch { return false; }
-        },
-        jellyCampaignState() {
-          try { return localStorage.getItem('growWithPip.jellyCampaign.v1'); }
-          catch { return false; }
-        },
-        saveJellyCampaignState(text, expectedText) {
-          if (typeof text !== 'string' || !text.length || new TextEncoder().encode(text).length > 2 * 1024 * 1024) return false;
-          if (expectedText !== null && typeof expectedText !== 'string') return false;
-          try {
-            if (localStorage.getItem('growWithPip.jellyCampaign.v1') !== expectedText) return false;
-            localStorage.setItem('growWithPip.jellyCampaign.v1', text);
-            return localStorage.getItem('growWithPip.jellyCampaign.v1') === text;
-          } catch { return false; }
-        },
-        jellyRpgState() {
-          try { return localStorage.getItem('growWithPip.jellyRpg.v1'); }
-          catch { return false; }
-        },
-        saveJellyRpgState(text, expectedText) {
-          if (typeof text !== 'string' || !text.length || new TextEncoder().encode(text).length > 512 * 1024) return false;
-          if (expectedText !== null && typeof expectedText !== 'string') return false;
-          try {
-            if (localStorage.getItem('growWithPip.jellyRpg.v1') !== expectedText) return false;
-            localStorage.setItem('growWithPip.jellyRpg.v1', text);
-            return localStorage.getItem('growWithPip.jellyRpg.v1') === text;
-          } catch { return false; }
-        },
-        saveJellyRewardState(text) {
-          if (typeof text !== 'string' || !text.length || text.length > 2 * 1024 * 1024) return false;
-          try {
-            localStorage.setItem('growWithPip.jellyRewards.v1', text);
-            return localStorage.getItem('growWithPip.jellyRewards.v1') === text;
-          } catch { return false; }
-        },
-        jellyRewardStatus(text) {
-          let value;
-          try { value = JSON.parse(text); } catch { return; }
-          if (!value || typeof value !== 'object' || Array.isArray(value)) return;
-          document.getElementById('jelly-reward-status').dataset.snapshot = JSON.stringify(value);
-        },
-        growthView(text) {
-          let value;
-          try { value = JSON.parse(text); } catch { return; }
-          if (!value || typeof value !== 'object' || !Array.isArray(value.controls)) return;
-          document.getElementById('growth-status').dataset.view = JSON.stringify(value);
-        },
-        growthStatus(text) {
-          let value;
-          try { value = JSON.parse(text); } catch { return; }
-          if (!value || typeof value !== 'object' || Array.isArray(value) ||
-              !Number.isInteger(value.level) || value.level < 0 || value.level > 99 ||
-              !Number.isInteger(value.age) || (value.age !== 0 && (value.age < 3 || value.age > 12)) ||
-              value.learning_age !== (value.age === 0 ? 3 : Math.min(value.age + 1, 12)) ||
-              !Number.isInteger(value.mastered) || !Number.isInteger(value.total) ||
-              value.mastered < 0 || value.total < value.mastered ||
-              !Number.isInteger(value.level_mastered) || !Number.isInteger(value.level_required) ||
-              !Number.isInteger(value.level_remaining) || value.level_mastered < 0 ||
-              value.level_required < value.level_mastered || value.level_remaining < 0 ||
-              !Number.isFinite(value.level_progress) || value.level_progress < 0 || value.level_progress > 1) return;
-          const status = document.getElementById('growth-status');
-          status.dataset.snapshot = JSON.stringify(value);
-          const age = value.age === 0 ? 'Baby' : `Age ${value.age === 12 ? '12+' : value.age}`;
-          const learningAge = value.learning_age === 12 ? '12+' : value.learning_age;
-          const message = `Lv${value.level}. Pip: ${age}. ` +
-            (value.level_completed ? 'Maximum level reached. ' :
-              `${value.level_mastered} of ${value.level_required} new words toward Lv${value.level + 1}. `) +
-            `Age ${learningAge} vocabulary: ${value.mastered} of ${value.total} words mastered.` +
-            (value.completed ? ' All age stages completed!' : '') +
-            (value.ready === false ? ' Learning progress could not be loaded. Retry before you play.' :
-              value.save_ok === false ? ' Learning progress is waiting to be saved. Please retry.' : '');
-          if (status.textContent !== message) status.textContent = message;
-          const progress = document.getElementById('learning-progress');
-          progress.setAttribute('aria-valuenow', String(Math.round(value.level_progress * 100)));
-          progress.setAttribute('aria-valuetext', message);
-        },
-        medalProgress() {
-          try { return localStorage.getItem('wordBuddies.medalProgress'); }
-          catch { return false; }
-        },
-        saveMedalProgress(text) {
-          try { localStorage.setItem('wordBuddies.medalProgress', text); return true; }
-          catch { return false; }
+        attachAudioContext(ctx) { audioContext = ctx; },
+        ready(cb) {
+          if (failed) return;
+          revealGame = cb;
+          progress.value = 1;
+          percent.textContent = '100%';
+          message.textContent = 'Sanctum Awakened';
+          downloadStatus.textContent = '3-Act Spire · 8 Evolutions · 6 Color Totems';
+          status.dataset.state = 'ready';
+          enterButton.disabled = false;
         },
         fail,
-        announce(text) {
-          document.getElementById('game-status').textContent = text;
+        loadSanctumMeta() {
+          try { return localStorage.getItem('sanctumOfRunes.meta.v1') || ''; } catch { return ''; }
         },
-        chestProgress(percent, phase = 'holding') {
-          const progress = document.getElementById('chest-progress');
-          progress.hidden = percent < 0;
-          const value = Math.max(0, Math.min(100, Math.floor(Number(percent) || 0)));
-          progress.setAttribute('aria-valuenow', String(value));
-          const status = { holding: 'Hold to begin', gathering: 'Gathering', building: 'Building tension',
-            anticipation: 'Get ready!', release: 'Opening!' }[String(phase)] || 'Hold to begin';
-          progress.setAttribute('data-phase', String(phase));
-          progress.setAttribute('aria-valuetext', phase === 'release' ? 'Opening!' : `${status}. ${value}%`);
+        saveSanctumMeta(text) {
+          try { localStorage.setItem('sanctumOfRunes.meta.v1', String(text)); return true; } catch { return false; }
         },
-        chestCue(theme, cue, step) {
-          window.dispatchEvent(new CustomEvent('wordbuddies:chest-cue', {
-            detail: { theme: String(theme), cue: String(cue), step: Number(step) || 0, at: performance.now() }
-          }));
+        sanctumStatus(text) {
+          document.getElementById('game-status').dataset.sanctum = String(text);
         },
-        selectionStatus(text) {
-          document.getElementById('selection-status').textContent = text;
-        },
-        audioStatus(text) {
-          document.getElementById('audio-status').textContent = text;
-        },
-        background(color, accent = '#438363', light = '#d7efc7', theme = 'spring') {
-          nativeThemePresentation = { color, theme };
-          document.body.style.backgroundColor = color;
-          container.style.setProperty('--voice-accent', accent);
-          container.style.setProperty('--voice-light', light);
-          // Keep the loading screen's palette until entry, then restore the
-          // latest native learning theme even when it arrived before readiness.
-          if (entered) {
-            document.querySelector('meta[name="theme-color"]').content = color;
-            setPipTheme(theme);
-          }
-        },
-        observe(onHidden, onMotion, onVisible, onInputCanceled, onPointerReleased) {
-          const inputGeometry = () => {
-            const bounds = canvas.getBoundingClientRect();
-            const viewport = window.visualViewport;
-            return [bounds.left, bounds.top, bounds.width, bounds.height,
-              window.innerWidth, window.innerHeight, window.devicePixelRatio || 1,
-              viewport?.width, viewport?.height, viewport?.scale];
-          };
-          let previousGeometry = inputGeometry();
-          const cancelResizedInput = () => {
-            const current = inputGeometry();
-            const changed = current.some((value, index) => value !== previousGeometry[index]);
-            previousGeometry = current;
-            if (changed) onInputCanceled();
-          };
-          for (const type of ['mousedown', 'touchstart']) {
-            window.addEventListener(type, event => {
-              if (event.isTrusted) cancelResizedInput();
-            }, { capture: true });
-          }
-          window.addEventListener('resize', cancelResizedInput);
-          if (window.visualViewport) window.visualViewport.addEventListener('resize', cancelResizedInput);
-          new ResizeObserver(cancelResizedInput).observe(canvas);
-          window.addEventListener('touchend', event => {
-            if (event.isTrusted) {
-              cancelResizedInput();
-              for (const touch of event.changedTouches) onPointerReleased(touch.identifier | 0, true);
-            }
-          }, { capture: true });
-          window.addEventListener('mouseup', event => {
-            if (event.isTrusted && event.button === 0) {
-              cancelResizedInput();
-              onPointerReleased(-1, false);
-            }
-          }, { capture: true });
-          for (const type of ['touchcancel', 'pointercancel']) {
-            canvas.addEventListener(type, () => onInputCanceled(), { capture: true });
-          }
-          window.addEventListener('blur', () => onInputCanceled());
-          document.addEventListener('visibilitychange', () => {
-            if (document.hidden) onHidden();
-            else onVisible();
-          });
-          window.addEventListener('pagehide', () => onHidden());
-          window.addEventListener('pageshow', () => { if (!document.hidden) onVisible(); });
-          motion.addEventListener('change', (event) => onMotion(event.matches));
+        observeSanctum(onHidden, onMotion, onVisible) {
+          document.addEventListener('visibilitychange', () => document.hidden ? onHidden() : onVisible());
+          motion.addEventListener('change', e => onMotion(e.matches));
           onMotion(motion.matches);
-          if (document.hidden) onHidden();
         }
       });
 
       function resize() {
-        const bounds = container.getBoundingClientRect();
-        const ratio = window.devicePixelRatio || 1;
-        const width = Math.max(1, Math.round(bounds.width * ratio));
-        const height = Math.max(1, Math.round(bounds.height * ratio));
-        if (canvas.width !== width) canvas.width = width;
-        if (canvas.height !== height) canvas.height = height;
+        const b = container.getBoundingClientRect();
+        const r = window.devicePixelRatio || 1;
+        canvas.width = Math.max(1, Math.round(b.width * r));
+        canvas.height = Math.max(1, Math.round(b.height * r));
       }
       new ResizeObserver(resize).observe(container);
       window.addEventListener('resize', resize);
-      if (window.visualViewport) window.visualViewport.addEventListener('resize', resize);
       resize();
-      retry.addEventListener('click', event => {
-        if (retry.disabled || retry.hidden) return;
-        retry.disabled = true;
-        void interfaceClickSound.play(event.isTrusted).then(() => window.location.reload());
-      });
-      canvas.addEventListener('webglcontextlost', event => {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        fail('The graphics stopped. Try again to reload the game. Your saved rewards are kept.');
-        engine?.requestQuit();
-      });
 
       const config = $GODOT_CONFIG;
-      function startEngine() {
-        if (typeof Engine !== 'function') {
-          startupFailure(new Error('The engine could not be downloaded. Please try again.'));
-          return;
-        }
+      document.addEventListener('DOMContentLoaded', () => {
+        if (typeof Engine !== 'function') { fail('Engine failed to download.'); return; }
         if (!window.AudioContext && !window.webkitAudioContext) {
           config.args = [...(config.args || []), '--audio-driver', 'Dummy'];
         }
-        const missing = Engine.getMissingFeatures({ threads: false });
-        if (missing.length) {
-          fail('This browser cannot run the game: ' + missing.join(', ') + '. Please use a browser with WebGL 2 support.');
-          return;
-        }
-        if (typeof OffscreenCanvas === 'undefined') {
-          const context = canvas.getContext('webgl2', {
-            alpha: false, antialias: true, depth: true, stencil: false, preserveDrawingBuffer: true
-          });
-          if (!context) {
-            startupFailure(new Error('A WebGL 2 drawing surface could not be created.'));
-            return;
-          }
-        }
         engine = new Engine({
           ...config,
-          onExit(code) {
-            const detail = 'The engine exited with code ' + code + '. Please try again.';
-            if (document.body.dataset.engineReady === 'true') fail('The game stopped. ' + detail);
-            else startupFailure(new Error(detail));
-          }
+          onExit(code) { fail('Engine exited with code ' + code); }
         });
-        if (typeof engine.start === 'function') {
-          const startRuntime = engine.start.bind(engine);
-          engine.start = async (...args) => {
-            await startupProgress.prepareRuntime();
-            return startRuntime(...args);
-          };
-        }
-        window.addEventListener('unhandledrejection', onEngineFailure);
         Promise.all([
           Engine.load(config.executable, config.fileSizes[config.executable + '.wasm']),
           engine.startGame({
             canvas,
             onProgress(current, total) {
-              startupProgress.update(current, total);
+              if (total > 0) {
+                const ratio = Math.min(0.98, current / total);
+                progress.value = ratio;
+                percent.textContent = Math.floor(ratio * 100) + '%';
+                downloadStatus.textContent = `${(current / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB`;
+              }
             }
           })
-        ]).catch(startupFailure);
-      }
-      document.addEventListener('DOMContentLoaded', () => {
-        try { startEngine(); }
-        catch (error) { startupFailure(error); }
+        ]).catch(e => fail('Startup error: ' + (e?.message || e)));
       }, { once: true });
     })();
   </script>

@@ -1,0 +1,529 @@
+extends RefCounted
+## Pure headless Montezuma-4-inspired Match-3 Engine (7x7 board).
+## Supports:
+## - 6 elemental rune gems with hero-weighted spawning
+## - Guaranteed playable board (zero initial auto-matches, auto-reshuffle on deadlock)
+## - Special Gems: Lightning (4-match clears row/col), Rune Bomb (L/T clears 3x3), Prism (5-match clears whole color)
+## - Enemy board hazards: Stone Lock (unlocks on adjacent match) and Cursed Gem (hurts hero if matched, purified by Pearl/Totem)
+## - Consecutive same-color matching triggers Color Totems (Montezuma 4 signature!)
+## - Cascade chain tracking + Frenzy charge calculation.
+
+const ROWS := 7
+const COLS := 7
+
+enum Special { NONE = 0, LIGHTNING = 1, BOMB = 2, PRISM = 3 }
+
+var rng := RandomNumberGenerator.new()
+var grid: Array = [] # [row][col] -> Dictionary {id, color, special, locked, cursed}
+var _next_tile_id: int = 1
+var gem_weights: Array[float] = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+var last_matched_color: int = -1
+var double_prism_relic: bool = false
+
+
+func setup(seed_value: int = 0, weights: Array = []) -> void:
+	rng.seed = seed_value if seed_value != 0 else int(Time.get_ticks_usec())
+	gem_weights = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+	for i in range(mini(6, weights.size())):
+		gem_weights[i] = maxf(0.2, float(weights[i]))
+	last_matched_color = -1
+	_build_clean_board()
+
+
+func _new_cell(color: int, special: int = Special.NONE) -> Dictionary:
+	var cid := _next_tile_id
+	_next_tile_id += 1
+	return {
+		"id": cid,
+		"color": color,
+		"special": special,
+		"locked": false,
+		"cursed": false
+	}
+
+
+func _pick_weighted_color(forbidden: Array[int] = []) -> int:
+	var total := 0.0
+	for c in range(6):
+		if c not in forbidden:
+			total += gem_weights[c]
+	if total <= 0.0:
+		return rng.randi_range(0, 5)
+	var roll := rng.randf() * total
+	var acc := 0.0
+	for c in range(6):
+		if c in forbidden:
+			continue
+		acc += gem_weights[c]
+		if roll <= acc:
+			return c
+	return 0
+
+
+func _build_clean_board() -> void:
+	grid.clear()
+	for r in range(ROWS):
+		var row: Array = []
+		for c in range(COLS):
+			var forbidden: Array[int] = []
+			if c >= 2 and row[c - 1].color == row[c - 2].color:
+				forbidden.append(int(row[c - 1].color))
+			if r >= 2 and grid[r - 1][c].color == grid[r - 2][c].color:
+				forbidden.append(int(grid[r - 1][c].color))
+			row.append(_new_cell(_pick_weighted_color(forbidden)))
+		grid.append(row)
+	if not has_valid_move():
+		reshuffle()
+
+
+func cell_at(r: int, c: int) -> Dictionary:
+	if r < 0 or r >= ROWS or c < 0 or c >= COLS:
+		return {}
+	return grid[r][c]
+
+
+func are_adjacent(a: Vector2i, b: Vector2i) -> bool:
+	return absi(a.x - b.x) + absi(a.y - b.y) == 1
+
+
+func can_swap(a: Vector2i, b: Vector2i) -> bool:
+	if not are_adjacent(a, b):
+		return false
+	if a.x < 0 or a.x >= ROWS or a.y < 0 or a.y >= COLS:
+		return false
+	if b.x < 0 or b.x >= ROWS or b.y < 0 or b.y >= COLS:
+		return false
+	var ca: Dictionary = grid[a.x][a.y]
+	var cb: Dictionary = grid[b.x][b.y]
+	if ca.is_empty() or cb.is_empty() or ca.locked or cb.locked:
+		return false
+	if int(ca.special) == Special.PRISM or int(cb.special) == Special.PRISM:
+		return true
+	if int(ca.special) != Special.NONE and int(cb.special) != Special.NONE:
+		return true
+	_swap_cells(a, b)
+	var valid := not _find_match_groups().is_empty()
+	_swap_cells(a, b)
+	return valid
+
+
+func _swap_cells(a: Vector2i, b: Vector2i) -> void:
+	var tmp = grid[a.x][a.y]
+	grid[a.x][a.y] = grid[b.x][b.y]
+	grid[b.x][b.y] = tmp
+
+
+func has_valid_move() -> bool:
+	for r in range(ROWS):
+		for c in range(COLS):
+			if c + 1 < COLS and can_swap(Vector2i(r, c), Vector2i(r, c + 1)):
+				return true
+			if r + 1 < ROWS and can_swap(Vector2i(r, c), Vector2i(r + 1, c)):
+				return true
+	return false
+
+
+func find_hint_move() -> Array[Vector2i]:
+	for r in range(ROWS):
+		for c in range(COLS):
+			if c + 1 < COLS and can_swap(Vector2i(r, c), Vector2i(r, c + 1)):
+				return [Vector2i(r, c), Vector2i(r, c + 1)]
+			if r + 1 < ROWS and can_swap(Vector2i(r, c), Vector2i(r + 1, c)):
+				return [Vector2i(r, c), Vector2i(r + 1, c)]
+	return []
+
+
+func reshuffle() -> void:
+	for attempt in range(25):
+		var colors: Array[int] = []
+		for r in range(ROWS):
+			for c in range(COLS):
+				if not grid[r][c].locked:
+					colors.append(int(grid[r][c].color))
+		for i in range(colors.size() - 1, 0, -1):
+			var j := rng.randi_range(0, i)
+			var tmp := colors[i]
+			colors[i] = colors[j]
+			colors[j] = tmp
+		var idx := 0
+		for r in range(ROWS):
+			for c in range(COLS):
+				if not grid[r][c].locked:
+					grid[r][c].color = colors[idx]
+					idx += 1
+		if _find_match_groups().is_empty() and has_valid_move():
+			return
+	_build_clean_board()
+
+
+func execute_swap(a: Vector2i, b: Vector2i) -> Dictionary:
+	if not can_swap(a, b):
+		return {"valid": false}
+	var ca: Dictionary = grid[a.x][a.y]
+	var cb: Dictionary = grid[b.x][b.y]
+	var prism_combo: bool = int(ca.special) == Special.PRISM or int(cb.special) == Special.PRISM
+	var dual_special: bool = int(ca.special) != Special.NONE and int(cb.special) != Special.NONE
+	_swap_cells(a, b)
+
+	var result := {
+		"valid": true,
+		"cascades": 0,
+		"total_cleared": 0,
+		"color_counts": [0, 0, 0, 0, 0, 0],
+		"specials_created": 0,
+		"specials_detonated": 0,
+		"totems_triggered": [], # Array of color ints
+		"cursed_matched": 0,
+		"locks_broken": 0,
+		"max_group_size": 0,
+		"waves": [], # Visual replay waves: Array of {cleared: Array[Vector2i], spawned_specials: Array, color: int, wave_index: int}
+		"reshuffled": false
+	}
+
+	var first_wave_forced: Dictionary = {} # pos -> true
+	if prism_combo:
+		var target_color: int = int(cb.color) if int(ca.special) == Special.PRISM else int(ca.color)
+		first_wave_forced[a] = true
+		first_wave_forced[b] = true
+		if int(ca.special) == Special.PRISM and int(cb.special) == Special.PRISM:
+			# Double Prism: obliterate entire board!
+			for r in range(ROWS):
+				for c in range(COLS):
+					first_wave_forced[Vector2i(r, c)] = true
+		else:
+			for r in range(ROWS):
+				for c in range(COLS):
+					if int(grid[r][c].color) == target_color:
+						first_wave_forced[Vector2i(r, c)] = true
+		result.specials_detonated += 1
+	elif dual_special:
+		# Detonate 5x5 + cross around b!
+		for dr in range(-2, 3):
+			for dc in range(-2, 3):
+				var nr := b.x + dr
+				var nc := b.y + dc
+				if nr >= 0 and nr < ROWS and nc >= 0 and nc < COLS:
+					first_wave_forced[Vector2i(nr, nc)] = true
+		for i in range(COLS):
+			first_wave_forced[Vector2i(b.x, i)] = true
+		for i in range(ROWS):
+			first_wave_forced[Vector2i(i, b.y)] = true
+		result.specials_detonated += 2
+
+	var wave_index := 0
+	var primary_swap_pos := b
+	while true:
+		var groups: Array = _find_match_groups()
+		if groups.is_empty() and first_wave_forced.is_empty():
+			break
+		wave_index += 1
+		result.cascades = wave_index
+		var to_clear: Dictionary = first_wave_forced.duplicate()
+		first_wave_forced.clear()
+		var spawn_specials: Array = []
+		var wave_colors: Dictionary = {}
+
+		for group: Dictionary in groups:
+			var gcells: Array = group.cells
+			var gcolor: int = int(group.color)
+			wave_colors[gcolor] = true
+			if gcells.size() > int(result.max_group_size):
+				result.max_group_size = gcells.size()
+			for pos: Vector2i in gcells:
+				to_clear[pos] = true
+			# Determine special gem creation (Montezuma 4 rules)
+			var anchor: Vector2i = primary_swap_pos if gcells.has(primary_swap_pos) else (a if gcells.has(a) else gcells[0])
+			if gcells.size() >= 5 and bool(group.straight):
+				spawn_specials.append({"pos": anchor, "color": gcolor, "special": Special.PRISM})
+				if double_prism_relic and gcells.size() > 1:
+					spawn_specials.append({"pos": gcells[1], "color": gcolor, "special": Special.PRISM})
+			elif gcells.size() >= 5 or bool(group.is_lt):
+				spawn_specials.append({"pos": anchor, "color": gcolor, "special": Special.BOMB})
+			elif gcells.size() == 4:
+				spawn_specials.append({"pos": anchor, "color": gcolor, "special": Special.LIGHTNING})
+
+		# Check Montezuma-4 Double-Match Totem trigger on wave 1 (and cascades!)
+		for gcolor_key in wave_colors.keys():
+			var gc := int(gcolor_key)
+			if gc == last_matched_color and not result.totems_triggered.has(gc):
+				result.totems_triggered.append(gc)
+				last_matched_color = -1
+			else:
+				last_matched_color = gc
+
+		# Propagate special gem chain detonations!
+		var queue: Array[Vector2i] = []
+		for pos in to_clear.keys():
+			queue.append(pos)
+		var processed_specials: Dictionary = {}
+		while not queue.is_empty():
+			var p: Vector2i = queue.pop_front()
+			var cell: Dictionary = grid[p.x][p.y]
+			if cell.is_empty():
+				continue
+			var sp: int = int(cell.special)
+			if sp == Special.NONE or processed_specials.has(p):
+				continue
+			processed_specials[p] = true
+			result.specials_detonated += 1
+			if sp == Special.LIGHTNING:
+				for c in range(COLS):
+					var np := Vector2i(p.x, c)
+					if not to_clear.has(np):
+						to_clear[np] = true
+						queue.append(np)
+				for r in range(ROWS):
+					var np := Vector2i(r, p.y)
+					if not to_clear.has(np):
+						to_clear[np] = true
+						queue.append(np)
+			elif sp == Special.BOMB:
+				for dr in range(-1, 2):
+					for dc in range(-1, 2):
+						var nr := p.x + dr
+						var nc := p.y + dc
+						if nr >= 0 and nr < ROWS and nc >= 0 and nc < COLS:
+							var np := Vector2i(nr, nc)
+							if not to_clear.has(np):
+								to_clear[np] = true
+								queue.append(np)
+			elif sp == Special.PRISM:
+				var tc := int(cell.color)
+				for r in range(ROWS):
+					for c in range(COLS):
+						if int(grid[r][c].color) == tc:
+							var np := Vector2i(r, c)
+							if not to_clear.has(np):
+								to_clear[np] = true
+								queue.append(np)
+
+		# Break adjacent stone locks & tally cleared colors/curses
+		var wave_cleared_list: Array = []
+		var dominant_color := 0
+		var max_c := -1
+		var wave_color_tally := [0, 0, 0, 0, 0, 0]
+		for pos in to_clear.keys():
+			var cell: Dictionary = grid[pos.x][pos.y]
+			if cell.is_empty():
+				continue
+			if cell.locked:
+				cell.locked = false
+				result.locks_broken += 1
+				continue
+			var col := int(cell.color)
+			result.color_counts[col] = int(result.color_counts[col]) + 1
+			wave_color_tally[col] += 1
+			if wave_color_tally[col] > max_c:
+				max_c = wave_color_tally[col]
+				dominant_color = col
+			if cell.cursed:
+				result.cursed_matched += 1
+			result.total_cleared += 1
+			wave_cleared_list.append({"pos": pos, "color": col, "special": int(cell.special)})
+			# Unlock adjacent locked cells
+			for dir in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var np: Vector2i = pos + dir
+				if np.x >= 0 and np.x < ROWS and np.y >= 0 and np.y < COLS:
+					if not grid[np.x][np.y].is_empty() and grid[np.x][np.y].locked:
+						grid[np.x][np.y].locked = false
+						result.locks_broken += 1
+			grid[pos.x][pos.y] = {}
+
+		# Place newly forged special gems
+		for sp_item: Dictionary in spawn_specials:
+			var p: Vector2i = sp_item.pos
+			grid[p.x][p.y] = _new_cell(int(sp_item.color), int(sp_item.special))
+			result.specials_created += 1
+
+		result.waves.append({
+			"wave_index": wave_index,
+			"cleared": wave_cleared_list,
+			"spawned_specials": spawn_specials,
+			"dominant_color": dominant_color
+		})
+
+		_apply_gravity_and_refill()
+		if wave_index >= 14:
+			break
+
+	if not has_valid_move():
+		reshuffle()
+		result.reshuffled = true
+	return result
+
+
+func _find_match_groups() -> Array:
+	var h_runs: Array = []
+	var v_runs: Array = []
+	# Horizontal runs
+	for r in range(ROWS):
+		var c := 0
+		while c < COLS:
+			var cell: Dictionary = grid[r][c]
+			if cell.is_empty():
+				c += 1
+				continue
+			var col := int(cell.color)
+			var run: Array[Vector2i] = [Vector2i(r, c)]
+			var nc := c + 1
+			while nc < COLS and not grid[r][nc].is_empty() and int(grid[r][nc].color) == col:
+				run.append(Vector2i(r, nc))
+				nc += 1
+			if run.size() >= 3:
+				h_runs.append({"color": col, "cells": run, "straight": true})
+			c = nc
+	# Vertical runs
+	for c in range(COLS):
+		var r := 0
+		while r < ROWS:
+			var cell: Dictionary = grid[r][c]
+			if cell.is_empty():
+				r += 1
+				continue
+			var col := int(cell.color)
+			var run: Array[Vector2i] = [Vector2i(r, c)]
+			var nr := r + 1
+			while nr < ROWS and not grid[nr][c].is_empty() and int(grid[nr][c].color) == col:
+				run.append(Vector2i(nr, c))
+				nr += 1
+			if run.size() >= 3:
+				v_runs.append({"color": col, "cells": run, "straight": true})
+			r = nr
+
+	# Merge intersecting same-color runs (L / T / Cross shapes)
+	var all_runs: Array = h_runs + v_runs
+	var merged: Array = []
+	var used: Array[bool] = []
+	used.resize(all_runs.size())
+	used.fill(false)
+
+	for i in range(all_runs.size()):
+		if used[i]:
+			continue
+		used[i] = true
+		var col: int = int(all_runs[i].color)
+		var cell_map: Dictionary = {}
+		for p: Vector2i in all_runs[i].cells:
+			cell_map[p] = true
+		var is_lt := false
+		var straight := true
+		var changed := true
+		while changed:
+			changed = false
+			for j in range(all_runs.size()):
+				if used[j] or int(all_runs[j].color) != col:
+					continue
+				var overlaps := false
+				for p: Vector2i in all_runs[j].cells:
+					if cell_map.has(p):
+						overlaps = true
+						break
+				if overlaps:
+					used[j] = true
+					is_lt = true
+					straight = false
+					for p: Vector2i in all_runs[j].cells:
+						cell_map[p] = true
+					changed = true
+		var final_cells: Array[Vector2i] = []
+		for p in cell_map.keys():
+			final_cells.append(p)
+		merged.append({"color": col, "cells": final_cells, "is_lt": is_lt, "straight": straight})
+	return merged
+
+
+func _apply_gravity_and_refill() -> void:
+	for c in range(COLS):
+		var write_r := ROWS - 1
+		for r in range(ROWS - 1, -1, -1):
+			if not grid[r][c].is_empty():
+				if write_r != r:
+					grid[write_r][c] = grid[r][c]
+					grid[r][c] = {}
+				write_r -= 1
+		for r in range(write_r, -1, -1):
+			grid[r][c] = _new_cell(_pick_weighted_color())
+
+
+func apply_enemy_locks(count: int) -> int:
+	var candidates: Array[Vector2i] = []
+	for r in range(ROWS):
+		for c in range(COLS):
+			var cell: Dictionary = grid[r][c]
+			if not cell.is_empty() and not cell.locked and int(cell.special) == Special.NONE:
+				candidates.append(Vector2i(r, c))
+	var applied := 0
+	for _i in range(mini(count, candidates.size())):
+		var idx := rng.randi_range(0, candidates.size() - 1)
+		var p := candidates[idx]
+		candidates.remove_at(idx)
+		grid[p.x][p.y].locked = true
+		applied += 1
+	if not has_valid_move():
+		reshuffle()
+	return applied
+
+
+func apply_enemy_curses(count: int) -> int:
+	var candidates: Array[Vector2i] = []
+	for r in range(ROWS):
+		for c in range(COLS):
+			var cell: Dictionary = grid[r][c]
+			if not cell.is_empty() and not cell.cursed and not cell.locked and int(cell.special) == Special.NONE:
+				candidates.append(Vector2i(r, c))
+	var applied := 0
+	for _i in range(mini(count, candidates.size())):
+		var idx := rng.randi_range(0, candidates.size() - 1)
+		var p := candidates[idx]
+		candidates.remove_at(idx)
+		grid[p.x][p.y].cursed = true
+		applied += 1
+	return applied
+
+
+func purify_board() -> int:
+	var purified := 0
+	for r in range(ROWS):
+		for c in range(COLS):
+			var cell: Dictionary = grid[r][c]
+			if cell.is_empty():
+				continue
+			if cell.locked:
+				cell.locked = false
+				purified += 1
+			if cell.cursed:
+				cell.cursed = false
+				purified += 1
+	return purified
+
+
+func spawn_special_gems(special_type: int, count: int) -> Array[Vector2i]:
+	var spawned: Array[Vector2i] = []
+	var candidates: Array[Vector2i] = []
+	for r in range(ROWS):
+		for c in range(COLS):
+			var cell: Dictionary = grid[r][c]
+			if not cell.is_empty() and not cell.locked and int(cell.special) == Special.NONE:
+				candidates.append(Vector2i(r, c))
+	for _i in range(mini(count, candidates.size())):
+		var idx := rng.randi_range(0, candidates.size() - 1)
+		var p := candidates[idx]
+		candidates.remove_at(idx)
+		grid[p.x][p.y].special = special_type
+		spawned.append(p)
+	return spawned
+
+
+func detonate_color(color: int, max_cells: int = 8) -> int:
+	var cleared := 0
+	for r in range(ROWS):
+		for c in range(COLS):
+			if cleared >= max_cells:
+				break
+			var cell: Dictionary = grid[r][c]
+			if not cell.is_empty() and int(cell.color) == color and not cell.locked:
+				grid[r][c] = {}
+				cleared += 1
+	if cleared > 0:
+		_apply_gravity_and_refill()
+	return cleared

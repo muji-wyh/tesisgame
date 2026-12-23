@@ -72,6 +72,10 @@ function inlineMascot(html) {
     const { bytes } = require('./ui-click-audio.cjs').readUiClickAudio(root);
     html = html.replaceAll('$UI_CLICK_URI', `data:audio/wav;base64,${bytes.toString('base64')}`);
   }
+  if (html.includes('$SANCTUM_COVER_URI')) {
+    const bytes = fs.readFileSync(path.join(root, 'assets', 'sanctum', 'art', 'backdrops', 'cover_sanctum_keyart.webp'));
+    html = html.replaceAll('$SANCTUM_COVER_URI', `data:image/webp;base64,${bytes.toString('base64')}`);
+  }
   for (const [token, filename] of [['$INTERFACE_BODY_FONT_URI', 'Nunito-600.ttf'], ['$INTERFACE_HEADING_FONT_URI', 'Nunito-800.ttf']]) {
     if (!html.includes(token)) continue;
     const font = ttfToWoff(fs.readFileSync(path.join(root, 'assets', 'fonts', filename)));
@@ -81,6 +85,10 @@ function inlineMascot(html) {
     const sounds = ['duck_double_01_bouncy.wav', 'duck_double_03_derpy.wav', 'duck_quack_innocent_deep_short_04.wav']
       .map(filename => `data:audio/wav;base64,${fs.readFileSync(path.join(root, 'assets', 'audio', 'pip', filename)).toString('base64')}`);
     html = html.replaceAll('$PIP_SOUNDS_JSON', JSON.stringify(sounds));
+  }
+  if (html.includes('$SANCTUM_COVER_URI')) {
+    const bytes = fs.readFileSync(path.join(root, 'assets', 'sanctum', 'art', 'backdrops', 'cover_sanctum_keyart.webp'));
+    html = html.replaceAll('$SANCTUM_COVER_URI', `data:image/webp;base64,${bytes.toString('base64')}`);
   }
   for (const [token, filename] of [
     ['$LAUNCH_COTTAGE_URI', 'cottage.webp'],

@@ -1,0 +1,1197 @@
+extends Control
+## Main Coordinator for Sanctum of Runes (Hades II Dark-Mythic Match-3 Roguelite).
+## Screens:
+## 1. SANCTUM HUB (Main Lobby: Hero Select, Ascension Select, Launch Run, Montezuma-4 Totem/Building Upgrades, Codex Unlocks)
+## 2. SPIRE MAP (Act I-III Branching Exploration Map + Build Drawer)
+## 3. COMBAT ARENA (Top: StS2 Tactical Stage | Middle: XP + Frenzy + Totem Lamps | Bottom: Montezuma-4 7x7 Match-3 Board)
+## 4. OVERLAY MODALS (Vampire Survivors 3-Choice Level-Up Draft w/ Reroll+Banish, Evolution Treasure Chest, Event, Shrine, Shop, Victory/Defeat)
+
+const Catalog = preload("res://scripts/sanctum/core/sanctum_catalog.gd")
+const MetaStore = preload("res://scripts/sanctum/core/meta_store.gd")
+const RunState = preload("res://scripts/sanctum/core/run_state.gd")
+const SpireMap = preload("res://scripts/sanctum/core/spire_map.gd")
+const Hades = preload("res://scripts/sanctum/ui/hades_theme.gd")
+const SanctumAudio = preload("res://scripts/sanctum/ui/sanctum_audio.gd")
+const BoardView = preload("res://scripts/sanctum/ui/match3_board_view.gd")
+const ArenaView = preload("res://scripts/sanctum/ui/battle_arena_view.gd")
+const MapView = preload("res://scripts/sanctum/ui/spire_map_view.gd")
+
+var meta := MetaStore.new()
+var run := RunState.new()
+var audio: SanctumAudio
+var _host: JavaScriptObject
+var _ready_cb: JavaScriptObject
+var _hidden_cb: JavaScriptObject
+var _visible_cb: JavaScriptObject
+var _motion_cb: JavaScriptObject
+var reduced_motion: bool = false
+var current_screen: String = "hub" # hub | map | combat
+
+# Root containers
+var _bg: ColorRect
+var _hub_root: Control
+var _map_root: Control
+var _combat_root: Control
+var _modal_root: Control
+var _modal_card: PanelContainer
+var _modal_vbox: VBoxContainer
+
+# Hub widgets
+var _hub_shards_lbl: Label
+var _hub_sound_btn: Button
+var _hub_tab: String = "play" # play | sanctum | codex
+var _hub_content: VBoxContainer
+var _hub_tab_btns: Dictionary = {}
+var _hub_start_btn: Button
+
+# Map widgets
+var _map_header_lbl: Label
+var _map_stats_lbl: Label
+var _map_view: MapView
+var _map_build_lbl: Label
+
+# Combat widgets
+var _combat_top_lbl: Label
+var _combat_sound_btn: Button
+var _arena_view: ArenaView
+var _xp_bar: ProgressBar
+var _xp_lbl: Label
+var _frenzy_bar: ProgressBar
+var _frenzy_lbl: Label
+var _totem_lamps_box: HBoxContainer
+var _totem_lamps: Array[PanelContainer] = []
+var _board_view: BoardView
+var _build_summary_lbl: Label
+var _combat_side_panel: PanelContainer
+var _combat_side_vbox: VBoxContainer
+var _combat_body: HBoxContainer
+var _combat_center: VBoxContainer
+
+var _active_draft_choices: Array[Dictionary] = []
+var _active_shop_stock: Array[Dictionary] = []
+var _active_event: Dictionary = {}
+var _pending_after_modal: String = "" # "" | "combat_victory" | "map"
+
+
+func _ready() -> void:
+	get_window().title = Catalog.GAME_TITLE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_connect_browser()
+	meta.configure("user://sanctum-meta-v1.cfg", _host)
+
+	audio = SanctumAudio.new()
+	add_child(audio)
+	audio.set_muted(meta.is_muted())
+
+	_bg = ColorRect.new()
+	_bg.color = Hades.BG_OBSIDIAN
+	_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_bg)
+
+	_hub_root = Control.new()
+	_map_root = Control.new()
+	_combat_root = Control.new()
+	_modal_root = Control.new()
+	_modal_card = PanelContainer.new()
+	_modal_vbox = VBoxContainer.new()
+	_hub_content = VBoxContainer.new()
+	_xp_bar = ProgressBar.new()
+	_frenzy_bar = ProgressBar.new()
+	_totem_lamps_box = HBoxContainer.new()
+	_combat_side_panel = PanelContainer.new()
+	_combat_side_vbox = VBoxContainer.new()
+	_combat_body = HBoxContainer.new()
+	_combat_center = VBoxContainer.new()
+
+	_build_hub_ui()
+	_build_map_ui()
+	_build_combat_ui()
+	_build_modal_ui()
+
+	resized.connect(_on_resized)
+	_show_screen("hub")
+	_on_resized()
+
+	if _host != null:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		get_tree().paused = true
+		_ready_cb = JavaScriptBridge.create_callback(_on_web_enter)
+		_host.ready(_ready_cb)
+	_publish_state()
+
+
+func _connect_browser() -> void:
+	if not OS.has_feature("web"):
+		return
+	_host = JavaScriptBridge.get_interface("wordBuddiesHost")
+	if _host == null:
+		return
+	_hidden_cb = JavaScriptBridge.create_callback(func(_a: Array) -> void:
+		if audio != null and audio._bgm != null:
+			audio._bgm.stop())
+	_visible_cb = JavaScriptBridge.create_callback(func(_a: Array) -> void:
+		if audio != null and not audio.muted:
+			audio.start_bgm())
+	_motion_cb = JavaScriptBridge.create_callback(func(args: Array) -> void:
+		reduced_motion = bool(args[0]) if not args.is_empty() else false
+		if _board_view != null:
+			_board_view.reduced_motion = reduced_motion
+		if _arena_view != null:
+			_arena_view.reduced_motion = reduced_motion)
+	_host.observeSanctum(_hidden_cb, _motion_cb, _visible_cb)
+
+
+func _on_web_enter(_args: Array) -> void:
+	get_tree().paused = false
+	if audio != null and not audio.muted:
+		audio.start_bgm()
+	_publish_state()
+
+
+func _rect_arr(r: Rect2) -> Array[float]:
+	return [r.position.x, r.position.y, r.size.x, r.size.y]
+
+
+func _publish_state() -> void:
+	if _host == null:
+		return
+	var node_rects: Dictionary = {}
+	if current_screen == "map" and _map_view != null:
+		for nid: String in run.map_state.get("available_ids", []):
+			if _map_view._node_buttons.has(nid):
+				var b: Button = _map_view._node_buttons[nid]
+				if is_instance_valid(b):
+					node_rects[nid] = _rect_arr(b.get_global_rect())
+	var hint_cells: Array = []
+	var board_grid_rect: Array[float] = []
+	if current_screen == "combat" and _board_view != null and run.in_combat:
+		_board_view._compute_layout()
+		var gpos: Vector2 = _board_view.get_global_rect().position + _board_view._grid_rect.position
+		board_grid_rect = [gpos.x, gpos.y, _board_view._grid_rect.size.x, _board_view._grid_rect.size.y]
+		var hm: Array[Vector2i] = run.board.find_hint_move()
+		if hm.size() == 2:
+			hint_cells = [[hm[0].x, hm[0].y], [hm[1].x, hm[1].y]]
+	var payload := {
+		"screen": current_screen,
+		"modal_open": _modal_root.visible,
+		"shards": meta.star_shards,
+		"hero": run.hero_id if run.run_active else meta.selected_hero,
+		"act": run.act_index,
+		"hp": run.hp,
+		"max_hp": run.max_hp,
+		"ward": run.ward,
+		"gold": run.gold,
+		"level": run.level,
+		"frenzy_turns": run.frenzy_turns_left,
+		"total_matches": run.total_matches_in_battle,
+		"weapons": run.weapons,
+		"passives": run.passives,
+		"relics": run.relics,
+		"enemies": run.living_enemies().size(),
+		"in_combat": run.in_combat,
+		"combat_won": run.combat_won,
+		"run_defeated": run.run_defeated,
+		"run_victorious": run.run_victorious,
+		"start_rect": _rect_arr(_hub_start_btn.get_global_rect()) if is_instance_valid(_hub_start_btn) else [],
+		"available_nodes": run.map_state.get("available_ids", []) if not run.map_state.is_empty() else [],
+		"node_rects": node_rects,
+		"board_grid_rect": board_grid_rect,
+		"hint_cells": hint_cells
+	}
+	_host.sanctumStatus(JSON.stringify(payload))
+
+
+func _show_screen(screen_name: String) -> void:
+	current_screen = screen_name
+	_hub_root.visible = screen_name == "hub"
+	_map_root.visible = screen_name == "map"
+	_combat_root.visible = screen_name == "combat"
+	if screen_name == "hub":
+		_refresh_hub()
+	elif screen_name == "map":
+		_refresh_map()
+	elif screen_name == "combat":
+		_refresh_combat_ui()
+		_publish_state.call_deferred()
+	_publish_state()
+
+
+func _toggle_sound() -> void:
+	var next_muted := not audio.muted
+	audio.set_muted(next_muted)
+	meta.set_muted(next_muted)
+	if not next_muted:
+		audio.play_click()
+	_refresh_sound_buttons()
+
+
+func _refresh_sound_buttons() -> void:
+	var txt := "Muted" if audio.muted else "Sound"
+	if _hub_sound_btn != null:
+		_hub_sound_btn.text = txt
+	if _combat_sound_btn != null:
+		_combat_sound_btn.text = txt
+
+
+# ==============================================================================
+# 1. SANCTUM HUB (Main Lobby: Hero Select + Montezuma-4 Upgrades + StS2 Unlocks)
+# ==============================================================================
+
+func _build_hub_ui() -> void:
+	_hub_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_hub_root)
+
+	var bg_art := TextureRect.new()
+	bg_art.texture = load("res://assets/sanctum/art/backdrops/cover_sanctum_keyart.webp")
+	bg_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg_art.modulate = Color(0.55, 0.50, 0.68, 0.55)
+	bg_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hub_root.add_child(bg_art)
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for edge in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + edge, 14)
+	_hub_root.add_child(margin)
+
+	var root_v := VBoxContainer.new()
+	root_v.add_theme_constant_override("separation", 10)
+	margin.add_child(root_v)
+
+	# Top Bar
+	var top_bar := HBoxContainer.new()
+	top_bar.add_theme_constant_override("separation", 10)
+	root_v.add_child(top_bar)
+
+	var title_lbl := Hades.make_label("SANCTUM OF RUNES", 24, Hades.GOLD, true)
+	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_bar.add_child(title_lbl)
+
+	_hub_shards_lbl = Hades.make_label("✦ 35 Shards", 16, Hades.GOLD)
+	top_bar.add_child(_hub_shards_lbl)
+
+	_hub_sound_btn = Button.new()
+	_hub_sound_btn.name = "HubSoundBtn"
+	_hub_sound_btn.custom_minimum_size = Vector2(78, 42)
+	Hades.style_button(_hub_sound_btn, Hades.AZURE, false)
+	_hub_sound_btn.pressed.connect(_toggle_sound)
+	top_bar.add_child(_hub_sound_btn)
+
+	# Tab Navigation Bar
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	root_v.add_child(tabs)
+	for entry in [["play", "⚔ Descend"], ["sanctum", "❖ Sanctum & Totems"], ["codex", "♛ Unlocks & Codex"]]:
+		var tbtn := Button.new()
+		tbtn.name = "HubTab_" + str(entry[0])
+		tbtn.text = str(entry[1])
+		tbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tbtn.custom_minimum_size = Vector2(0, 44)
+		tbtn.pressed.connect(func() -> void:
+			audio.play_click()
+			_hub_tab = str(entry[0])
+			_refresh_hub())
+		tabs.add_child(tbtn)
+		_hub_tab_btns[str(entry[0])] = tbtn
+
+	# Scrollable Content Pane
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root_v.add_child(scroll)
+
+	_hub_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hub_content.add_theme_constant_override("separation", 12)
+	scroll.add_child(_hub_content)
+
+	# Sticky Bottom Primary Play CTA (always 1 tap away on both Desktop & Mobile!)
+	_hub_start_btn = Button.new()
+	_hub_start_btn.name = "StartRunButton"
+	_hub_start_btn.text = "⚔  BEGIN DESCENT — ACT I: ASHEN THRESHOLD"
+	_hub_start_btn.custom_minimum_size = Vector2(0, 54)
+	Hades.style_button(_hub_start_btn, Hades.CRIMSON, true)
+	_hub_start_btn.add_theme_font_size_override("font_size", 17)
+	_hub_start_btn.pressed.connect(func() -> void:
+		audio.play_level_up()
+		run.start_run(meta, meta.selected_hero, meta.selected_ascension)
+		_show_screen("map"))
+	root_v.add_child(_hub_start_btn)
+
+
+func _refresh_hub() -> void:
+	_hub_shards_lbl.text = "✦ %d Star Shards" % meta.star_shards
+	_refresh_sound_buttons()
+	for tid: String in _hub_tab_btns.keys():
+		var b: Button = _hub_tab_btns[tid]
+		Hades.style_button(b, Hades.GOLD if tid == _hub_tab else Hades.BORDER_BRONZE, tid == _hub_tab)
+
+	for child in _hub_content.get_children():
+		child.queue_free()
+
+	if _hub_tab == "play":
+		_populate_hub_play_tab()
+	elif _hub_tab == "sanctum":
+		_populate_hub_sanctum_tab()
+	else:
+		_populate_hub_codex_tab()
+
+
+func _populate_hub_play_tab() -> void:
+	var intro := Hades.make_label("Choose your Underworld Champion & enter the 3-Act Spire. Match-3 fuels Combat, XP evolves Super-Weapons.", 14, Hades.INK_MUTED)
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hub_content.add_child(intro)
+
+	var grid := GridContainer.new()
+	grid.columns = 2 if size.x >= 680.0 else 1
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hub_content.add_child(grid)
+
+	for h: Dictionary in Catalog.HEROES:
+		var hid := str(h.id)
+		var owned := meta.unlocked_heroes.has(hid)
+		var selected := meta.selected_hero == hid
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.add_theme_stylebox_override("panel", Hades.panel_box(Hades.BG_CARD_HI if selected else Hades.BG_CARD,
+			Hades.GOLD if selected else (Color(h.accent) if owned else Hades.BORDER_DIM), 12, 2))
+		grid.add_child(card)
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		card.add_child(row)
+
+		var portrait := TextureRect.new()
+		portrait.texture = load(str(h.portrait))
+		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		portrait.custom_minimum_size = Vector2(76, 76)
+		if not owned:
+			portrait.modulate = Color(0.35, 0.35, 0.45, 0.8)
+		row.add_child(portrait)
+
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 4)
+		row.add_child(col)
+
+		var nm := Hades.make_label(str(h.name), 16, Hades.GOLD if selected else Hades.INK_IVORY)
+		col.add_child(nm)
+		var sub := Hades.make_label("%s · %d HP · %s" % [str(h.title), int(h.hp) + meta.upgrade_level("hall_vitality") * 10, str(Catalog.weapon_by_id(str(h.starting_weapon)).name)], 12, Hades.INK_MUTED)
+		sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(sub)
+
+		var act_btn := Button.new()
+		act_btn.name = "HeroBtn_" + hid
+		act_btn.custom_minimum_size = Vector2(110, 38)
+		if selected:
+			act_btn.text = "SELECTED"
+			act_btn.disabled = true
+			Hades.style_button(act_btn, Hades.JADE, true)
+		elif owned:
+			act_btn.text = "Select"
+			Hades.style_button(act_btn, Color(h.accent), false)
+			act_btn.pressed.connect(func() -> void:
+				audio.play_click()
+				meta.select_hero(hid)
+				_refresh_hub())
+		else:
+			act_btn.text = "Unlock ✦%d" % int(h.unlock_cost)
+			act_btn.disabled = meta.star_shards < int(h.unlock_cost)
+			Hades.style_button(act_btn, Hades.GOLD, false)
+			act_btn.pressed.connect(func() -> void:
+				if meta.unlock_hero(hid):
+					audio.play_level_up()
+					meta.select_hero(hid)
+					_refresh_hub())
+		col.add_child(act_btn)
+
+	# Ascension selector (StS2)
+	var asc_row := HBoxContainer.new()
+	asc_row.add_theme_constant_override("separation", 10)
+	_hub_content.add_child(asc_row)
+	var asc_lbl := Hades.make_label("Covenant (Ascension %d / %d unlocked):" % [meta.selected_ascension, meta.highest_ascension_unlocked], 14, Hades.INK_IVORY)
+	asc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	asc_row.add_child(asc_lbl)
+	if meta.highest_ascension_unlocked > 0:
+		var minus := Button.new()
+		minus.text = "−"
+		minus.custom_minimum_size = Vector2(44, 40)
+		Hades.style_button(minus, Hades.BORDER_BRONZE, false)
+		minus.pressed.connect(func() -> void:
+			audio.play_click()
+			meta.select_ascension(meta.selected_ascension - 1)
+			_refresh_hub())
+		asc_row.add_child(minus)
+		var plus := Button.new()
+		plus.text = "+"
+		plus.custom_minimum_size = Vector2(44, 40)
+		Hades.style_button(plus, Hades.CRIMSON, false)
+		plus.pressed.connect(func() -> void:
+			audio.play_click()
+			meta.select_ascension(meta.selected_ascension + 1)
+			_refresh_hub())
+		asc_row.add_child(plus)
+
+	# Sticky bottom CTA handles run launch cleanly without scrolling.
+
+
+func _populate_hub_sanctum_tab() -> void:
+	var note := Hades.make_label("Montezuma-4 Ziggurat Upgrades: Spend Star Shards to permanently empower all 6 Color Totems & Sanctum Halls.", 14, Hades.INK_MUTED)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hub_content.add_child(note)
+
+	var grid := GridContainer.new()
+	grid.columns = 2 if size.x >= 720.0 else 1
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hub_content.add_child(grid)
+
+	for u: Dictionary in Catalog.SANCTUM_UPGRADES:
+		var uid := str(u.id)
+		var lv := meta.upgrade_level(uid)
+		var max_lv := int(u.max_level)
+		var cost := Catalog.upgrade_cost(uid, lv)
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.add_theme_stylebox_override("panel", Hades.panel_box(Hades.BG_CARD, Hades.GOLD if lv >= max_lv else Hades.BORDER_BRONZE, 10, 2))
+		grid.add_child(card)
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		card.add_child(row)
+
+		var info := VBoxContainer.new()
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(info)
+		info.add_child(Hades.make_label("%s  [Lv %d/%d]" % [str(u.name), lv, max_lv], 15, Hades.GOLD if str(u.category) == "sanctum" else Hades.JADE))
+		var d := Hades.make_label(str(u.desc), 12, Hades.INK_MUTED)
+		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		info.add_child(d)
+
+		var buy := Button.new()
+		buy.name = "UpgradeBtn_" + uid
+		buy.custom_minimum_size = Vector2(106, 44)
+		if lv >= max_lv:
+			buy.text = "MAXED"
+			buy.disabled = true
+			Hades.style_button(buy, Hades.JADE, false)
+		else:
+			buy.text = "✦ %d" % cost
+			buy.disabled = meta.star_shards < cost
+			Hades.style_button(buy, Hades.GOLD, meta.star_shards >= cost)
+			buy.pressed.connect(func() -> void:
+				if meta.buy_upgrade(uid):
+					audio.play_coin()
+					_refresh_hub())
+		row.add_child(buy)
+
+
+func _populate_hub_codex_tab() -> void:
+	_hub_content.add_child(Hades.make_label("Milestones & Relic Unlocks (%d / %d Relics Unlocked · %d Victories)" % [
+		meta.unlocked_relics.size(), Catalog.RELICS.size(), int(meta.stats.get("victories", 0))], 15, Hades.GOLD))
+
+	for m: Dictionary in Catalog.MILESTONES:
+		var done := meta.completed_milestones.has(str(m.id))
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", Hades.panel_box(Hades.BG_CARD, Hades.JADE if done else Hades.BORDER_DIM, 10, 2))
+		_hub_content.add_child(card)
+		var v := VBoxContainer.new()
+		card.add_child(v)
+		v.add_child(Hades.make_label("%s %s (+✦%d → %s)" % ["✓" if done else "○", str(m.name), int(m.reward_shards), str(m.unlocks)], 14, Hades.JADE if done else Hades.INK_IVORY))
+		v.add_child(Hades.make_label(str(m.desc), 12, Hades.INK_MUTED))
+
+	_hub_content.add_child(Hades.make_label("Mythic Super-Weapon Evolution Grimoire (Weapon Lv5 + Paired Passive + Chest/Shrine):", 15, Hades.VIOLET))
+	for w: Dictionary in Catalog.WEAPONS:
+		var p := Catalog.passive_by_id(str(w.evo_passive))
+		var lbl := Hades.make_label("• %s + %s  ⇒  %s" % [str(w.name), str(p.name), str(w.evo_name)], 13, Color(w.color))
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_hub_content.add_child(lbl)
+
+
+# ==============================================================================
+# 2. SPIRE MAP SCREEN (Branching Exploration)
+# ==============================================================================
+
+func _build_map_ui() -> void:
+	_map_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_map_root)
+
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.add_theme_constant_override("separation", 0)
+	_map_root.add_child(v)
+
+	# Top Map Header
+	var hdr := PanelContainer.new()
+	hdr.add_theme_stylebox_override("panel", Hades.panel_box(Hades.BG_PANEL, Hades.BORDER_BRONZE, 0, 2))
+	v.add_child(hdr)
+	var hrow := HBoxContainer.new()
+	hrow.add_theme_constant_override("separation", 10)
+	hdr.add_child(hrow)
+
+	var back_btn := Button.new()
+	back_btn.name = "MapRetreatBtn"
+	back_btn.text = "Sanctum"
+	back_btn.custom_minimum_size = Vector2(92, 42)
+	Hades.style_button(back_btn, Hades.BORDER_BRONZE, false)
+	back_btn.pressed.connect(func() -> void:
+		audio.play_click()
+		_show_screen("hub"))
+	hrow.add_child(back_btn)
+
+	var title_box := VBoxContainer.new()
+	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hrow.add_child(title_box)
+	_map_header_lbl = Hades.make_label("Act I · Ashen Threshold", 18, Hades.GOLD, true)
+	title_box.add_child(_map_header_lbl)
+	_map_stats_lbl = Hades.make_label("HP 80/80 · Gold 35 · Lv1", 13, Hades.INK_IVORY)
+	title_box.add_child(_map_stats_lbl)
+
+	# Map Scroll Canvas
+	var map_holder := Control.new()
+	map_holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(map_holder)
+	_map_view = MapView.new()
+	_map_view.node_selected.connect(_on_map_node_selected)
+	_map_view.layout_settled.connect(_publish_state)
+	map_holder.add_child(_map_view)
+
+	# Bottom Build Summary Footer
+	var ftr := PanelContainer.new()
+	ftr.add_theme_stylebox_override("panel", Hades.panel_box(Hades.BG_PANEL, Hades.BORDER_BRONZE, 0, 2))
+	v.add_child(ftr)
+	_map_build_lbl = Hades.make_label("Weapons: Pyre Daggers Lv1 · Relics: Blood Compass", 13, Hades.JADE)
+	_map_build_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ftr.add_child(_map_build_lbl)
+
+
+func _refresh_map() -> void:
+	var act_def: Dictionary = Catalog.ACTS[clampi(run.act_index - 1, 0, Catalog.ACTS.size() - 1)]
+	_map_header_lbl.text = "%s  (Ascension %d)" % [str(act_def.name), run.ascension]
+	_map_stats_lbl.text = "♥ %d/%d   ◈ %d Gold   ✦ %d Shards   Lv%d (%d/%d XP)" % [
+		run.hp, run.max_hp, run.gold, meta.star_shards, run.level, run.xp, run.xp_next]
+	_map_build_lbl.text = _format_build_summary()
+	_map_view.set_map(run.map_state, run.act_index)
+	_publish_state.call_deferred()
+
+
+func _on_map_node_selected(node_id: String) -> void:
+	audio.play_click()
+	var res := run.enter_map_node(node_id)
+	if not bool(res.get("ok", false)):
+		return
+	match str(res.screen):
+		"combat":
+			_board_view.bind(run.board)
+			_arena_view.bind(run)
+			_show_screen("combat")
+		"event":
+			_active_event = res.event
+			_open_event_modal()
+		"shrine":
+			_open_shrine_modal()
+		"shop":
+			_active_shop_stock = res.stock
+			_open_shop_modal()
+		"treasure":
+			_open_treasure_modal(res)
+
+
+# ==============================================================================
+# 3. COMBAT ARENA (Top: StS2 Battle | Mid: XP + Frenzy + Totems | Bottom: Match-3)
+# ==============================================================================
+
+func _build_combat_ui() -> void:
+	_combat_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_combat_root)
+
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.add_theme_constant_override("separation", 4)
+	_combat_root.add_child(v)
+
+	# Compact Top Combat Bar
+	var top := PanelContainer.new()
+	var top_box := Hades.panel_box(Hades.BG_PANEL, Hades.BORDER_BRONZE, 0, 1)
+	top_box.content_margin_top = 3
+	top_box.content_margin_bottom = 3
+	top.add_theme_stylebox_override("panel", top_box)
+	v.add_child(top)
+	var trow := HBoxContainer.new()
+	trow.add_theme_constant_override("separation", 8)
+	top.add_child(trow)
+
+	var retreat_btn := Button.new()
+	retreat_btn.name = "CombatMapBtn"
+	retreat_btn.text = "Sanctum"
+	retreat_btn.custom_minimum_size = Vector2(78, 30)
+	Hades.style_button(retreat_btn, Hades.BORDER_DIM, false)
+	retreat_btn.add_theme_font_size_override("font_size", 12)
+	retreat_btn.pressed.connect(func() -> void:
+		audio.play_click()
+		_show_screen("hub"))
+	trow.add_child(retreat_btn)
+
+	_combat_top_lbl = Hades.make_label("Act I · Floor 1 · Gold 35", 13, Hades.GOLD)
+	_combat_top_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	trow.add_child(_combat_top_lbl)
+
+	_combat_sound_btn = Button.new()
+	_combat_sound_btn.name = "CombatSoundBtn"
+	_combat_sound_btn.custom_minimum_size = Vector2(68, 30)
+	Hades.style_button(_combat_sound_btn, Hades.AZURE, false)
+	_combat_sound_btn.add_theme_font_size_override("font_size", 12)
+	_combat_sound_btn.pressed.connect(_toggle_sound)
+	trow.add_child(_combat_sound_btn)
+
+	# Main Body: Center Battle+Match3 Column + Optional Desktop Right Build Sidebar
+	_combat_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_combat_body.add_theme_constant_override("separation", 6)
+	v.add_child(_combat_body)
+
+	_combat_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_combat_center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_combat_center.add_theme_constant_override("separation", 3)
+	_combat_body.add_child(_combat_center)
+
+	# UPPER HALF: StS2 Tactical Combat Arena (~36% height)
+	_arena_view = ArenaView.new()
+	_arena_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_arena_view.size_flags_stretch_ratio = 0.68
+	_arena_view.enemy_targeted.connect(func(_idx: int) -> void: audio.play_select())
+	_combat_center.add_child(_arena_view)
+
+	# MIDDLE DIVIDER: XP Gem Bar + Frenzy Bar + 6 Color Totem Primed Lamps
+	var mid := PanelContainer.new()
+	var mid_box := Hades.panel_box(Hades.BG_PANEL, Hades.BORDER_BRONZE, 6, 1)
+	mid_box.content_margin_top = 3
+	mid_box.content_margin_bottom = 3
+	mid.add_theme_stylebox_override("panel", mid_box)
+	_combat_center.add_child(mid)
+	var mid_v := VBoxContainer.new()
+	mid_v.add_theme_constant_override("separation", 3)
+	mid.add_child(mid_v)
+
+	var bars_row := HBoxContainer.new()
+	bars_row.add_theme_constant_override("separation", 8)
+	mid_v.add_child(bars_row)
+
+	# XP Bar
+	var xp_box := HBoxContainer.new()
+	xp_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bars_row.add_child(xp_box)
+	_xp_lbl = Hades.make_label("Lv1 XP", 12, Hades.JADE)
+	xp_box.add_child(_xp_lbl)
+	_xp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_xp_bar.custom_minimum_size = Vector2(60, 14)
+	_xp_bar.show_percentage = false
+	_xp_bar.add_theme_stylebox_override("background", Hades.panel_box(Color("#0d1f1f"), Hades.BORDER_DIM, 4, 1))
+	_xp_bar.add_theme_stylebox_override("fill", Hades.panel_box(Hades.JADE, Hades.JADE.lightened(0.3), 4, 1))
+	xp_box.add_child(_xp_bar)
+
+	# Frenzy Bar
+	var fr_box := HBoxContainer.new()
+	fr_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bars_row.add_child(fr_box)
+	_frenzy_lbl = Hades.make_label("FRENZY", 12, Hades.GOLD)
+	fr_box.add_child(_frenzy_lbl)
+	_frenzy_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_frenzy_bar.custom_minimum_size = Vector2(60, 14)
+	_frenzy_bar.show_percentage = false
+	_frenzy_bar.add_theme_stylebox_override("background", Hades.panel_box(Color("#24140d"), Hades.BORDER_DIM, 4, 1))
+	_frenzy_bar.add_theme_stylebox_override("fill", Hades.panel_box(Hades.GOLD, Hades.CRIMSON, 4, 1))
+	fr_box.add_child(_frenzy_bar)
+
+	# 6 Totem Lamps (shows which color is primed for Double-Match Totem blast!)
+	_totem_lamps_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_totem_lamps_box.add_theme_constant_override("separation", 6)
+	mid_v.add_child(_totem_lamps_box)
+	for g: Dictionary in Catalog.GEMS:
+		var lamp := PanelContainer.new()
+		lamp.custom_minimum_size = Vector2(46, 20)
+		var ltxt := Hades.make_label(str(g.role).left(6), 10, Color(g.glow))
+		ltxt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lamp.add_child(ltxt)
+		_totem_lamps_box.add_child(lamp)
+		_totem_lamps.append(lamp)
+
+	# LOWER HALF: Montezuma-4 7x7 Match-3 Rune Board (~58% height)
+	_board_view = BoardView.new()
+	_board_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_board_view.size_flags_stretch_ratio = 1.42
+	_board_view.swap_attempted.connect(_on_board_swap)
+	_board_view.resized.connect(_publish_state)
+	_combat_center.add_child(_board_view)
+
+	# Compact Bottom Build Strip (shown on Mobile)
+	_build_summary_lbl = Hades.make_label("", 11, Hades.INK_MUTED)
+	_build_summary_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_build_summary_lbl.clip_text = true
+	_combat_center.add_child(_build_summary_lbl)
+
+	# Desktop Right Build & Relic Sidebar
+	_combat_side_panel.custom_minimum_size = Vector2(280, 0)
+	_combat_side_panel.add_theme_stylebox_override("panel", Hades.panel_box(Hades.BG_PANEL, Hades.BORDER_BRONZE, 8, 2))
+	_combat_body.add_child(_combat_side_panel)
+	_combat_side_vbox.add_theme_constant_override("separation", 8)
+	_combat_side_panel.add_child(_combat_side_vbox)
+
+
+func _on_resized() -> void:
+	var wide := size.x >= 880.0
+	if _combat_side_panel != null:
+		_combat_side_panel.visible = wide
+	if _build_summary_lbl != null:
+		_build_summary_lbl.visible = not wide
+	if current_screen == "hub":
+		_refresh_hub()
+
+
+func _refresh_combat_ui() -> void:
+	_refresh_sound_buttons()
+	var act_def: Dictionary = Catalog.ACTS[clampi(run.act_index - 1, 0, Catalog.ACTS.size() - 1)]
+	_combat_top_lbl.text = "%s · Floor %d · ◈ %d Gold · ✦ %d" % [str(act_def.name), run.floors_cleared, run.gold, meta.star_shards]
+	_xp_lbl.text = "Lv%d XP" % run.level
+	_xp_bar.max_value = float(maxi(1, run.xp_next))
+	_xp_bar.value = float(run.xp)
+
+	if run.frenzy_turns_left > 0:
+		_frenzy_lbl.text = "🔥 FRENZY (%d FREE!)" % run.frenzy_turns_left
+		_frenzy_bar.max_value = 100.0
+		_frenzy_bar.value = 100.0
+	else:
+		_frenzy_lbl.text = "FRENZY %d%%" % int(run.frenzy_gauge)
+		_frenzy_bar.max_value = 100.0
+		_frenzy_bar.value = run.frenzy_gauge
+
+	var primed := run.board.last_matched_color
+	for i in range(_totem_lamps.size()):
+		var g: Dictionary = Catalog.GEMS[i]
+		var is_primed := (i == primed)
+		var bg := Color(g.color).darkened(0.2) if is_primed else Color("#161226")
+		var rim := Hades.GOLD if is_primed else Color(g.color).darkened(0.55)
+		_totem_lamps[i].add_theme_stylebox_override("panel", Hades.panel_box(bg, rim, 6, 2 if is_primed else 1))
+
+	_board_view.frenzy_active = run.frenzy_turns_left > 0
+	_build_summary_lbl.text = _format_build_summary()
+	_refresh_combat_sidebar()
+	_arena_view.queue_redraw()
+	_board_view.queue_redraw()
+
+
+func _refresh_combat_sidebar() -> void:
+	for c in _combat_side_vbox.get_children():
+		c.queue_free()
+	_combat_side_vbox.add_child(Hades.make_label("ACTIVE WEAPONS (%d/%d)" % [run.weapons.size(), RunState.MAX_WEAPON_SLOTS], 13, Hades.GOLD))
+	for wid: String in run.weapons.keys():
+		var w := Catalog.weapon_by_id(wid)
+		var lv := int(run.weapons[wid])
+		var title := ("★ " + str(w.evo_name)) if lv >= 6 else ("%s · Lv%d" % [str(w.name), lv])
+		var lbl := Hades.make_label(title, 13, Hades.GOLD if lv >= 6 else Color(w.color))
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_combat_side_vbox.add_child(lbl)
+
+	_combat_side_vbox.add_child(Hades.make_label("PASSIVES (%d/%d)" % [run.passives.size(), RunState.MAX_PASSIVE_SLOTS], 13, Hades.JADE))
+	if run.passives.is_empty():
+		_combat_side_vbox.add_child(Hades.make_label("Level up via Gold gems & kills!", 12, Hades.INK_MUTED))
+	for pid: String in run.passives.keys():
+		var p := Catalog.passive_by_id(pid)
+		var lbl := Hades.make_label("%s · Lv%d" % [str(p.name), int(run.passives[pid])], 12, Color(p.color))
+		_combat_side_vbox.add_child(lbl)
+
+	_combat_side_vbox.add_child(Hades.make_label("RELICS (%d)" % run.relics.size(), 13, Hades.VIOLET))
+	for rid: String in run.relics:
+		var r := Catalog.relic_by_id(rid)
+		var lbl := Hades.make_label("❖ %s" % str(r.name), 12, Hades.INK_IVORY)
+		_combat_side_vbox.add_child(lbl)
+
+	_combat_side_vbox.add_child(Hades.make_label("TIP: Match the SAME color twice in a row to awaken its Totem! Click an enemy to switch target.", 11, Hades.INK_MUTED))
+
+
+func _format_build_summary() -> String:
+	var parts: Array[String] = []
+	for wid: String in run.weapons.keys():
+		var w := Catalog.weapon_by_id(wid)
+		var lv := int(run.weapons[wid])
+		parts.append(("★" + str(w.evo_name).left(12)) if lv >= 6 else ("%s Lv%d" % [str(w.name), lv]))
+	return " | ".join(parts) + ("  ·  Relics: %d" % run.relics.size())
+
+
+func _on_board_swap(a: Vector2i, b: Vector2i) -> void:
+	var report := run.perform_swap(a, b)
+	if not bool(report.get("valid", false)):
+		audio.play_invalid()
+		return
+	var swap_res: Dictionary = report.swap
+	audio.play_match(int(swap_res.cascades), run.frenzy_turns_left > 0)
+	if not swap_res.totems_triggered.is_empty():
+		audio.play_totem()
+	if not report.enemy_actions.is_empty():
+		audio.play_enemy_hit()
+
+	_board_view.trigger_swap_fx(swap_res, run.frenzy_turns_left > 0)
+	_arena_view.play_combat_report(report)
+	_refresh_combat_ui()
+
+	if bool(report.run_defeated):
+		audio.play_defeat()
+		_open_run_end_modal(false)
+	elif run.pending_level_ups > 0:
+		audio.play_level_up()
+		_pending_after_modal = "combat_victory" if bool(report.combat_won) else ""
+		_open_draft_modal()
+	elif bool(report.combat_won):
+		_handle_combat_victory_flow()
+	_publish_state()
+
+
+func _handle_combat_victory_flow() -> void:
+	if run.pending_chest_evolutions > 0:
+		var chest := run.open_victory_chest()
+		if not chest.evolution.is_empty():
+			audio.play_evolution()
+		else:
+			audio.play_level_up()
+		_open_chest_modal(chest)
+		return
+	if run.run_victorious:
+		audio.play_evolution()
+		_open_run_end_modal(true)
+		return
+	_open_victory_banner_modal()
+
+
+# ==============================================================================
+# 4. MODALS (Survivor Draft, Evolution Chest, Event, Shrine, Shop, Run End)
+# ==============================================================================
+
+func _build_modal_ui() -> void:
+	_modal_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_modal_root.z_index = 50
+	_modal_root.hide()
+	add_child(_modal_root)
+
+	var shade := ColorRect.new()
+	shade.color = Color("#05040b", 0.78)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_modal_root.add_child(shade)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_modal_root.add_child(center)
+
+	_modal_card.custom_minimum_size = Vector2(340, 220)
+	_modal_card.add_theme_stylebox_override("panel", Hades.panel_box(Hades.BG_PANEL, Hades.GOLD, 16, 3))
+	center.add_child(_modal_card)
+
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(330, 0)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_modal_card.add_child(scroll)
+
+	_modal_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_modal_vbox.add_theme_constant_override("separation", 10)
+	scroll.add_child(_modal_vbox)
+
+
+func _open_modal_shell(max_w: float = 540.0) -> void:
+	for c in _modal_vbox.get_children():
+		c.queue_free()
+	var w := minf(size.x - 24.0, max_w)
+	var h := minf(size.y - 32.0, 560.0)
+	_modal_card.custom_minimum_size = Vector2(w, 0)
+	var sc: ScrollContainer = _modal_card.get_child(0)
+	sc.custom_minimum_size = Vector2(w - 24.0, minf(h - 24.0, 480.0))
+	_board_view.input_enabled = false
+	_modal_root.show()
+	_publish_state()
+
+
+func _close_modal() -> void:
+	_modal_root.hide()
+	_board_view.input_enabled = true
+	_publish_state()
+
+
+func _open_draft_modal() -> void:
+	_active_draft_choices = run.roll_level_up_choices(3)
+	_render_draft_modal()
+
+
+func _render_draft_modal() -> void:
+	_open_modal_shell(560.0)
+	var title := Hades.make_label("✦ LEVEL %d — CHOOSE YOUR BOON ✦" % run.level, 20, Hades.GOLD, true)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_modal_vbox.add_child(title)
+
+	for idx in range(_active_draft_choices.size()):
+		var ch: Dictionary = _active_draft_choices[idx]
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", Hades.panel_box(Hades.BG_CARD, Color(ch.color), 10, 2))
+		_modal_vbox.add_child(card)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		card.add_child(row)
+
+		var pick_btn := Button.new()
+		pick_btn.name = "DraftChoice_%d" % idx
+		pick_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pick_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var badge := "NEW" if bool(ch.is_new) else ("Lv%d" % int(ch.next_level))
+		pick_btn.text = "[%s · %s] %s\n%s\n%s" % [str(ch.kind).to_upper(), badge, str(ch.name), str(ch.desc), str(ch.synergy_hint)]
+		Hades.style_button(pick_btn, Color(ch.color), false)
+		pick_btn.add_theme_font_size_override("font_size", 13)
+		pick_btn.pressed.connect(func() -> void:
+			audio.play_coin()
+			run.apply_draft_choice(ch)
+			if run.pending_level_ups > 0:
+				_open_draft_modal()
+			else:
+				_close_modal()
+				_refresh_combat_ui()
+				if _pending_after_modal == "combat_victory":
+					_pending_after_modal = ""
+					_handle_combat_victory_flow()
+				elif _pending_after_modal == "map":
+					_pending_after_modal = ""
+					_show_screen("map"))
+		row.add_child(pick_btn)
+
+		if run.banishes_left > 0 and str(ch.kind) != "heal_gold":
+			var ban := Button.new()
+			ban.text = "Banish"
+			ban.custom_minimum_size = Vector2(72, 44)
+			Hades.style_button(ban, Hades.CRIMSON, false)
+			ban.pressed.connect(func() -> void:
+				audio.play_click()
+				if run.banish_draft_choice(str(ch.id)):
+					_open_draft_modal())
+			row.add_child(ban)
+
+	var footer := HBoxContainer.new()
+	footer.alignment = BoxContainer.ALIGNMENT_CENTER
+	footer.add_theme_constant_override("separation", 10)
+	_modal_vbox.add_child(footer)
+	var reroll := Button.new()
+	reroll.name = "DraftRerollBtn"
+	reroll.text = "🎲 Reroll (%d left)" % run.rerolls_left
+	reroll.disabled = run.rerolls_left <= 0
+	reroll.custom_minimum_size = Vector2(180, 42)
+	Hades.style_button(reroll, Hades.GOLD, false)
+	reroll.pressed.connect(func() -> void:
+		audio.play_click()
+		var rolled := run.try_reroll_draft()
+		if not rolled.is_empty():
+			_active_draft_choices = rolled
+			_render_draft_modal())
+	footer.add_child(reroll)
+
+
+func _open_chest_modal(chest: Dictionary) -> void:
+	_open_modal_shell(500.0)
+	var evo_dict: Dictionary = chest.get("evolution", {})
+	var relic_dict: Dictionary = chest.get("relic", {})
+	var has_evo: bool = not evo_dict.is_empty()
+	var title := Hades.make_label("★ MYTHIC SUPER-WEAPON EVOLVED! ★" if has_evo else "❖ ELITE RELIQUARY CHEST ❖", 20, Hades.GOLD, true)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_modal_vbox.add_child(title)
+
+	if has_evo:
+		var w: Dictionary = evo_dict
+		var ename := Hades.make_label(str(w.evo_name), 18, Color(w.color), true)
+		ename.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_modal_vbox.add_child(ename)
+		var edesc := Hades.make_label(str(w.evo_desc), 14, Hades.INK_IVORY)
+		edesc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_modal_vbox.add_child(edesc)
+
+	if not relic_dict.is_empty():
+		var r: Dictionary = relic_dict
+		var rlbl := Hades.make_label("Relic Claimed: ❖ %s — %s" % [str(r.name), str(r.desc)], 14, Hades.VIOLET)
+		rlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_modal_vbox.add_child(rlbl)
+
+	_modal_vbox.add_child(Hades.make_label("+%d Gold Looted!" % int(chest.gold), 14, Hades.GOLD))
+
+	var cont := Button.new()
+	cont.name = "ChestContinueBtn"
+	cont.text = "Continue Descent"
+	cont.custom_minimum_size = Vector2(0, 48)
+	Hades.style_button(cont, Hades.GOLD, true)
+	cont.pressed.connect(func() -> void:
+		audio.play_click()
+		_close_modal()
+		_handle_combat_victory_flow())
+	_modal_vbox.add_child(cont)
+
+
+func _open_victory_banner_modal() -> void:
+	_open_modal_shell(460.0)
+	var t := Hades.make_label("⚔ CHAMBER CLEARED ⚔", 20, Hades.JADE, true)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_modal_vbox.add_child(t)
+	var stats := Hades.make_label("HP %d/%d  ·  Gold %d  ·  Star Shards Earned: +%d" % [run.hp, run.max_hp, run.gold, run.shards_earned_run], 14, Hades.INK_IVORY)
+	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_modal_vbox.add_child(stats)
+	var next_btn := Button.new()
+	next_btn.name = "VictoryMapBtn"
+	next_btn.text = "Advance on Spire Map →"
+	next_btn.custom_minimum_size = Vector2(0, 48)
+	Hades.style_button(next_btn, Hades.JADE, true)
+	next_btn.pressed.connect(func() -> void:
+		audio.play_click()
+		_close_modal()
+		var adv := run.advance_after_victory()
+		if str(adv.screen) == "victory":
+			_open_run_end_modal(true)
+		else:
+			_show_screen("map"))
+	_modal_vbox.add_child(next_btn)
+
+
+func _open_event_modal() -> void:
+	_open_modal_shell(520.0)
+	var t := Hades.make_label("?  " + str(_active_event.title), 19, Hades.VIOLET, true)
+	_modal_vbox.add_child(t)
+	var body := Hades.make_label(str(_active_event.text), 14, Hades.INK_IVORY)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_modal_vbox.add_child(body)
+	for ch: Dictionary in _active_event.choices:
+		var btn := Button.new()
+		btn.text = str(ch.label)
+		btn.custom_minimum_size = Vector2(0, 46)
+		Hades.style_button(btn, Hades.VIOLET, false)
+		btn.pressed.connect(func() -> void:
+			audio.play_click()
+			var outcome := run.resolve_event_choice(ch)
+			if run.pending_level_ups > 0:
+				_pending_after_modal = "map"
+				_open_draft_modal()
+			else:
+				_open_simple_result_modal(str(_active_event.title), outcome))
+		_modal_vbox.add_child(btn)
+
+
+func _open_shrine_modal() -> void:
+	_open_modal_shell(500.0)
+	_modal_vbox.add_child(Hades.make_label("🜂  PYRE SHRINE", 20, Hades.JADE, true))
+	_modal_vbox.add_child(Hades.make_label("Choose one blessing before facing the enemies ahead:", 14, Hades.INK_MUTED))
+	var evo_ready := not run.available_evolutions().is_empty()
+	var opts := [
+		["rest", "♥ Rest by the Pyre (Heal 40% Max HP)", Hades.JADE],
+		["temper", "⚒ Temper Weapon (+1 Level to a Weapon)", Hades.GOLD],
+		["evolve", "★ Forge Mythic Evolution!" if evo_ready else "✦ Meditate (Free Level-Up Draft)", Hades.VIOLET]
+	]
+	for opt in opts:
+		var b := Button.new()
+		b.text = str(opt[1])
+		b.custom_minimum_size = Vector2(0, 48)
+		Hades.style_button(b, opt[2], evo_ready and str(opt[0]) == "evolve")
+		b.pressed.connect(func() -> void:
+			audio.play_level_up()
+			var outcome := run.resolve_shrine(str(opt[0]))
+			if run.pending_level_ups > 0:
+				_pending_after_modal = "map"
+				_open_draft_modal()
+			else:
+				_open_simple_result_modal("Pyre Shrine", outcome))
+		_modal_vbox.add_child(b)
+
+
+func _open_shop_modal() -> void:
+	_open_modal_shell(540.0)
+	_modal_vbox.add_child(Hades.make_label("◈  STYX MERCHANT  (Your Gold: %d)" % run.gold, 19, Hades.GOLD, true))
+	for item: Dictionary in _active_shop_stock:
+		var b := Button.new()
+		var bought := bool(item.get("bought", false))
+		b.text = "%s — %s  [%s]" % [str(item.name), str(item.desc), "SOLD" if bought else ("%d Gold" % int(item.price))]
+		b.disabled = bought or run.gold < int(item.price)
+		b.custom_minimum_size = Vector2(0, 48)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		Hades.style_button(b, Hades.GOLD, false)
+		b.add_theme_font_size_override("font_size", 13)
+		b.pressed.connect(func() -> void:
+			audio.play_coin()
+			run.buy_shop_item(item)
+			if run.pending_level_ups > 0:
+				_pending_after_modal = "map"
+				_open_draft_modal()
+			else:
+				_open_shop_modal())
+		_modal_vbox.add_child(b)
+	var leave := Button.new()
+	leave.text = "Leave Merchant →"
+	leave.custom_minimum_size = Vector2(0, 44)
+	Hades.style_button(leave, Hades.BORDER_BRONZE, true)
+	leave.pressed.connect(func() -> void:
+		audio.play_click()
+		_close_modal()
+		_show_screen("map"))
+	_modal_vbox.add_child(leave)
+
+
+func _open_treasure_modal(res: Dictionary) -> void:
+	_open_modal_shell(500.0)
+	_modal_vbox.add_child(Hades.make_label("❖  SANCTUM RELIQUARY", 20, Hades.GOLD, true))
+	if not res.relic.is_empty():
+		var r: Dictionary = res.relic
+		_modal_vbox.add_child(Hades.make_label("Found Relic: ❖ %s — %s" % [str(r.name), str(r.desc)], 14, Hades.VIOLET))
+	if not res.evolution.is_empty():
+		var w: Dictionary = res.evolution
+		_modal_vbox.add_child(Hades.make_label("★ SUPER-WEAPON EVOLVED: %s!" % str(w.evo_name), 16, Hades.GOLD, true))
+	_modal_vbox.add_child(Hades.make_label("+%d Star Shards collected for Sanctum Upgrades!" % int(res.shards), 14, Hades.JADE))
+	var ok := Button.new()
+	ok.text = "Return to Spire Map →"
+	ok.custom_minimum_size = Vector2(0, 46)
+	Hades.style_button(ok, Hades.GOLD, true)
+	ok.pressed.connect(func() -> void:
+		audio.play_click()
+		_close_modal()
+		_show_screen("map"))
+	_modal_vbox.add_child(ok)
+
+
+func _open_simple_result_modal(heading: String, text: String) -> void:
+	_open_modal_shell(460.0)
+	_modal_vbox.add_child(Hades.make_label(heading, 18, Hades.GOLD, true))
+	var msg := Hades.make_label(text, 14, Hades.INK_IVORY)
+	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_modal_vbox.add_child(msg)
+	var ok := Button.new()
+	ok.text = "Continue →"
+	ok.custom_minimum_size = Vector2(0, 46)
+	Hades.style_button(ok, Hades.JADE, true)
+	ok.pressed.connect(func() -> void:
+		audio.play_click()
+		_close_modal()
+		_show_screen("map"))
+	_modal_vbox.add_child(ok)
+
+
+func _open_run_end_modal(victorious: bool) -> void:
+	_open_modal_shell(500.0)
+	var t := Hades.make_label("♛  SANCTUM CONQUERED!  ♛" if victorious else "☠  FALLEN IN THE SPIRE", 22, Hades.GOLD if victorious else Hades.CRIMSON, true)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_modal_vbox.add_child(t)
+	var summary := Hades.make_label("Act %d · Floors Cleared: %d · Peak Level: Lv%d · Best Combo: %dx\nTotal Star Shards Banked: +%d (Now ✦%d)" % [
+		run.act_index, run.floors_cleared, run.level, run.best_combo_in_run, run.shards_earned_run, meta.star_shards], 14, Hades.INK_IVORY)
+	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_modal_vbox.add_child(summary)
+	if not run.newly_unlocked_milestones.is_empty():
+		for m: Dictionary in run.newly_unlocked_milestones:
+			_modal_vbox.add_child(Hades.make_label("★ UNLOCKED: %s → %s (+✦%d)" % [str(m.name), str(m.unlocks), int(m.reward_shards)], 13, Hades.JADE))
+	var hub_btn := Button.new()
+	hub_btn.name = "ReturnToSanctumBtn"
+	hub_btn.text = "Return to Sanctum & Spend Star Shards →"
+	hub_btn.custom_minimum_size = Vector2(0, 50)
+	Hades.style_button(hub_btn, Hades.GOLD, true)
+	hub_btn.pressed.connect(func() -> void:
+		audio.play_click()
+		_close_modal()
+		_hub_tab = "sanctum"
+		_show_screen("hub"))
+	_modal_vbox.add_child(hub_btn)

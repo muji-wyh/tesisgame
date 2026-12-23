@@ -1,30 +1,34 @@
 extends Node
 
-# Load dependencies before their users so each script compiles in its own frame.
-# Retain them until the main scene owns the preloads; the resource cache is weak.
 const SCRIPTS := [
-	"game_data", "ui_style", "icon_button", "game_model", "chest_sound_bank", "game_audio",
-	"chest_feel", "chest_view", "medal_progress", "pip_outfits", "duck_mascot",
-	"scroll_momentum", "result_scroll", "review_scroll",
-	"growth_state", "game_ui"
+	"sanctum/core/sanctum_catalog",
+	"sanctum/core/match3_board",
+	"sanctum/core/spire_map",
+	"sanctum/core/meta_store",
+	"sanctum/core/run_state",
+	"sanctum/ui/hades_theme",
+	"sanctum/ui/sanctum_audio",
+	"sanctum/ui/match3_board_view",
+	"sanctum/ui/battle_arena_view",
+	"sanctum/ui/spire_map_view",
+	"sanctum/ui/sanctum_game"
 ]
 
 
 func _ready() -> void:
-	# The first process_frame can still occur inside the engine's callMain.
 	await get_tree().process_frame
 	await get_tree().process_frame
-	var scripts: Array[Resource] = []
-	for id in SCRIPTS:
+	var loaded: Array[Resource] = []
+	for id: String in SCRIPTS:
 		var script: Script = load("res://scripts/%s.gd" % id)
 		if script == null or not script.can_instantiate():
-			_fail("The game could not load. Please try again.")
+			_fail("The Sanctum scripts could not load. Please try again.")
 			return
-		scripts.append(script)
+		loaded.append(script)
 		await get_tree().process_frame
 	var scene: PackedScene = load("res://scenes/main.tscn")
 	if scene == null or get_tree().change_scene_to_packed(scene) != OK:
-		_fail("The game could not start. Please try again.")
+		_fail("Sanctum of Runes could not start. Please try again.")
 
 
 func _fail(message: String) -> void:
