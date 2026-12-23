@@ -13,7 +13,7 @@ import numpy as np
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 OUT_ROOT = os.path.join(ROOT, "assets", "sanctum", "art")
-for sub in ["gems", "portraits", "enemies", "backdrops"]:
+for sub in ["gems", "portraits", "enemies", "backdrops", "icons"]:
     os.makedirs(os.path.join(OUT_ROOT, sub), exist_ok=True)
 
 
@@ -408,8 +408,161 @@ def render_backdrops():
         save_webp(img.convert("RGB"), os.path.join("backdrops", fname), quality=88)
 
 
+def render_icons():
+    """Render 14 crisp Hades II dark-mythic UI icons (256x256 supersampled -> 64x64 transparent WebP)."""
+    S = 256
+    cx, cy = S // 2, S // 2
+    ink = (12, 10, 18, 255)
+    gold = (245, 184, 61, 255)
+    gold_hi = (255, 240, 180, 255)
+    crimson = (230, 57, 70, 255)
+    jade = (45, 212, 191, 255)
+    azure = (56, 189, 248, 255)
+    violet = (168, 85, 247, 255)
+    bronze = (184, 134, 72, 255)
+    ivory = (245, 238, 220, 255)
+
+    def finish(img, name):
+        out = img.resize((64, 64), Image.Resampling.LANCZOS)
+        save_webp(out, os.path.join("icons", name), quality=92)
+
+    # 1. Crossed Swords
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    for sx in [-1, 1]:
+        blade = [(cx - sx * 76, cy + 72), (cx - sx * 56, cy + 88), (cx + sx * 86, cy - 64), (cx + sx * 88, cy - 92), (cx + sx * 60, cy - 88)]
+        draw_poly(d, blade, ivory, outline=ink, width=9)
+        guard = [(cx - sx * 80, cy + 32), (cx - sx * 24, cy + 84), (cx - sx * 36, cy + 96), (cx - sx * 92, cy + 44)]
+        draw_poly(d, guard, gold, outline=ink, width=7)
+        pommel = (cx - sx * 78, cy + 82)
+        d.ellipse([pommel[0] - 14, pommel[1] - 14, pommel[0] + 14, pommel[1] + 14], fill=crimson, outline=ink, width=6)
+    finish(img, "icon_sword.webp")
+
+    # 2. Sanctum Diamond Ziggurat
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    draw_poly(d, [(cx, 22), (S - 26, cy), (cx, S - 22), (26, cy)], gold, outline=ink, width=10)
+    draw_poly(d, [(cx, 56), (S - 60, cy), (cx, S - 56), (60, cy)], (30, 24, 52, 255), outline=ink, width=8)
+    draw_poly(d, [(cx, 84), (S - 88, cy), (cx, S - 84), (88, cy)], jade, outline=ink, width=6)
+    finish(img, "icon_sanctum.webp")
+
+    # 3. Underworld Spiked Crown
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    crown = [(28, 198), (22, 82), (82, 134), (cx, 44), (S - 82, 134), (S - 22, 82), (S - 28, 198)]
+    draw_poly(d, crown, gold, outline=ink, width=10)
+    d.rectangle([28, 174, S - 28, 210], fill=bronze, outline=ink, width=8)
+    for gx, col in [(cx, crimson), (72, jade), (S - 72, jade)]:
+        draw_poly(d, [(gx, 146), (gx + 16, 166), (gx, 186), (gx - 16, 166)], col, outline=ink, width=5)
+    finish(img, "icon_crown.webp")
+
+    # 4. Star Shard (4-point radiant crystal)
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    img = Image.alpha_composite(img, make_radial_glow((S, S), (cx, cy), 110, (245, 184, 61), intensity=0.55, power=2.0))
+    d = ImageDraw.Draw(img)
+    star = [(cx, 18), (cx + 34, cy - 34), (S - 18, cy), (cx + 34, cy + 34), (cx, S - 18), (cx - 34, cy + 34), (18, cy), (cx - 34, cy - 34)]
+    draw_poly(d, star, gold, outline=ink, width=10)
+    inner = [(cx, 62), (cx + 18, cy - 18), (S - 62, cy), (cx + 18, cy + 18), (cx, S - 62), (cx - 18, cy + 18), (62, cy), (cx - 18, cy - 18)]
+    draw_poly(d, inner, gold_hi)
+    finish(img, "icon_shard.webp")
+
+    # 5. Gold Obol Coin
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.ellipse([26, 26, S - 26, S - 26], fill=gold, outline=ink, width=10)
+    d.ellipse([50, 50, S - 50, S - 50], fill=(214, 144, 24, 255), outline=gold_hi, width=6)
+    draw_poly(d, [(cx, 74), (cx + 34, cy), (cx, S - 74), (cx - 34, cy)], gold_hi, outline=ink, width=6)
+    finish(img, "icon_gold.webp")
+
+    # 6. Vitality Heart Jewel
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    heart = [(cx, 224), (30, 128), (34, 72), (82, 36), (cx, 78), (S - 82, 36), (S - 34, 72), (S - 30, 128)]
+    draw_poly(d, heart, crimson, outline=ink, width=10)
+    draw_poly(d, [(72, 68), (104, 72), (86, 108), (58, 96)], (255, 198, 206, 220))
+    finish(img, "icon_heart.webp")
+
+    # 7. Moon Ward Shield
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    shield = [(cx, 24), (S - 34, 56), (S - 44, 152), (cx, 232), (44, 152), (34, 56)]
+    draw_poly(d, shield, azure, outline=ink, width=10)
+    inner_sh = [(cx, 50), (S - 58, 74), (S - 66, 144), (cx, 202), (66, 144), (58, 74)]
+    draw_poly(d, inner_sh, (18, 56, 98, 255), outline=(210, 246, 255, 255), width=6)
+    d.arc([cx - 34, cy - 34, cx + 34, cy + 34], 50, 270, fill=(224, 250, 255, 255), width=12)
+    finish(img, "icon_shield.webp")
+
+    # 8. Underworld Skull (Elite / Venom)
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    skull = [(cx - 72, 168), (cx - 88, 108), (cx - 56, 38), (cx + 56, 38), (cx + 88, 108), (cx + 72, 168), (cx + 46, 214), (cx - 46, 214)]
+    draw_poly(d, skull, ivory, outline=ink, width=10)
+    d.ellipse([cx - 56, 94, cx - 14, 140], fill=ink)
+    d.ellipse([cx + 14, 94, cx + 56, 140], fill=ink)
+    d.ellipse([cx - 42, 108, cx - 26, 126], fill=jade)
+    d.ellipse([cx + 26, 108, cx + 42, 126], fill=jade)
+    draw_poly(d, [(cx, 138), (cx + 14, 166), (cx - 14, 166)], ink)
+    for tx in [-24, 0, 24]:
+        d.line([(cx + tx, 184), (cx + tx, 212)], fill=ink, width=7)
+    finish(img, "icon_skull.webp")
+
+    # 9. Pyre Flame (Shrine / Frenzy)
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    flame = [(cx, 20), (cx + 68, 106), (cx + 78, 168), (cx + 38, 228), (cx - 38, 228), (cx - 78, 168), (cx - 62, 100), (cx - 24, 126)]
+    draw_poly(d, flame, (245, 118, 36, 255), outline=ink, width=10)
+    core = [(cx, 92), (cx + 38, 152), (cx + 22, 214), (cx - 22, 214), (cx - 38, 152)]
+    draw_poly(d, core, gold_hi, outline=ink, width=6)
+    finish(img, "icon_flame.webp")
+
+    # 10. Oracle Eye / Mystery Sigil
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    eye = [(22, cy), (cx, 54), (S - 22, cy), (cx, S - 54)]
+    draw_poly(d, eye, violet, outline=ink, width=10)
+    d.ellipse([cx - 46, cy - 46, cx + 46, cy + 46], fill=(22, 14, 44, 255), outline=gold, width=7)
+    draw_poly(d, [(cx, cy - 30), (cx + 16, cy), (cx, cy + 30), (cx - 16, cy)], gold_hi)
+    finish(img, "icon_oracle.webp")
+
+    # 11. Arcane Lightning Bolt
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    bolt = [(cx + 24, 18), (44, cy + 14), (cx - 4, cy + 14), (cx - 28, S - 18), (S - 42, cy - 16), (cx + 8, cy - 16)]
+    draw_poly(d, bolt, violet, outline=ink, width=10)
+    draw_poly(d, [(cx + 10, 48), (74, cy + 2), (cx + 10, cy + 2), (cx - 8, S - 56), (S - 72, cy - 6), (cx + 14, cy - 6)], (242, 224, 255, 240))
+    finish(img, "icon_bolt.webp")
+
+    # 12. Evolution / Forge Star Crest
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    pts = []
+    for i in range(10):
+        a = math.radians(-90 + i * 36)
+        rr = 104 if i % 2 == 0 else 46
+        pts.append((cx + math.cos(a) * rr, cy + math.sin(a) * rr))
+    draw_poly(d, pts, gold, outline=ink, width=10)
+    d.ellipse([cx - 28, cy - 28, cx + 28, cy + 28], fill=crimson, outline=ink, width=6)
+    finish(img, "icon_star.webp")
+
+    # 13. Jade Check Medallion
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.ellipse([26, 26, S - 26, S - 26], fill=(16, 64, 58, 255), outline=jade, width=12)
+    d.line([(68, 134), (110, 178), (190, 82)], fill=jade, width=24, joint="curve")
+    finish(img, "icon_check.webp")
+
+    # 14. Fate Die (Reroll)
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    draw_poly(d, [(42, 42), (S - 42, 42), (S - 42, S - 42), (42, S - 42)], (34, 28, 56, 255), outline=gold, width=12)
+    for px, py in [(86, 86), (S - 86, 86), (cx, cy), (86, S - 86), (S - 86, S - 86)]:
+        d.ellipse([px - 16, py - 16, px + 16, py + 16], fill=gold_hi, outline=ink, width=5)
+    finish(img, "icon_dice.webp")
+
+
 if __name__ == "__main__":
     render_gems()
+    render_icons()
     # 4 Hero portraits (facing right)
     render_portrait("hero_nyx_ranger.webp", "portraits", True, (34, 24, 56), (230, 57, 70), (222, 188, 174), "daggers", "hood", (255, 86, 98))
     render_portrait("hero_pyre_witch.webp", "portraits", True, (20, 48, 46), (45, 212, 191), (226, 204, 192), "staff", "diadem", (58, 245, 212))

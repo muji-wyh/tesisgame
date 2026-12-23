@@ -10,6 +10,10 @@ const Catalog = preload("res://scripts/sanctum/core/sanctum_catalog.gd")
 const RunState = preload("res://scripts/sanctum/core/run_state.gd")
 const Hades = preload("res://scripts/sanctum/ui/hades_theme.gd")
 
+const ICON_SHIELD := preload("res://assets/sanctum/art/icons/icon_shield.webp")
+const ICON_SKULL := preload("res://assets/sanctum/art/icons/icon_skull.webp")
+const ICON_BOLT := preload("res://assets/sanctum/art/icons/icon_bolt.webp")
+
 var run_ref: RunState
 var reduced_motion: bool = false
 var _backdrop_cache: Dictionary = {}
@@ -56,9 +60,9 @@ func play_combat_report(report: Dictionary) -> void:
 				"to": e_pos + Vector2(randf_range(-16, 16), randf_range(-16, 16)),
 				"color": h.color, "life": 0.30, "max_life": 0.30
 			})
-		var txt := ("CRIT %d!" % int(h.amount)) if bool(h.crit) else (str(h.amount) if int(h.amount) > 0 else str(h.source))
+		var txt := ("暴击 %d！" % int(h.amount)) if bool(h.crit) else (str(h.amount) if int(h.amount) > 0 else str(h.source))
 		if bool(h.killed):
-			txt += " ☠"
+			txt += " 击杀！"
 		_floaters.append({
 			"pos": e_pos + Vector2(randf_range(-24, 24), -24.0 - float(idx % 4) * 16.0),
 			"text": txt, "color": Hades.GOLD if bool(h.crit) else h.color,
@@ -165,10 +169,11 @@ func _draw() -> void:
 	_draw_bar(Rect2(bar_x, bar_y, bar_w, 16.0), float(run_ref.hp) / maxf(1.0, float(run_ref.max_hp)),
 		Hades.CRIMSON, "%d / %d" % [run_ref.hp, run_ref.max_hp])
 	if run_ref.ward > 0:
-		var w_rect := Rect2(bar_x + bar_w + 6.0, bar_y - 2.0, 56.0, 20.0)
+		var w_rect := Rect2(bar_x + bar_w + 6.0, bar_y - 2.0, 62.0, 20.0)
 		draw_rect(w_rect, Color("#0f2842", 0.94), true)
 		draw_rect(w_rect, Hades.AZURE, false, 2.0)
-		draw_string(Hades.HEADING_FONT, w_rect.position + Vector2(6, 15), "🛡 %d" % run_ref.ward, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#e0f7ff"))
+		draw_texture_rect(ICON_SHIELD, Rect2(w_rect.position + Vector2(4, 2), Vector2(16, 16)), false)
+		draw_string(Hades.HEADING_FONT, w_rect.position + Vector2(23, 15), str(run_ref.ward), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#e0f7ff"))
 
 	# --- ENEMIES (Right Stage) ---
 	_enemy_rects.clear()
@@ -201,7 +206,7 @@ func _draw() -> void:
 		var intent := run_ref.current_enemy_intent(foe)
 		var steps := int(foe.steps_left)
 		var urgent := steps <= 1
-		var pill_txt := "%s · %d%s" % [str(intent.label), steps, "!" if urgent else "t"]
+		var pill_txt := "%s · %d步%s" % [str(intent.label), steps, "！" if urgent else ""]
 		var pill_w := maxf(104.0, Hades.HEADING_FONT.get_string_size(pill_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 18.0)
 		var pill_r := Rect2(clampf(ex - pill_w * 0.5, 6.0, size.x - pill_w - 6.0), maxf(6.0, er.position.y - 26.0), pill_w, 22.0)
 		var pill_col := Color("#5c111e", 0.94) if urgent else Color("#1c1733", 0.92)
@@ -216,15 +221,19 @@ func _draw() -> void:
 		var eby := minf(size.y - 34.0, er.end.y + 4.0)
 		_draw_bar(Rect2(ebx, eby, ebw, 16.0), float(foe.hp) / maxf(1.0, float(foe.max_hp)),
 			Color("#dc2626"), "%d/%d" % [int(foe.hp), int(foe.max_hp)])
-		var status_str := ""
+		var sx := ebx
+		var sy := eby + 20.0
 		if int(foe.ward) > 0:
-			status_str += "🛡%d " % int(foe.ward)
+			draw_texture_rect(ICON_SHIELD, Rect2(sx, sy, 14, 14), false)
+			draw_string(Hades.HEADING_FONT, Vector2(sx + 16, sy + 12), str(int(foe.ward)), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Hades.AZURE)
+			sx += 38.0
 		if int(foe.venom) > 0:
-			status_str += "☠%d " % int(foe.venom)
+			draw_texture_rect(ICON_SKULL, Rect2(sx, sy, 14, 14), false)
+			draw_string(Hades.HEADING_FONT, Vector2(sx + 16, sy + 12), str(int(foe.venom)), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Hades.JADE)
+			sx += 38.0
 		if int(foe.vulnerable) > 0:
-			status_str += "⚡%d" % int(foe.vulnerable)
-		if not status_str.is_empty():
-			draw_string(Hades.HEADING_FONT, Vector2(ebx, eby + 30.0), status_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Hades.JADE)
+			draw_texture_rect(ICON_BOLT, Rect2(sx, sy, 14, 14), false)
+			draw_string(Hades.HEADING_FONT, Vector2(sx + 16, sy + 12), str(int(foe.vulnerable)), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Hades.VIOLET)
 
 	# --- Slashes & Projectiles ---
 	for sl: Dictionary in _slashes:

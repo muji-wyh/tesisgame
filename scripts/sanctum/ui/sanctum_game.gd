@@ -16,6 +16,19 @@ const BoardView = preload("res://scripts/sanctum/ui/match3_board_view.gd")
 const ArenaView = preload("res://scripts/sanctum/ui/battle_arena_view.gd")
 const MapView = preload("res://scripts/sanctum/ui/spire_map_view.gd")
 
+const ICON_SWORD := preload("res://assets/sanctum/art/icons/icon_sword.webp")
+const ICON_SANCTUM := preload("res://assets/sanctum/art/icons/icon_sanctum.webp")
+const ICON_CROWN := preload("res://assets/sanctum/art/icons/icon_crown.webp")
+const ICON_SHARD := preload("res://assets/sanctum/art/icons/icon_shard.webp")
+const ICON_GOLD := preload("res://assets/sanctum/art/icons/icon_gold.webp")
+const ICON_HEART := preload("res://assets/sanctum/art/icons/icon_heart.webp")
+const ICON_SKULL := preload("res://assets/sanctum/art/icons/icon_skull.webp")
+const ICON_FLAME := preload("res://assets/sanctum/art/icons/icon_flame.webp")
+const ICON_ORACLE := preload("res://assets/sanctum/art/icons/icon_oracle.webp")
+const ICON_STAR := preload("res://assets/sanctum/art/icons/icon_star.webp")
+const ICON_CHECK := preload("res://assets/sanctum/art/icons/icon_check.webp")
+const ICON_DICE := preload("res://assets/sanctum/art/icons/icon_dice.webp")
+
 var meta := MetaStore.new()
 var run := RunState.new()
 var audio: SanctumAudio
@@ -226,7 +239,7 @@ func _toggle_sound() -> void:
 
 
 func _refresh_sound_buttons() -> void:
-	var txt := "Muted" if audio.muted else "Sound"
+	var txt := "已静音" if audio.muted else "音效开"
 	if _hub_sound_btn != null:
 		_hub_sound_btn.text = txt
 	if _combat_sound_btn != null:
@@ -264,16 +277,25 @@ func _build_hub_ui() -> void:
 	top_bar.add_theme_constant_override("separation", 10)
 	root_v.add_child(top_bar)
 
-	var title_lbl := Hades.make_label("SANCTUM OF RUNES", 24, Hades.GOLD, true)
+	var title_lbl := Hades.make_label("符文圣殿", 26, Hades.GOLD, true)
 	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_bar.add_child(title_lbl)
 
-	_hub_shards_lbl = Hades.make_label("✦ 35 Shards", 16, Hades.GOLD)
-	top_bar.add_child(_hub_shards_lbl)
+	var shards_row := HBoxContainer.new()
+	shards_row.add_theme_constant_override("separation", 6)
+	top_bar.add_child(shards_row)
+	var shard_ico := TextureRect.new()
+	shard_ico.texture = ICON_SHARD
+	shard_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shard_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	shard_ico.custom_minimum_size = Vector2(22, 22)
+	shards_row.add_child(shard_ico)
+	_hub_shards_lbl = Hades.make_label("35 星辰碎片", 16, Hades.GOLD)
+	shards_row.add_child(_hub_shards_lbl)
 
 	_hub_sound_btn = Button.new()
 	_hub_sound_btn.name = "HubSoundBtn"
-	_hub_sound_btn.custom_minimum_size = Vector2(78, 42)
+	_hub_sound_btn.custom_minimum_size = Vector2(82, 42)
 	Hades.style_button(_hub_sound_btn, Hades.AZURE, false)
 	_hub_sound_btn.pressed.connect(_toggle_sound)
 	top_bar.add_child(_hub_sound_btn)
@@ -282,10 +304,13 @@ func _build_hub_ui() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
 	root_v.add_child(tabs)
-	for entry in [["play", "⚔ Descend"], ["sanctum", "❖ Sanctum & Totems"], ["codex", "♛ Unlocks & Codex"]]:
+	for entry in [["play", "深入圣殿", ICON_SWORD], ["sanctum", "圣殿与图腾", ICON_SANCTUM], ["codex", "图鉴与解锁", ICON_CROWN]]:
 		var tbtn := Button.new()
 		tbtn.name = "HubTab_" + str(entry[0])
 		tbtn.text = str(entry[1])
+		tbtn.icon = entry[2]
+		tbtn.expand_icon = true
+		tbtn.add_theme_constant_override("icon_max_width", 20)
 		tbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tbtn.custom_minimum_size = Vector2(0, 44)
 		tbtn.pressed.connect(func() -> void:
@@ -308,7 +333,10 @@ func _build_hub_ui() -> void:
 	# Sticky Bottom Primary Play CTA (always 1 tap away on both Desktop & Mobile!)
 	_hub_start_btn = Button.new()
 	_hub_start_btn.name = "StartRunButton"
-	_hub_start_btn.text = "⚔  BEGIN DESCENT — ACT I: ASHEN THRESHOLD"
+	_hub_start_btn.text = "开始征程 — 第一章 · 幽冥裂隙"
+	_hub_start_btn.icon = ICON_SWORD
+	_hub_start_btn.expand_icon = true
+	_hub_start_btn.add_theme_constant_override("icon_max_width", 24)
 	_hub_start_btn.custom_minimum_size = Vector2(0, 54)
 	Hades.style_button(_hub_start_btn, Hades.CRIMSON, true)
 	_hub_start_btn.add_theme_font_size_override("font_size", 17)
@@ -320,7 +348,7 @@ func _build_hub_ui() -> void:
 
 
 func _refresh_hub() -> void:
-	_hub_shards_lbl.text = "✦ %d Star Shards" % meta.star_shards
+	_hub_shards_lbl.text = "%d 星辰碎片" % meta.star_shards
 	_refresh_sound_buttons()
 	for tid: String in _hub_tab_btns.keys():
 		var b: Button = _hub_tab_btns[tid]
@@ -338,7 +366,7 @@ func _refresh_hub() -> void:
 
 
 func _populate_hub_play_tab() -> void:
-	var intro := Hades.make_label("Choose your Underworld Champion & enter the 3-Act Spire. Match-3 fuels Combat, XP evolves Super-Weapons.", 14, Hades.INK_MUTED)
+	var intro := Hades.make_label("选择你的冥界英雄，踏入三章节分支尖塔。下方三消即时驱动上方攻防，收集经验进化神话超武！", 14, Hades.INK_MUTED)
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hub_content.add_child(intro)
 
@@ -379,7 +407,7 @@ func _populate_hub_play_tab() -> void:
 
 		var nm := Hades.make_label(str(h.name), 16, Hades.GOLD if selected else Hades.INK_IVORY)
 		col.add_child(nm)
-		var sub := Hades.make_label("%s · %d HP · %s" % [str(h.title), int(h.hp) + meta.upgrade_level("hall_vitality") * 10, str(Catalog.weapon_by_id(str(h.starting_weapon)).name)], 12, Hades.INK_MUTED)
+		var sub := Hades.make_label("%s · %d 生命 · 初始：%s" % [str(h.title), int(h.hp) + meta.upgrade_level("hall_vitality") * 10, str(Catalog.weapon_by_id(str(h.starting_weapon)).name)], 12, Hades.INK_MUTED)
 		sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		col.add_child(sub)
 
@@ -387,18 +415,21 @@ func _populate_hub_play_tab() -> void:
 		act_btn.name = "HeroBtn_" + hid
 		act_btn.custom_minimum_size = Vector2(110, 38)
 		if selected:
-			act_btn.text = "SELECTED"
+			act_btn.text = "已出战"
 			act_btn.disabled = true
 			Hades.style_button(act_btn, Hades.JADE, true)
 		elif owned:
-			act_btn.text = "Select"
+			act_btn.text = "选择"
 			Hades.style_button(act_btn, Color(h.accent), false)
 			act_btn.pressed.connect(func() -> void:
 				audio.play_click()
 				meta.select_hero(hid)
 				_refresh_hub())
 		else:
-			act_btn.text = "Unlock ✦%d" % int(h.unlock_cost)
+			act_btn.text = "解锁 %d" % int(h.unlock_cost)
+			act_btn.icon = ICON_SHARD
+			act_btn.expand_icon = true
+			act_btn.add_theme_constant_override("icon_max_width", 16)
 			act_btn.disabled = meta.star_shards < int(h.unlock_cost)
 			Hades.style_button(act_btn, Hades.GOLD, false)
 			act_btn.pressed.connect(func() -> void:
@@ -412,7 +443,7 @@ func _populate_hub_play_tab() -> void:
 	var asc_row := HBoxContainer.new()
 	asc_row.add_theme_constant_override("separation", 10)
 	_hub_content.add_child(asc_row)
-	var asc_lbl := Hades.make_label("Covenant (Ascension %d / %d unlocked):" % [meta.selected_ascension, meta.highest_ascension_unlocked], 14, Hades.INK_IVORY)
+	var asc_lbl := Hades.make_label("冥狱契约（进阶难度 %d / 已解锁 %d 阶）：" % [meta.selected_ascension, meta.highest_ascension_unlocked], 14, Hades.INK_IVORY)
 	asc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	asc_row.add_child(asc_lbl)
 	if meta.highest_ascension_unlocked > 0:
@@ -439,7 +470,7 @@ func _populate_hub_play_tab() -> void:
 
 
 func _populate_hub_sanctum_tab() -> void:
-	var note := Hades.make_label("Montezuma-4 Ziggurat Upgrades: Spend Star Shards to permanently empower all 6 Color Totems & Sanctum Halls.", 14, Hades.INK_MUTED)
+	var note := Hades.make_label("圣殿神庙建设：消耗星辰碎片永久升级六色元素图腾与圣殿大厅，大幅提升每次征程的战力上限。", 14, Hades.INK_MUTED)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hub_content.add_child(note)
 
@@ -476,11 +507,14 @@ func _populate_hub_sanctum_tab() -> void:
 		buy.name = "UpgradeBtn_" + uid
 		buy.custom_minimum_size = Vector2(106, 44)
 		if lv >= max_lv:
-			buy.text = "MAXED"
+			buy.text = "已满级"
 			buy.disabled = true
 			Hades.style_button(buy, Hades.JADE, false)
 		else:
-			buy.text = "✦ %d" % cost
+			buy.text = "%d" % cost
+			buy.icon = ICON_SHARD
+			buy.expand_icon = true
+			buy.add_theme_constant_override("icon_max_width", 18)
 			buy.disabled = meta.star_shards < cost
 			Hades.style_button(buy, Hades.GOLD, meta.star_shards >= cost)
 			buy.pressed.connect(func() -> void:
@@ -491,7 +525,7 @@ func _populate_hub_sanctum_tab() -> void:
 
 
 func _populate_hub_codex_tab() -> void:
-	_hub_content.add_child(Hades.make_label("Milestones & Relic Unlocks (%d / %d Relics Unlocked · %d Victories)" % [
+	_hub_content.add_child(Hades.make_label("里程碑与遗物解锁（已解锁 %d / %d 件遗物 · 已通关 %d 次）" % [
 		meta.unlocked_relics.size(), Catalog.RELICS.size(), int(meta.stats.get("victories", 0))], 15, Hades.GOLD))
 
 	for m: Dictionary in Catalog.MILESTONES:
@@ -499,15 +533,28 @@ func _populate_hub_codex_tab() -> void:
 		var card := PanelContainer.new()
 		card.add_theme_stylebox_override("panel", Hades.panel_box(Hades.BG_CARD, Hades.JADE if done else Hades.BORDER_DIM, 10, 2))
 		_hub_content.add_child(card)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		card.add_child(row)
+		var ico := TextureRect.new()
+		ico.texture = ICON_CHECK if done else ICON_SHARD
+		ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ico.custom_minimum_size = Vector2(24, 24)
+		ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		if not done:
+			ico.modulate = Color(0.55, 0.52, 0.68, 0.85)
+		row.add_child(ico)
 		var v := VBoxContainer.new()
-		card.add_child(v)
-		v.add_child(Hades.make_label("%s %s (+✦%d → %s)" % ["✓" if done else "○", str(m.name), int(m.reward_shards), str(m.unlocks)], 14, Hades.JADE if done else Hades.INK_IVORY))
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(v)
+		v.add_child(Hades.make_label("%s  （+%d 星辰碎片 — %s）" % [str(m.name), int(m.reward_shards), str(m.unlocks)], 14, Hades.JADE if done else Hades.INK_IVORY))
 		v.add_child(Hades.make_label(str(m.desc), 12, Hades.INK_MUTED))
 
-	_hub_content.add_child(Hades.make_label("Mythic Super-Weapon Evolution Grimoire (Weapon Lv5 + Paired Passive + Chest/Shrine):", 15, Hades.VIOLET))
+	_hub_content.add_child(Hades.make_label("神话超武进化配方（主动神技 Lv5 + 对应被动圣物 + 宝箱/营火进化）：", 15, Hades.VIOLET))
 	for w: Dictionary in Catalog.WEAPONS:
 		var p := Catalog.passive_by_id(str(w.evo_passive))
-		var lbl := Hades.make_label("• %s + %s  ⇒  %s" % [str(w.name), str(p.name), str(w.evo_name)], 13, Color(w.color))
+		var lbl := Hades.make_label("• %s + %s  =  「%s」" % [str(w.name), str(p.name), str(w.evo_name)], 13, Color(w.color))
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_hub_content.add_child(lbl)
 
@@ -535,8 +582,8 @@ func _build_map_ui() -> void:
 
 	var back_btn := Button.new()
 	back_btn.name = "MapRetreatBtn"
-	back_btn.text = "Sanctum"
-	back_btn.custom_minimum_size = Vector2(92, 42)
+	back_btn.text = "返回圣殿"
+	back_btn.custom_minimum_size = Vector2(96, 42)
 	Hades.style_button(back_btn, Hades.BORDER_BRONZE, false)
 	back_btn.pressed.connect(func() -> void:
 		audio.play_click()
@@ -546,9 +593,9 @@ func _build_map_ui() -> void:
 	var title_box := VBoxContainer.new()
 	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hrow.add_child(title_box)
-	_map_header_lbl = Hades.make_label("Act I · Ashen Threshold", 18, Hades.GOLD, true)
+	_map_header_lbl = Hades.make_label("第一章 · 幽冥裂隙", 18, Hades.GOLD, true)
 	title_box.add_child(_map_header_lbl)
-	_map_stats_lbl = Hades.make_label("HP 80/80 · Gold 35 · Lv1", 13, Hades.INK_IVORY)
+	_map_stats_lbl = Hades.make_label("生命 80/80 · 金币 35 · Lv1", 13, Hades.INK_IVORY)
 	title_box.add_child(_map_stats_lbl)
 
 	# Map Scroll Canvas
@@ -564,15 +611,15 @@ func _build_map_ui() -> void:
 	var ftr := PanelContainer.new()
 	ftr.add_theme_stylebox_override("panel", Hades.panel_box(Hades.BG_PANEL, Hades.BORDER_BRONZE, 0, 2))
 	v.add_child(ftr)
-	_map_build_lbl = Hades.make_label("Weapons: Pyre Daggers Lv1 · Relics: Blood Compass", 13, Hades.JADE)
+	_map_build_lbl = Hades.make_label("神技：赤焰飞刃 Lv1 · 遗物：血腥罗盘", 13, Hades.JADE)
 	_map_build_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ftr.add_child(_map_build_lbl)
 
 
 func _refresh_map() -> void:
 	var act_def: Dictionary = Catalog.ACTS[clampi(run.act_index - 1, 0, Catalog.ACTS.size() - 1)]
-	_map_header_lbl.text = "%s  (Ascension %d)" % [str(act_def.name), run.ascension]
-	_map_stats_lbl.text = "♥ %d/%d   ◈ %d Gold   ✦ %d Shards   Lv%d (%d/%d XP)" % [
+	_map_header_lbl.text = "%s（进阶 %d）" % [str(act_def.name), run.ascension]
+	_map_stats_lbl.text = "生命 %d/%d  ·  金币 %d  ·  碎片 %d  ·  Lv%d（%d/%d 经验）" % [
 		run.hp, run.max_hp, run.gold, meta.star_shards, run.level, run.xp, run.xp_next]
 	_map_build_lbl.text = _format_build_summary()
 	_map_view.set_map(run.map_state, run.act_index)
@@ -627,8 +674,8 @@ func _build_combat_ui() -> void:
 
 	var retreat_btn := Button.new()
 	retreat_btn.name = "CombatMapBtn"
-	retreat_btn.text = "Sanctum"
-	retreat_btn.custom_minimum_size = Vector2(78, 30)
+	retreat_btn.text = "圣殿"
+	retreat_btn.custom_minimum_size = Vector2(72, 30)
 	Hades.style_button(retreat_btn, Hades.BORDER_DIM, false)
 	retreat_btn.add_theme_font_size_override("font_size", 12)
 	retreat_btn.pressed.connect(func() -> void:
@@ -636,13 +683,13 @@ func _build_combat_ui() -> void:
 		_show_screen("hub"))
 	trow.add_child(retreat_btn)
 
-	_combat_top_lbl = Hades.make_label("Act I · Floor 1 · Gold 35", 13, Hades.GOLD)
+	_combat_top_lbl = Hades.make_label("第一章 · 第 1 层 · 金币 35", 13, Hades.GOLD)
 	_combat_top_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	trow.add_child(_combat_top_lbl)
 
 	_combat_sound_btn = Button.new()
 	_combat_sound_btn.name = "CombatSoundBtn"
-	_combat_sound_btn.custom_minimum_size = Vector2(68, 30)
+	_combat_sound_btn.custom_minimum_size = Vector2(72, 30)
 	Hades.style_button(_combat_sound_btn, Hades.AZURE, false)
 	_combat_sound_btn.add_theme_font_size_override("font_size", 12)
 	_combat_sound_btn.pressed.connect(_toggle_sound)
@@ -684,7 +731,7 @@ func _build_combat_ui() -> void:
 	var xp_box := HBoxContainer.new()
 	xp_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bars_row.add_child(xp_box)
-	_xp_lbl = Hades.make_label("Lv1 XP", 12, Hades.JADE)
+	_xp_lbl = Hades.make_label("Lv1 经验", 12, Hades.JADE)
 	xp_box.add_child(_xp_lbl)
 	_xp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_xp_bar.custom_minimum_size = Vector2(60, 14)
@@ -697,7 +744,7 @@ func _build_combat_ui() -> void:
 	var fr_box := HBoxContainer.new()
 	fr_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bars_row.add_child(fr_box)
-	_frenzy_lbl = Hades.make_label("FRENZY", 12, Hades.GOLD)
+	_frenzy_lbl = Hades.make_label("狂热", 12, Hades.GOLD)
 	fr_box.add_child(_frenzy_lbl)
 	_frenzy_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_frenzy_bar.custom_minimum_size = Vector2(60, 14)
@@ -754,17 +801,17 @@ func _on_resized() -> void:
 func _refresh_combat_ui() -> void:
 	_refresh_sound_buttons()
 	var act_def: Dictionary = Catalog.ACTS[clampi(run.act_index - 1, 0, Catalog.ACTS.size() - 1)]
-	_combat_top_lbl.text = "%s · Floor %d · ◈ %d Gold · ✦ %d" % [str(act_def.name), run.floors_cleared, run.gold, meta.star_shards]
-	_xp_lbl.text = "Lv%d XP" % run.level
+	_combat_top_lbl.text = "%s · 第 %d 层 · 金币 %d · 碎片 %d" % [str(act_def.name), run.floors_cleared, run.gold, meta.star_shards]
+	_xp_lbl.text = "Lv%d 经验" % run.level
 	_xp_bar.max_value = float(maxi(1, run.xp_next))
 	_xp_bar.value = float(run.xp)
 
 	if run.frenzy_turns_left > 0:
-		_frenzy_lbl.text = "🔥 FRENZY (%d FREE!)" % run.frenzy_turns_left
+		_frenzy_lbl.text = "狂热开启（免步 %d）" % run.frenzy_turns_left
 		_frenzy_bar.max_value = 100.0
 		_frenzy_bar.value = 100.0
 	else:
-		_frenzy_lbl.text = "FRENZY %d%%" % int(run.frenzy_gauge)
+		_frenzy_lbl.text = "狂热 %d%%" % int(run.frenzy_gauge)
 		_frenzy_bar.max_value = 100.0
 		_frenzy_bar.value = run.frenzy_gauge
 
@@ -786,30 +833,32 @@ func _refresh_combat_ui() -> void:
 func _refresh_combat_sidebar() -> void:
 	for c in _combat_side_vbox.get_children():
 		c.queue_free()
-	_combat_side_vbox.add_child(Hades.make_label("ACTIVE WEAPONS (%d/%d)" % [run.weapons.size(), RunState.MAX_WEAPON_SLOTS], 13, Hades.GOLD))
+	_combat_side_vbox.add_child(Hades.make_label("主动神技（%d/%d）" % [run.weapons.size(), RunState.MAX_WEAPON_SLOTS], 13, Hades.GOLD))
 	for wid: String in run.weapons.keys():
 		var w := Catalog.weapon_by_id(wid)
 		var lv := int(run.weapons[wid])
-		var title := ("★ " + str(w.evo_name)) if lv >= 6 else ("%s · Lv%d" % [str(w.name), lv])
+		var title := ("【超武】" + str(w.evo_name)) if lv >= 6 else ("%s · Lv%d" % [str(w.name), lv])
 		var lbl := Hades.make_label(title, 13, Hades.GOLD if lv >= 6 else Color(w.color))
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_combat_side_vbox.add_child(lbl)
 
-	_combat_side_vbox.add_child(Hades.make_label("PASSIVES (%d/%d)" % [run.passives.size(), RunState.MAX_PASSIVE_SLOTS], 13, Hades.JADE))
+	_combat_side_vbox.add_child(Hades.make_label("被动圣物（%d/%d）" % [run.passives.size(), RunState.MAX_PASSIVE_SLOTS], 13, Hades.JADE))
 	if run.passives.is_empty():
-		_combat_side_vbox.add_child(Hades.make_label("Level up via Gold gems & kills!", 12, Hades.INK_MUTED))
+		_combat_side_vbox.add_child(Hades.make_label("消除曜金宝石或击杀敌人升级抽取！", 12, Hades.INK_MUTED))
 	for pid: String in run.passives.keys():
 		var p := Catalog.passive_by_id(pid)
 		var lbl := Hades.make_label("%s · Lv%d" % [str(p.name), int(run.passives[pid])], 12, Color(p.color))
 		_combat_side_vbox.add_child(lbl)
 
-	_combat_side_vbox.add_child(Hades.make_label("RELICS (%d)" % run.relics.size(), 13, Hades.VIOLET))
+	_combat_side_vbox.add_child(Hades.make_label("规则遗物（%d）" % run.relics.size(), 13, Hades.VIOLET))
 	for rid: String in run.relics:
 		var r := Catalog.relic_by_id(rid)
-		var lbl := Hades.make_label("❖ %s" % str(r.name), 12, Hades.INK_IVORY)
+		var lbl := Hades.make_label("• %s" % str(r.name), 12, Hades.INK_IVORY)
 		_combat_side_vbox.add_child(lbl)
 
-	_combat_side_vbox.add_child(Hades.make_label("TIP: Match the SAME color twice in a row to awaken its Totem! Click an enemy to switch target.", 11, Hades.INK_MUTED))
+	var tip := Hades.make_label("提示：连续两次消除同一颜色即可唤醒对应元素图腾！点击敌人可切换主目标。", 11, Hades.INK_MUTED)
+	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_combat_side_vbox.add_child(tip)
 
 
 func _format_build_summary() -> String:
@@ -817,8 +866,8 @@ func _format_build_summary() -> String:
 	for wid: String in run.weapons.keys():
 		var w := Catalog.weapon_by_id(wid)
 		var lv := int(run.weapons[wid])
-		parts.append(("★" + str(w.evo_name).left(12)) if lv >= 6 else ("%s Lv%d" % [str(w.name), lv]))
-	return " | ".join(parts) + ("  ·  Relics: %d" % run.relics.size())
+		parts.append(("【超武】" + str(w.evo_name)) if lv >= 6 else ("%s Lv%d" % [str(w.name), lv]))
+	return " | ".join(parts) + ("  ·  遗物：%d 件" % run.relics.size())
 
 
 func _on_board_swap(a: Vector2i, b: Vector2i) -> void:
@@ -922,11 +971,23 @@ func _open_draft_modal() -> void:
 	_render_draft_modal()
 
 
+func _make_modal_header(title_text: String, icon_tex: Texture2D, color: Color) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
+	var ico := TextureRect.new()
+	ico.texture = icon_tex
+	ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ico.custom_minimum_size = Vector2(26, 26)
+	row.add_child(ico)
+	row.add_child(Hades.make_label(title_text, 20, color, true))
+	return row
+
+
 func _render_draft_modal() -> void:
 	_open_modal_shell(560.0)
-	var title := Hades.make_label("✦ LEVEL %d — CHOOSE YOUR BOON ✦" % run.level, 20, Hades.GOLD, true)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_modal_vbox.add_child(title)
+	_modal_vbox.add_child(_make_modal_header("升至 Lv%d — 选择神赐" % run.level, ICON_STAR, Hades.GOLD))
 
 	for idx in range(_active_draft_choices.size()):
 		var ch: Dictionary = _active_draft_choices[idx]
@@ -941,8 +1002,9 @@ func _render_draft_modal() -> void:
 		pick_btn.name = "DraftChoice_%d" % idx
 		pick_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pick_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		var badge := "NEW" if bool(ch.is_new) else ("Lv%d" % int(ch.next_level))
-		pick_btn.text = "[%s · %s] %s\n%s\n%s" % [str(ch.kind).to_upper(), badge, str(ch.name), str(ch.desc), str(ch.synergy_hint)]
+		var kind_cn := "主动神技" if str(ch.kind) == "weapon" else ("被动圣物" if str(ch.kind) == "passive" else "赐福")
+		var badge := "新获得" if bool(ch.is_new) else ("Lv%d" % int(ch.next_level))
+		pick_btn.text = "【%s · %s】%s\n%s\n%s" % [kind_cn, badge, str(ch.name), str(ch.desc), str(ch.synergy_hint)]
 		Hades.style_button(pick_btn, Color(ch.color), false)
 		pick_btn.add_theme_font_size_override("font_size", 13)
 		pick_btn.pressed.connect(func() -> void:
@@ -963,8 +1025,8 @@ func _render_draft_modal() -> void:
 
 		if run.banishes_left > 0 and str(ch.kind) != "heal_gold":
 			var ban := Button.new()
-			ban.text = "Banish"
-			ban.custom_minimum_size = Vector2(72, 44)
+			ban.text = "禁用"
+			ban.custom_minimum_size = Vector2(68, 44)
 			Hades.style_button(ban, Hades.CRIMSON, false)
 			ban.pressed.connect(func() -> void:
 				audio.play_click()
@@ -978,9 +1040,12 @@ func _render_draft_modal() -> void:
 	_modal_vbox.add_child(footer)
 	var reroll := Button.new()
 	reroll.name = "DraftRerollBtn"
-	reroll.text = "🎲 Reroll (%d left)" % run.rerolls_left
+	reroll.text = "重随选项（剩余 %d 次）" % run.rerolls_left
+	reroll.icon = ICON_DICE
+	reroll.expand_icon = true
+	reroll.add_theme_constant_override("icon_max_width", 20)
 	reroll.disabled = run.rerolls_left <= 0
-	reroll.custom_minimum_size = Vector2(180, 42)
+	reroll.custom_minimum_size = Vector2(210, 42)
 	Hades.style_button(reroll, Hades.GOLD, false)
 	reroll.pressed.connect(func() -> void:
 		audio.play_click()
@@ -996,13 +1061,13 @@ func _open_chest_modal(chest: Dictionary) -> void:
 	var evo_dict: Dictionary = chest.get("evolution", {})
 	var relic_dict: Dictionary = chest.get("relic", {})
 	var has_evo: bool = not evo_dict.is_empty()
-	var title := Hades.make_label("★ MYTHIC SUPER-WEAPON EVOLVED! ★" if has_evo else "❖ ELITE RELIQUARY CHEST ❖", 20, Hades.GOLD, true)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_modal_vbox.add_child(title)
+	_modal_vbox.add_child(_make_modal_header(
+		"神话超武进化觉醒！" if has_evo else "精英秘宝宝箱",
+		ICON_STAR if has_evo else ICON_SANCTUM, Hades.GOLD))
 
 	if has_evo:
 		var w: Dictionary = evo_dict
-		var ename := Hades.make_label(str(w.evo_name), 18, Color(w.color), true)
+		var ename := Hades.make_label("「%s」" % str(w.evo_name), 18, Color(w.color), true)
 		ename.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_modal_vbox.add_child(ename)
 		var edesc := Hades.make_label(str(w.evo_desc), 14, Hades.INK_IVORY)
@@ -1011,15 +1076,15 @@ func _open_chest_modal(chest: Dictionary) -> void:
 
 	if not relic_dict.is_empty():
 		var r: Dictionary = relic_dict
-		var rlbl := Hades.make_label("Relic Claimed: ❖ %s — %s" % [str(r.name), str(r.desc)], 14, Hades.VIOLET)
+		var rlbl := Hades.make_label("获得遗物：%s — %s" % [str(r.name), str(r.desc)], 14, Hades.VIOLET)
 		rlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_modal_vbox.add_child(rlbl)
 
-	_modal_vbox.add_child(Hades.make_label("+%d Gold Looted!" % int(chest.gold), 14, Hades.GOLD))
+	_modal_vbox.add_child(Hades.make_label("掠夺战利品：+%d 金币！" % int(chest.gold), 14, Hades.GOLD))
 
 	var cont := Button.new()
 	cont.name = "ChestContinueBtn"
-	cont.text = "Continue Descent"
+	cont.text = "继续深入"
 	cont.custom_minimum_size = Vector2(0, 48)
 	Hades.style_button(cont, Hades.GOLD, true)
 	cont.pressed.connect(func() -> void:
@@ -1031,15 +1096,16 @@ func _open_chest_modal(chest: Dictionary) -> void:
 
 func _open_victory_banner_modal() -> void:
 	_open_modal_shell(460.0)
-	var t := Hades.make_label("⚔ CHAMBER CLEARED ⚔", 20, Hades.JADE, true)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_modal_vbox.add_child(t)
-	var stats := Hades.make_label("HP %d/%d  ·  Gold %d  ·  Star Shards Earned: +%d" % [run.hp, run.max_hp, run.gold, run.shards_earned_run], 14, Hades.INK_IVORY)
+	_modal_vbox.add_child(_make_modal_header("肃清此室", ICON_SWORD, Hades.JADE))
+	var stats := Hades.make_label("生命 %d/%d  ·  金币 %d  ·  本局累计星辰碎片：+%d" % [run.hp, run.max_hp, run.gold, run.shards_earned_run], 14, Hades.INK_IVORY)
 	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_modal_vbox.add_child(stats)
 	var next_btn := Button.new()
 	next_btn.name = "VictoryMapBtn"
-	next_btn.text = "Advance on Spire Map →"
+	next_btn.text = "返回尖塔地图继续探索"
+	next_btn.icon = ICON_SWORD
+	next_btn.expand_icon = true
+	next_btn.add_theme_constant_override("icon_max_width", 20)
 	next_btn.custom_minimum_size = Vector2(0, 48)
 	Hades.style_button(next_btn, Hades.JADE, true)
 	next_btn.pressed.connect(func() -> void:
@@ -1055,8 +1121,7 @@ func _open_victory_banner_modal() -> void:
 
 func _open_event_modal() -> void:
 	_open_modal_shell(520.0)
-	var t := Hades.make_label("?  " + str(_active_event.title), 19, Hades.VIOLET, true)
-	_modal_vbox.add_child(t)
+	_modal_vbox.add_child(_make_modal_header(str(_active_event.title), ICON_ORACLE, Hades.VIOLET))
 	var body := Hades.make_label(str(_active_event.text), 14, Hades.INK_IVORY)
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_modal_vbox.add_child(body)
@@ -1078,17 +1143,20 @@ func _open_event_modal() -> void:
 
 func _open_shrine_modal() -> void:
 	_open_modal_shell(500.0)
-	_modal_vbox.add_child(Hades.make_label("🜂  PYRE SHRINE", 20, Hades.JADE, true))
-	_modal_vbox.add_child(Hades.make_label("Choose one blessing before facing the enemies ahead:", 14, Hades.INK_MUTED))
+	_modal_vbox.add_child(_make_modal_header("冥火营火", ICON_FLAME, Hades.JADE))
+	_modal_vbox.add_child(Hades.make_label("选择一项赐福，准备迎接前方强敌：", 14, Hades.INK_MUTED))
 	var evo_ready := not run.available_evolutions().is_empty()
 	var opts := [
-		["rest", "♥ Rest by the Pyre (Heal 40% Max HP)", Hades.JADE],
-		["temper", "⚒ Temper Weapon (+1 Level to a Weapon)", Hades.GOLD],
-		["evolve", "★ Forge Mythic Evolution!" if evo_ready else "✦ Meditate (Free Level-Up Draft)", Hades.VIOLET]
+		["rest", "在火旁休整（回复 40% 最大生命）", Hades.JADE, ICON_HEART],
+		["temper", "淬炼主动神技（随机一项神技 +1 级）", Hades.GOLD, ICON_SWORD],
+		["evolve", "锻造神话超武进化！" if evo_ready else "冥想感悟（免费升级三选一）", Hades.VIOLET, ICON_STAR]
 	]
 	for opt in opts:
 		var b := Button.new()
 		b.text = str(opt[1])
+		b.icon = opt[3]
+		b.expand_icon = true
+		b.add_theme_constant_override("icon_max_width", 20)
 		b.custom_minimum_size = Vector2(0, 48)
 		Hades.style_button(b, opt[2], evo_ready and str(opt[0]) == "evolve")
 		b.pressed.connect(func() -> void:
@@ -1098,17 +1166,17 @@ func _open_shrine_modal() -> void:
 				_pending_after_modal = "map"
 				_open_draft_modal()
 			else:
-				_open_simple_result_modal("Pyre Shrine", outcome))
+				_open_simple_result_modal("冥火营火", outcome))
 		_modal_vbox.add_child(b)
 
 
 func _open_shop_modal() -> void:
 	_open_modal_shell(540.0)
-	_modal_vbox.add_child(Hades.make_label("◈  STYX MERCHANT  (Your Gold: %d)" % run.gold, 19, Hades.GOLD, true))
+	_modal_vbox.add_child(_make_modal_header("冥河商贩（持有金币：%d）" % run.gold, ICON_GOLD, Hades.GOLD))
 	for item: Dictionary in _active_shop_stock:
 		var b := Button.new()
 		var bought := bool(item.get("bought", false))
-		b.text = "%s — %s  [%s]" % [str(item.name), str(item.desc), "SOLD" if bought else ("%d Gold" % int(item.price))]
+		b.text = "%s — %s  【%s】" % [str(item.name), str(item.desc), "已售罄" if bought else ("%d 金币" % int(item.price))]
 		b.disabled = bought or run.gold < int(item.price)
 		b.custom_minimum_size = Vector2(0, 48)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -1124,7 +1192,7 @@ func _open_shop_modal() -> void:
 				_open_shop_modal())
 		_modal_vbox.add_child(b)
 	var leave := Button.new()
-	leave.text = "Leave Merchant →"
+	leave.text = "离开商贩"
 	leave.custom_minimum_size = Vector2(0, 44)
 	Hades.style_button(leave, Hades.BORDER_BRONZE, true)
 	leave.pressed.connect(func() -> void:
@@ -1136,16 +1204,16 @@ func _open_shop_modal() -> void:
 
 func _open_treasure_modal(res: Dictionary) -> void:
 	_open_modal_shell(500.0)
-	_modal_vbox.add_child(Hades.make_label("❖  SANCTUM RELIQUARY", 20, Hades.GOLD, true))
+	_modal_vbox.add_child(_make_modal_header("圣殿秘宝库", ICON_SANCTUM, Hades.GOLD))
 	if not res.relic.is_empty():
 		var r: Dictionary = res.relic
-		_modal_vbox.add_child(Hades.make_label("Found Relic: ❖ %s — %s" % [str(r.name), str(r.desc)], 14, Hades.VIOLET))
+		_modal_vbox.add_child(Hades.make_label("发现遗物：%s — %s" % [str(r.name), str(r.desc)], 14, Hades.VIOLET))
 	if not res.evolution.is_empty():
 		var w: Dictionary = res.evolution
-		_modal_vbox.add_child(Hades.make_label("★ SUPER-WEAPON EVOLVED: %s!" % str(w.evo_name), 16, Hades.GOLD, true))
-	_modal_vbox.add_child(Hades.make_label("+%d Star Shards collected for Sanctum Upgrades!" % int(res.shards), 14, Hades.JADE))
+		_modal_vbox.add_child(Hades.make_label("神话超武进化：「%s」！" % str(w.evo_name), 16, Hades.GOLD, true))
+	_modal_vbox.add_child(Hades.make_label("获得 +%d 星辰碎片，可用于圣殿永久升级！" % int(res.shards), 14, Hades.JADE))
 	var ok := Button.new()
-	ok.text = "Return to Spire Map →"
+	ok.text = "返回尖塔地图"
 	ok.custom_minimum_size = Vector2(0, 46)
 	Hades.style_button(ok, Hades.GOLD, true)
 	ok.pressed.connect(func() -> void:
@@ -1162,7 +1230,7 @@ func _open_simple_result_modal(heading: String, text: String) -> void:
 	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_modal_vbox.add_child(msg)
 	var ok := Button.new()
-	ok.text = "Continue →"
+	ok.text = "继续"
 	ok.custom_minimum_size = Vector2(0, 46)
 	Hades.style_button(ok, Hades.JADE, true)
 	ok.pressed.connect(func() -> void:
@@ -1174,19 +1242,23 @@ func _open_simple_result_modal(heading: String, text: String) -> void:
 
 func _open_run_end_modal(victorious: bool) -> void:
 	_open_modal_shell(500.0)
-	var t := Hades.make_label("♛  SANCTUM CONQUERED!  ♛" if victorious else "☠  FALLEN IN THE SPIRE", 22, Hades.GOLD if victorious else Hades.CRIMSON, true)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_modal_vbox.add_child(t)
-	var summary := Hades.make_label("Act %d · Floors Cleared: %d · Peak Level: Lv%d · Best Combo: %dx\nTotal Star Shards Banked: +%d (Now ✦%d)" % [
+	_modal_vbox.add_child(_make_modal_header(
+		"圣殿征服成功！" if victorious else "陨落于尖塔深处",
+		ICON_CROWN if victorious else ICON_SKULL,
+		Hades.GOLD if victorious else Hades.CRIMSON))
+	var summary := Hades.make_label("抵达第 %d 章 · 探索层数：%d · 最高等级：Lv%d · 最高连消：%d 连\n本局带回星辰碎片：+%d（当前总计 %d 碎片）" % [
 		run.act_index, run.floors_cleared, run.level, run.best_combo_in_run, run.shards_earned_run, meta.star_shards], 14, Hades.INK_IVORY)
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_modal_vbox.add_child(summary)
 	if not run.newly_unlocked_milestones.is_empty():
 		for m: Dictionary in run.newly_unlocked_milestones:
-			_modal_vbox.add_child(Hades.make_label("★ UNLOCKED: %s → %s (+✦%d)" % [str(m.name), str(m.unlocks), int(m.reward_shards)], 13, Hades.JADE))
+			_modal_vbox.add_child(Hades.make_label("达成里程碑：%s — %s（+%d 碎片）" % [str(m.name), str(m.unlocks), int(m.reward_shards)], 13, Hades.JADE))
 	var hub_btn := Button.new()
 	hub_btn.name = "ReturnToSanctumBtn"
-	hub_btn.text = "Return to Sanctum & Spend Star Shards →"
+	hub_btn.text = "返回圣殿 · 升级图腾与建筑"
+	hub_btn.icon = ICON_SANCTUM
+	hub_btn.expand_icon = true
+	hub_btn.add_theme_constant_override("icon_max_width", 20)
 	hub_btn.custom_minimum_size = Vector2(0, 50)
 	Hades.style_button(hub_btn, Hades.GOLD, true)
 	hub_btn.pressed.connect(func() -> void:

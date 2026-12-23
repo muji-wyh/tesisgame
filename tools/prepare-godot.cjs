@@ -76,9 +76,15 @@ function inlineMascot(html) {
     const bytes = fs.readFileSync(path.join(root, 'assets', 'sanctum', 'art', 'backdrops', 'cover_sanctum_keyart.webp'));
     html = html.replaceAll('$SANCTUM_COVER_URI', `data:image/webp;base64,${bytes.toString('base64')}`);
   }
-  for (const [token, filename] of [['$INTERFACE_BODY_FONT_URI', 'Nunito-600.ttf'], ['$INTERFACE_HEADING_FONT_URI', 'Nunito-800.ttf']]) {
+  for (const [token, relPath] of [
+    ['$INTERFACE_BODY_FONT_URI', 'assets/sanctum/fonts/SanctumSC-Body.ttf'],
+    ['$INTERFACE_HEADING_FONT_URI', 'assets/sanctum/fonts/SanctumSC-Display.ttf']
+  ]) {
     if (!html.includes(token)) continue;
-    const font = ttfToWoff(fs.readFileSync(path.join(root, 'assets', 'fonts', filename)));
+    const fontPath = fs.existsSync(path.join(root, relPath))
+      ? path.join(root, relPath)
+      : path.join(root, 'assets', 'fonts', token.includes('BODY') ? 'Nunito-600.ttf' : 'Nunito-800.ttf');
+    const font = ttfToWoff(fs.readFileSync(fontPath));
     html = html.replaceAll(token, `data:font/woff;base64,${font.toString('base64')}`);
   }
   if (html.includes('$PIP_SOUNDS_JSON')) {

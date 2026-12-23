@@ -1,15 +1,15 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#0b0a14">
-  <title>Sanctum of Runes</title>
+  <title>符文圣殿</title>
   $GODOT_HEAD_INCLUDE
   <style>
-    @font-face { font-family: Nunito; font-style: normal; font-weight: 600;
+    @font-face { font-family: "SanctumSC"; font-style: normal; font-weight: 600;
       font-display: swap; src: url("$INTERFACE_BODY_FONT_URI") format("woff"); }
-    @font-face { font-family: Nunito; font-style: normal; font-weight: 800;
+    @font-face { font-family: "SanctumSC"; font-style: normal; font-weight: 800;
       font-display: swap; src: url("$INTERFACE_HEADING_FONT_URI") format("woff"); }
     :root {
       color-scheme: dark;
@@ -26,7 +26,7 @@
     * { box-sizing: border-box; scrollbar-width: none; -ms-overflow-style: none; }
     *::-webkit-scrollbar { display: none; width: 0; height: 0; }
     html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--bg); color: var(--text); }
-    body { font-family: Nunito, "Segoe UI", system-ui, sans-serif; font-weight: 600; overscroll-behavior: none; }
+    body { font-family: "SanctumSC", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif; font-weight: 600; overscroll-behavior: none; }
     #safe-area {
       position: fixed; inset: 0;
       padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
@@ -70,15 +70,14 @@
     .loading-heading { display: grid; gap: 8px; }
     h1 {
       margin: 0;
-      font-size: clamp(30px, 7.5vw, 48px);
+      font-size: clamp(32px, 7.5vw, 52px);
       font-weight: 800;
-      letter-spacing: 0.03em;
-      text-transform: uppercase;
+      letter-spacing: 0.08em;
       color: var(--gold);
       text-shadow: 0 3px 12px rgba(0, 0, 0, 0.72);
-      line-height: 1.06;
+      line-height: 1.1;
     }
-    .loading-tagline { margin: 0; font-size: 15px; line-height: 1.48; color: var(--muted); }
+    .loading-tagline { margin: 0; font-size: 15px; line-height: 1.55; color: var(--muted); }
     .loading-download {
       display: grid; gap: 12px; padding: 18px 20px;
       border-radius: 16px;
@@ -102,8 +101,8 @@
     }
     button {
       min-height: 52px; padding: 12px 24px; border-radius: 12px;
-      font: inherit; font-size: 17px; font-weight: 800; letter-spacing: 0.04em;
-      text-transform: uppercase; cursor: pointer;
+      font: inherit; font-size: 18px; font-weight: 800; letter-spacing: 0.08em;
+      cursor: pointer;
     }
     #enter-game {
       background: linear-gradient(180deg, #dc2f3e 0%, #9f1b2b 100%);
@@ -140,30 +139,30 @@
 <body>
   <div id="safe-area">
     <main id="game">
-      <canvas id="canvas" tabindex="0" inert aria-label="Sanctum of Runes match-3 roguelite">
-        This game needs a browser with WebGL 2 support.
+      <canvas id="canvas" tabindex="0" inert aria-label="符文圣殿三消肉鸽游戏">
+        本游戏需要支持 WebGL 2 的浏览器。
       </canvas>
       <p id="game-status" class="sr-only" role="status" aria-live="polite"></p>
       <div id="status" role="region" aria-labelledby="loading-title">
         <div class="loader-layout">
           <div id="loading-showcase">
-            <img src="$SANCTUM_COVER_URI" alt="Sanctum of Runes dark-mythic temple altar and six elemental rune gems" decoding="async">
+            <img src="$SANCTUM_COVER_URI" alt="符文圣殿暗黑神话祭坛与六色元素符文宝石" decoding="async">
           </div>
           <header class="loading-heading">
-            <h1 id="loading-title">Sanctum of Runes</h1>
-            <p class="loading-tagline">Match elemental runes to fuel tactical Spire combat, awaken ancient Totems, and evolve mythic Super-Weapons.</p>
+            <h1 id="loading-title">符文圣殿</h1>
+            <p class="loading-tagline">三消驱动战术尖塔战斗，唤醒六色远古图腾，收集经验进化神话超武。</p>
           </header>
           <div class="loading-download">
             <div class="loading-line">
-              <p id="message" role="status">Summoning the Sanctum…</p>
+              <p id="message" role="status">正在唤醒圣殿……</p>
               <strong id="loading-percent" aria-hidden="true">0%</strong>
             </div>
-            <progress id="progress" max="1" value="0" aria-label="Game loading progress"></progress>
+            <progress id="progress" max="1" value="0" aria-label="游戏加载进度"></progress>
             <div class="loading-line">
-              <p id="download-status">Loading WebAssembly &amp; Runes…</p>
+              <p id="download-status">正在加载引擎与符文资源……</p>
             </div>
-            <button id="enter-game" type="button" disabled>Enter Sanctum</button>
-            <button id="retry" type="button" hidden>Try again</button>
+            <button id="enter-game" type="button" disabled>踏入圣殿</button>
+            <button id="retry" type="button" hidden>重试加载</button>
           </div>
         </div>
       </div>
@@ -208,7 +207,7 @@
         entered = true;
         enterButton.disabled = true;
         resumeAudio();
-        try { revealGame?.(); } catch (err) { fail('Start failed: ' + err.message); return; }
+        try { revealGame?.(); } catch (err) { fail('启动失败：' + err.message); return; }
         document.body.dataset.engineReady = 'true';
         status.hidden = true;
         canvas.inert = false;
@@ -223,8 +222,8 @@
           revealGame = cb;
           progress.value = 1;
           percent.textContent = '100%';
-          message.textContent = 'Sanctum Awakened';
-          downloadStatus.textContent = '3-Act Spire · 8 Evolutions · 6 Color Totems';
+          message.textContent = '圣殿已苏醒';
+          downloadStatus.textContent = '三章尖塔探索 · 八大神话超武 · 六色元素图腾';
           status.dataset.state = 'ready';
           enterButton.disabled = false;
         },
@@ -257,13 +256,13 @@
 
       const config = $GODOT_CONFIG;
       document.addEventListener('DOMContentLoaded', () => {
-        if (typeof Engine !== 'function') { fail('Engine failed to download.'); return; }
+        if (typeof Engine !== 'function') { fail('引擎未能成功下载，请刷新重试。'); return; }
         if (!window.AudioContext && !window.webkitAudioContext) {
           config.args = [...(config.args || []), '--audio-driver', 'Dummy'];
         }
         engine = new Engine({
           ...config,
-          onExit(code) { fail('Engine exited with code ' + code); }
+          onExit(code) { fail('游戏引擎异常退出（代码 ' + code + '）。'); }
         });
         Promise.all([
           Engine.load(config.executable, config.fileSizes[config.executable + '.wasm']),
@@ -274,11 +273,11 @@
                 const ratio = Math.min(0.98, current / total);
                 progress.value = ratio;
                 percent.textContent = Math.floor(ratio * 100) + '%';
-                downloadStatus.textContent = `${(current / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB`;
+                downloadStatus.textContent = `资源加载：${(current / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB`;
               }
             }
           })
-        ]).catch(e => fail('Startup error: ' + (e?.message || e)));
+        ]).catch(e => fail('启动异常：' + (e?.message || e)));
       }, { once: true });
     })();
   </script>

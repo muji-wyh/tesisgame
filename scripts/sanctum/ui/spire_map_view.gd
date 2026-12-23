@@ -51,9 +51,12 @@ func _rebuild_nodes() -> void:
 		var btn := Button.new()
 		btn.name = "MapNode_" + nid
 		var ntype := int(nd.type)
-		var glyph := str(SpireMap.TYPE_GLYPHS.get(ntype, "⚔"))
-		var label_name := str(SpireMap.TYPE_NAMES.get(ntype, "Node"))
-		btn.text = "%s\n%s" % [glyph, label_name]
+		var icon_path := str(SpireMap.TYPE_ICONS.get(ntype, "res://assets/sanctum/art/icons/icon_sword.webp"))
+		var label_name := str(SpireMap.TYPE_NAMES.get(ntype, "节点"))
+		btn.text = label_name
+		btn.icon = load(icon_path)
+		btn.expand_icon = true
+		btn.add_theme_constant_override("icon_max_width", 26 if ntype == SpireMap.NodeType.BOSS else 20)
 		btn.focus_mode = Control.FOCUS_ALL
 		var is_avail := avail.has(nid)
 		var is_visited := bool(nd.visited)

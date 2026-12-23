@@ -161,7 +161,46 @@ func _test_live_scene() -> void:
 	await process_frame
 
 
+func _test_font_glyph_coverage() -> void:
+	var fonts: Array[Font] = [
+		load("res://assets/sanctum/fonts/SanctumSC-Body.ttf"),
+		load("res://assets/sanctum/fonts/SanctumSC-Heading.ttf"),
+		load("res://assets/sanctum/fonts/SanctumSC-Display.ttf")
+	]
+	var missing: Array[String] = []
+	var dirs := ["res://scripts/sanctum/core", "res://scripts/sanctum/ui"]
+	for dir_path: String in dirs:
+		for fname: String in DirAccess.get_files_at(dir_path):
+			if not fname.ends_with(".gd"):
+				continue
+			var src := FileAccess.get_file_as_string(dir_path.path_join(fname))
+			for line in src.split("\n"):
+				var trimmed := line.strip_edges()
+				if trimmed.begins_with("#"):
+					continue
+				# Strip trailing comments
+				var code_part := line
+				var in_str := false
+				for i in range(line.length()):
+					var ch := line[i]
+					if ch == "\"":
+						in_str = not in_str
+					elif ch == "#" and not in_str:
+						code_part = line.substr(0, i)
+						break
+				for i in range(code_part.length()):
+					var cp := code_part.unicode_at(i)
+					if cp > 127:
+						for font in fonts:
+							if not font.has_char(cp):
+								var entry := "%s: U+%04X (%s)" % [fname, cp, code_part[i]]
+								if not missing.has(entry):
+									missing.append(entry)
+	check(missing.is_empty(), "Zero unsupported tofu Unicode glyphs in Sanctum scripts: %s" % str(missing))
+
+
 func _run() -> void:
+	_test_font_glyph_coverage()
 	_test_match3()
 	_test_spire_map()
 	_test_run_combat_evolution_meta()

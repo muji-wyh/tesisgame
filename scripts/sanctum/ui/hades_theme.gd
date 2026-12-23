@@ -15,9 +15,9 @@ const GOLD := Color("#f5b83d")
 const VIOLET := Color("#a855f7")
 const AZURE := Color("#38bdf8")
 
-const BODY_FONT := preload("res://assets/fonts/body.tres")
-const HEADING_FONT := preload("res://assets/fonts/heading.tres")
-const DISPLAY_FONT := preload("res://assets/fonts/display.tres")
+const BODY_FONT := preload("res://assets/sanctum/fonts/SanctumSC-Body.ttf")
+const HEADING_FONT := preload("res://assets/sanctum/fonts/SanctumSC-Heading.ttf")
+const DISPLAY_FONT := preload("res://assets/sanctum/fonts/SanctumSC-Display.ttf")
 
 
 static func panel_box(fill: Color = BG_PANEL, border: Color = BORDER_BRONZE, radius: int = 12, border_w: int = 2) -> StyleBoxFlat:

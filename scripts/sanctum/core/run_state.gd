@@ -330,7 +330,7 @@ func _deal_damage_to_enemy(enemy: Dictionary, raw_amount: int, hit_events: Array
 		if float(enemy.hp) / float(enemy.max_hp) <= 0.18:
 			hp_dmg += int(enemy.hp)
 			enemy.hp = 0
-			source = "EXECUTE!"
+			source = "处决！"
 	hit_events.append({
 		"enemy_uid": int(enemy.uid), "amount": final_dmg, "crit": bool(mod.crit),
 		"source": source, "color": color, "killed": int(enemy.hp) <= 0
@@ -361,7 +361,7 @@ func _on_enemy_killed(enemy: Dictionary, hit_events: Array) -> void:
 	if weapon_level("serpent_hex") >= 6 and int(enemy.venom) > 0:
 		for other: Dictionary in living_enemies():
 			other.venom = int(other.venom) + int(enemy.venom)
-			hit_events.append({"enemy_uid": int(other.uid), "amount": 0, "crit": false, "source": "PLAGUE SPREAD", "color": Color("#2dd4bf"), "killed": false})
+			hit_events.append({"enemy_uid": int(other.uid), "amount": 0, "crit": false, "source": "瘟疫传染", "color": Color("#2dd4bf"), "killed": false})
 
 
 func _add_frenzy(amount: float) -> bool:
@@ -414,7 +414,7 @@ func perform_swap(a: Vector2i, b: Vector2i) -> Dictionary:
 	# 2. Storm Rod relic: every 5th swap spawns free Lightning Rune
 	if has_relic("lightning_rod") and total_matches_in_battle % 5 == 0:
 		board.spawn_special_gems(Board.Special.LIGHTNING, 1)
-		announcements.append("Storm Rod forged Lightning!")
+		announcements.append("引雷法杖锻造了闪电符石！")
 
 	# 3. Resolve each matched gem color -> Direct StS2 combat action + Vampire Survivors Weapon triggers!
 	# CRIMSON: Direct Strike + Pyre Daggers
@@ -422,26 +422,26 @@ func perform_swap(a: Vector2i, b: Vector2i) -> Dictionary:
 	if red > 0 and not living_enemies().is_empty():
 		_ensure_valid_target()
 		var base_strike := int(round(float(red) * 3.8 * combo_mult * four_bonus))
-		_deal_damage_to_enemy(enemies[target_enemy_idx], base_strike, hit_events, "Pyre", Color("#ff5964"))
+		_deal_damage_to_enemy(enemies[target_enemy_idx], base_strike, hit_events, "赤焰", Color("#ff5964"))
 		if not first_crimson_triggered and has_relic("blood_compass"):
 			first_crimson_triggered = true
 			_ensure_valid_target()
 			if not living_enemies().is_empty():
-				_deal_damage_to_enemy(enemies[target_enemy_idx], 15, hit_events, "AMBUSH!", Color("#ff8a80"))
+				_deal_damage_to_enemy(enemies[target_enemy_idx], 15, hit_events, "伏击！", Color("#ff8a80"))
 		var wlv := weapon_level("crimson_daggers")
 		if wlv > 0:
 			var wdmg := int(round(float(11 + (wlv - 1) * 6) * combo_mult))
 			if wlv >= 6:
-				announcements.append("HELLFIRE THOUSAND BLADES!")
+				announcements.append("冥火千刃狱降临！")
 				for foe: Dictionary in living_enemies():
-					_deal_damage_to_enemy(foe, int(round(float(wdmg) * 1.45)), hit_events, "1000 BLADES", Color("#ff385c"))
+					_deal_damage_to_enemy(foe, int(round(float(wdmg) * 1.45)), hit_events, "千刃狱", Color("#ff385c"))
 				board.detonate_color(Catalog.Gem.CRIMSON, 4)
 			else:
 				var hits := 1 + mini(2, passive_level("prism_split"))
 				for _h in range(hits):
 					_ensure_valid_target()
 					if not living_enemies().is_empty():
-						_deal_damage_to_enemy(enemies[target_enemy_idx], int(round(float(wdmg) / float(hits) * 1.2)), hit_events, "Dagger", Color("#ff6b6b"))
+						_deal_damage_to_enemy(enemies[target_enemy_idx], int(round(float(wdmg) / float(hits) * 1.2)), hit_events, "飞刃", Color("#ff6b6b"))
 
 	# AZURE: Ward + Crescent Aegis
 	var blue := int(counts[Catalog.Gem.AZURE])
@@ -451,7 +451,7 @@ func perform_swap(a: Vector2i, b: Vector2i) -> Dictionary:
 		var wlv := weapon_level("lunar_aegis")
 		if wlv >= 6:
 			gained_ward *= 2
-			announcements.append("ECLIPSE BASTION!")
+			announcements.append("月蚀天壁展开！")
 			for foe: Dictionary in living_enemies():
 				foe.steps_left = int(foe.steps_left) + 1
 		elif wlv > 0:
@@ -459,7 +459,7 @@ func perform_swap(a: Vector2i, b: Vector2i) -> Dictionary:
 		ward += gained_ward
 		if wlv > 0 and not living_enemies().is_empty():
 			_ensure_valid_target()
-			_deal_damage_to_enemy(enemies[target_enemy_idx], 8 + wlv * 5, hit_events, "Lunar Slash", Color("#38bdf8"))
+			_deal_damage_to_enemy(enemies[target_enemy_idx], 8 + wlv * 5, hit_events, "月牙斩", Color("#38bdf8"))
 
 	# JADE: Venom + Viper Hex
 	var green := int(counts[Catalog.Gem.JADE])
@@ -471,12 +471,12 @@ func perform_swap(a: Vector2i, b: Vector2i) -> Dictionary:
 		if wlv > 0:
 			stacks += 2 + wlv
 		enemies[target_enemy_idx].venom = int(enemies[target_enemy_idx].venom) + stacks
-		_deal_damage_to_enemy(enemies[target_enemy_idx], maxi(2, green * 2), hit_events, "+%d Venom" % stacks, Color("#2dd4bf"))
+		_deal_damage_to_enemy(enemies[target_enemy_idx], maxi(2, green * 2), hit_events, "+%d 毒" % stacks, Color("#2dd4bf"))
 		if wlv >= 6:
-			announcements.append("HYDRA PLAGUE ERUPTS!")
+			announcements.append("九头蛇瘟疫爆发！")
 			for foe: Dictionary in living_enemies():
 				if int(foe.venom) > 0:
-					_deal_damage_to_enemy(foe, int(foe.venom) * 2, hit_events, "PLAGUE!", Color("#5eead4"), false)
+					_deal_damage_to_enemy(foe, int(foe.venom) * 2, hit_events, "瘟疫爆发", Color("#5eead4"), false)
 
 	# GOLD: XP Gems + Gold + Sunbreaker Cleave
 	var yellow := int(counts[Catalog.Gem.GOLD])
@@ -487,14 +487,14 @@ func perform_swap(a: Vector2i, b: Vector2i) -> Dictionary:
 		if wlv > 0 and not living_enemies().is_empty():
 			var sdmg := int(round(float(10 + (wlv - 1) * 6 + mini(28, gold / 12)) * combo_mult))
 			if wlv >= 6:
-				announcements.append("MIDAS SUPERNOVA!")
+				announcements.append("迈达斯超新星爆发！")
 				shards_earned_run += 2
 				meta.add_shards(2)
 				for foe: Dictionary in living_enemies():
-					_deal_damage_to_enemy(foe, int(round(float(sdmg) * 1.5)), hit_events, "SUPERNOVA", Color("#fcd34d"))
+					_deal_damage_to_enemy(foe, int(round(float(sdmg) * 1.5)), hit_events, "超新星", Color("#fcd34d"))
 			else:
 				for foe: Dictionary in living_enemies():
-					_deal_damage_to_enemy(foe, sdmg, hit_events, "Solar Cleave", Color("#fbbf24"))
+					_deal_damage_to_enemy(foe, sdmg, hit_events, "破日斩", Color("#fbbf24"))
 
 	# VIOLET: Arcane Chain Lightning + Frenzy Charge + Vulnerable
 	var purple := int(counts[Catalog.Gem.VIOLET])
@@ -505,13 +505,13 @@ func perform_swap(a: Vector2i, b: Vector2i) -> Dictionary:
 		var arc_dmg := int(round(float(purple * 3 + (10 + wlv * 6 if wlv > 0 else 0)) * combo_mult))
 		var strikes := 2 if wlv >= 6 else 1
 		if wlv >= 6:
-			announcements.append("ZEUS TEMPEST WRATH!")
+			announcements.append("宙斯神罚风暴降临！")
 			if _add_frenzy(25.0):
 				entered_frenzy = true
 		for _s in range(strikes):
 			for foe: Dictionary in living_enemies():
 				foe.vulnerable = int(foe.vulnerable) + 1
-				_deal_damage_to_enemy(foe, arc_dmg, hit_events, "Void Arc", Color("#c084fc"))
+				_deal_damage_to_enemy(foe, arc_dmg, hit_events, "虚空秘雷", Color("#c084fc"))
 
 	# PEARL: Heal + Purify + Sanguine Nova
 	var pearl := int(counts[Catalog.Gem.PEARL])
@@ -521,19 +521,19 @@ func perform_swap(a: Vector2i, b: Vector2i) -> Dictionary:
 		if wlv > 0 and not living_enemies().is_empty():
 			var bdmg := int(round(float(9 + (wlv - 1) * 5) * combo_mult))
 			for foe: Dictionary in living_enemies():
-				_deal_damage_to_enemy(foe, bdmg * (2 if wlv >= 6 else 1), hit_events, "Blood Nova", Color("#fb7185"))
+				_deal_damage_to_enemy(foe, bdmg * (2 if wlv >= 6 else 1), hit_events, "猩红圣环", Color("#fb7185"))
 
 	# 4. General Combo & Special-Gem Weapons (Cascade Meteor + Runic Mortar)
 	if cascades >= 2 and weapon_level("chain_meteor") > 0 and not living_enemies().is_empty():
 		var mlv := weapon_level("chain_meteor")
 		var mdmg := int(round(float(14 + (mlv - 1) * 8) * combo_mult))
 		if mlv >= 6:
-			announcements.append("APOCALYPSE STARFALL!")
+			announcements.append("天启星陨风暴！")
 			for foe: Dictionary in living_enemies():
-				_deal_damage_to_enemy(foe, int(round(float(mdmg) * 1.6)), hit_events, "STARFALL", Color("#fb923c"))
+				_deal_damage_to_enemy(foe, int(round(float(mdmg) * 1.6)), hit_events, "天启星陨", Color("#fb923c"))
 		else:
 			_ensure_valid_target()
-			_deal_damage_to_enemy(enemies[target_enemy_idx], mdmg, hit_events, "Meteor", Color("#fb923c"))
+			_deal_damage_to_enemy(enemies[target_enemy_idx], mdmg, hit_events, "陨石", Color("#fb923c"))
 
 	var sp_total := int(swap_res.specials_created) + int(swap_res.specials_detonated)
 	if sp_total > 0 and not living_enemies().is_empty():
@@ -543,10 +543,10 @@ func perform_swap(a: Vector2i, b: Vector2i) -> Dictionary:
 		if rlv > 0:
 			base_blast += int(round(float(18 + (rlv - 1) * 9) * (2.2 if rlv >= 6 else 1.0)))
 			if rlv >= 6:
-				announcements.append("OBLIVION SIEGE CANNON!")
+				announcements.append("湮灭巨炮轰鸣！")
 				board.spawn_special_gems(Board.Special.LIGHTNING, 1)
 		for foe: Dictionary in living_enemies():
-			_deal_damage_to_enemy(foe, base_blast, hit_events, "Runic Blast", Color("#f43f5e"))
+			_deal_damage_to_enemy(foe, base_blast, hit_events, "符文爆破", Color("#f43f5e"))
 
 	# 5. Montezuma 4 Double-Match COLOR TOTEMS!
 	for t_color_v in swap_res.totems_triggered:
@@ -561,12 +561,12 @@ func perform_swap(a: Vector2i, b: Vector2i) -> Dictionary:
 	if _add_frenzy(float(swap_res.total_cleared) * 2.8 + float(cascades) * 6.0):
 		entered_frenzy = true
 	if entered_frenzy:
-		announcements.append("FRENZY UNLEASHED! FREE TURNS & 1.75× DMG!")
+		announcements.append("狂热模式开启！免步数且伤害 1.75×！")
 
 	# 7. Venom tick across living enemies
 	for foe: Dictionary in living_enemies():
 		if int(foe.venom) > 0:
-			_deal_damage_to_enemy(foe, int(foe.venom), hit_events, "Venom", Color("#2dd4bf"), false)
+			_deal_damage_to_enemy(foe, int(foe.venom), hit_events, "剧毒", Color("#2dd4bf"), false)
 			if not (has_relic("venom_crown") and str(foe.tier) == "boss"):
 				foe.venom = maxi(0, int(foe.venom) - 1)
 
@@ -601,12 +601,12 @@ func _trigger_totem(color: int, hit_events: Array, announcements: Array[String])
 	var t_key := "totem_" + str(gdef.key)
 	var t_rank: int = meta.upgrade_level(t_key)
 	var t_mult := (1.0 + float(t_rank) * 0.25 + float(passive_level("storm_capacitor")) * 0.22) * (1.35 if has_relic("totem_resonator") else 1.0)
-	announcements.append("%s AWAKENED!" % str(gdef.totem).to_upper())
+	announcements.append("%s觉醒！" % str(gdef.totem))
 	match color:
 		Catalog.Gem.CRIMSON:
 			var dmg := int(round(22.0 * t_mult))
 			for foe: Dictionary in living_enemies():
-				_deal_damage_to_enemy(foe, dmg, hit_events, "ARES METEOR", Color("#ff4d5a"))
+				_deal_damage_to_enemy(foe, dmg, hit_events, "战神陨石", Color("#ff4d5a"))
 			board.detonate_color(Catalog.Gem.CRIMSON, 4 + t_rank)
 		Catalog.Gem.AZURE:
 			ward += int(round(18.0 * t_mult))
@@ -616,7 +616,7 @@ func _trigger_totem(color: int, hit_events: Array, announcements: Array[String])
 			var mult := 2.0 + float(t_rank) * 0.30
 			for foe: Dictionary in living_enemies():
 				foe.venom = int(foe.venom) + 4
-				_deal_damage_to_enemy(foe, int(round(float(foe.venom) * mult)), hit_events, "HECATE HEX!", Color("#2dd4bf"), false)
+				_deal_damage_to_enemy(foe, int(round(float(foe.venom) * mult)), hit_events, "冥巫毒爆", Color("#2dd4bf"), false)
 		Catalog.Gem.GOLD:
 			grant_xp(int(round(28.0 * t_mult)))
 			grant_gold(int(round(24.0 * t_mult)))
@@ -625,7 +625,7 @@ func _trigger_totem(color: int, hit_events: Array, announcements: Array[String])
 			var dmg := int(round(20.0 * t_mult))
 			for foe: Dictionary in living_enemies():
 				foe.vulnerable = int(foe.vulnerable) + 2
-				_deal_damage_to_enemy(foe, dmg, hit_events, "NYX STORM", Color("#c084fc"))
+				_deal_damage_to_enemy(foe, dmg, hit_events, "夜神风暴", Color("#c084fc"))
 			_add_frenzy(18.0 + float(t_rank) * 6.0)
 		Catalog.Gem.PEARL:
 			heal_hero(10 + t_rank * 4)
@@ -656,10 +656,10 @@ func _execute_enemy_intent(foe: Dictionary, hit_events: Array, enemy_actions: Ar
 			_apply_enemy_hit_to_hero(foe, dmg, hit_events, announcements)
 		"lock_board":
 			var locked := board.apply_enemy_locks(int(intent.value))
-			announcements.append("%s sealed %d gems in Stone!" % [str(foe.name), locked])
+			announcements.append("%s 封印了 %d 颗宝石！" % [str(foe.name), locked])
 		"curse_board":
 			var cursed := board.apply_enemy_curses(int(intent.value))
-			announcements.append("%s cursed %d gems!" % [str(foe.name), cursed])
+			announcements.append("%s 诅咒了 %d 颗宝石！" % [str(foe.name), cursed])
 
 
 func _apply_enemy_hit_to_hero(foe: Dictionary, dmg: int, hit_events: Array, announcements: Array[String]) -> void:
@@ -674,7 +674,7 @@ func _apply_enemy_hit_to_hero(foe: Dictionary, dmg: int, hit_events: Array, anno
 	if weapon_level("lunar_aegis") >= 6 and blocked > 0:
 		thorns += blocked
 	if thorns > 0 and int(foe.hp) > 0:
-		_deal_damage_to_enemy(foe, thorns, hit_events, "THORNS!", Color("#7dd3fc"), false)
+		_deal_damage_to_enemy(foe, thorns, hit_events, "反伤！", Color("#7dd3fc"), false)
 	if remaining > 0:
 		_damage_hero(remaining, announcements)
 
@@ -686,7 +686,7 @@ func _damage_hero(amount: int, announcements: Array[String]) -> void:
 			phoenix_used = true
 			hp = maxi(1, int(round(float(max_hp) * 0.40)))
 			frenzy_turns_left = 3
-			announcements.append("PHOENIX ASH REVIVES YOU IN FRENZY!")
+			announcements.append("凤凰余烬触发！浴火重生并进入狂热！")
 		else:
 			run_defeated = true
 			in_combat = false
@@ -697,7 +697,7 @@ func _finish_combat_victory(announcements: Array[String]) -> void:
 	combat_won = true
 	if has_relic("golden_scarab"):
 		gold += 20
-	announcements.append("VICTORY!")
+	announcements.append("战斗胜利！")
 	if current_node_type == SpireMap.NodeType.BOSS:
 		var m_id := "act%d_clear" % act_index
 		var m: Dictionary = meta.complete_milestone(m_id)
@@ -753,7 +753,7 @@ func roll_level_up_choices(count: int = 3) -> Array[Dictionary]:
 			"kind": "weapon", "id": wid, "name": str(w.name),
 			"next_level": lv + 1, "is_new": lv == 0,
 			"desc": str(w.desc), "color": w.color,
-			"synergy_hint": ("Evolves with %s" % str(Catalog.passive_by_id(str(w.evo_passive)).name)) + (" [OWNED!]" if pair_owned else "")
+			"synergy_hint": ("搭配「%s」进化超武" % str(Catalog.passive_by_id(str(w.evo_passive)).name)) + (" [已拥有！]" if pair_owned else "")
 		})
 	# Passives: upgrade existing (<5) or add new if slot open
 	for p: Dictionary in Catalog.PASSIVES:
@@ -770,7 +770,7 @@ func roll_level_up_choices(count: int = 3) -> Array[Dictionary]:
 			"kind": "passive", "id": pid, "name": str(p.name),
 			"next_level": lv + 1, "is_new": lv == 0,
 			"desc": str(p.desc), "color": p.color,
-			"synergy_hint": ("Evolves %s" % str(Catalog.weapon_by_id(str(p.pairs_with)).name)) + (" [OWNED!]" if pair_owned else "")
+			"synergy_hint": ("可进化神技「%s」" % str(Catalog.weapon_by_id(str(p.pairs_with)).name)) + (" [已拥有！]" if pair_owned else "")
 		})
 
 	# Shuffle and pick up to `count`
@@ -783,9 +783,9 @@ func roll_level_up_choices(count: int = 3) -> Array[Dictionary]:
 	var picks: Array[Dictionary] = pool.slice(0, mini(count, pool.size()))
 	# Fallback if all slots maxed
 	if picks.is_empty():
-		picks.append({"kind": "heal_gold", "id": "ambrosia_boon", "name": "Ambrosia Overflow",
-			"next_level": 1, "is_new": false, "desc": "Restore 25 HP and gain +40 Gold.",
-			"color": Color("#fcd34d"), "synergy_hint": "Maxed Build Bonus"})
+		picks.append({"kind": "heal_gold", "id": "ambrosia_boon", "name": "神酒溢流",
+			"next_level": 1, "is_new": false, "desc": "回复 25 点生命，并获得 +40 金币。",
+			"color": Color("#fcd34d"), "synergy_hint": "满级构筑奖励"})
 	return picks
 
 
@@ -877,30 +877,30 @@ func resolve_event_choice(choice: Dictionary) -> String:
 			var r := _roll_unowned_relic()
 			if not r.is_empty():
 				add_relic(str(r.id))
-				return "Claimed Relic: %s!" % str(r.name)
+				return "获得遗物：%s！" % str(r.name)
 			gold += 80
-			return "All relics owned! Claimed +80 Gold instead."
+			return "遗物已集齐，改为获得 +80 金币！"
 		"gold_for_upgrade":
 			var cost := int(choice.get("cost", 45))
 			if gold < cost:
-				return "Not enough Gold!"
+				return "金币不足！"
 			gold -= cost
 			return _upgrade_random_weapon()
 		"heal":
 			var h := heal_hero(int(choice.get("value", 12)))
-			return "Recovered +%d HP." % h
+			return "回复了 +%d 点生命。" % h
 		"heal_pct":
 			var h := heal_hero(int(round(float(max_hp) * float(choice.get("value", 0.35)))))
-			return "Moonwater restored +%d HP." % h
+			return "月泉为你回复了 +%d 点生命。" % h
 		"grant_wealth":
 			var g := grant_gold(int(choice.get("gold", 75)))
 			var sh := int(choice.get("shards", 10))
 			shards_earned_run += sh
 			meta.add_shards(sh)
-			return "Helios blessed you: +%d Gold & +%d Star Shards!" % [g, sh]
+			return "太阳神赐福：+%d 金币、+%d 星辰碎片！" % [g, sh]
 		"free_draft":
 			pending_level_ups += 1
-			return "Nyx granted an immediate Level-Up Draft!"
+			return "夜神降下神谕，立刻进行一次升级三选一！"
 		"upgrade_top_weapon":
 			return _upgrade_random_weapon()
 		"upgrade_passive":
@@ -908,20 +908,20 @@ func resolve_event_choice(choice: Dictionary) -> String:
 				var pid: String = passives.keys()[0]
 				if int(passives[pid]) < 5:
 					passives[pid] = int(passives[pid]) + 1
-					return "Tempered %s to Lv%d!" % [str(Catalog.passive_by_id(pid).name), int(passives[pid])]
+					return "淬炼成功：「%s」升至 Lv%d！" % [str(Catalog.passive_by_id(pid).name), int(passives[pid])]
 			var p: Dictionary = Catalog.PASSIVES[rng.randi_range(0, Catalog.PASSIVES.size() - 1)]
 			passives[str(p.id)] = mini(5, passive_level(str(p.id)) + 1)
-			return "Forged Passive: %s!" % str(p.name)
+			return "锻造新被动圣物：「%s」！" % str(p.name)
 		"salvage":
 			gold += int(choice.get("gold", 55))
 			var hp_add := int(choice.get("hp", 8))
 			max_hp += hp_add
 			hp += hp_add
-			return "Salvaged +%d Gold & +%d Max HP!" % [int(choice.get("gold", 55)), hp_add]
+			return "搜刮神铁：+%d 金币、+%d 最大生命！" % [int(choice.get("gold", 55)), hp_add]
 		"gold_for_relic_shards":
 			var cost := int(choice.get("cost", 40))
 			if gold < cost:
-				return "Not enough Gold!"
+				return "金币不足！"
 			gold -= cost
 			var sh := int(choice.get("shards", 25))
 			shards_earned_run += sh
@@ -929,39 +929,39 @@ func resolve_event_choice(choice: Dictionary) -> String:
 			var r := _roll_unowned_relic()
 			if not r.is_empty():
 				add_relic(str(r.id))
-				return "Won %s + %d Star Shards!" % [str(r.name), sh]
-			return "Won +%d Star Shards!" % sh
+				return "赌约获胜！赢得「%s」与 %d 星辰碎片！" % [str(r.name), sh]
+			return "赌约获胜！赢得 +%d 星辰碎片！" % sh
 		"heal_and_gold":
 			var h := heal_hero(int(choice.get("heal", 25)))
 			gold += int(choice.get("gold", 25))
-			return "Restored +%d HP & +%d Gold." % [h, int(choice.get("gold", 25))]
-	return "The shadows part..."
+			return "回复 +%d 生命，并获得 +%d 金币。" % [h, int(choice.get("gold", 25))]
+	return "暗影缓缓散去……"
 
 
 func _upgrade_random_weapon() -> String:
 	for wid: String in weapons.keys():
 		if int(weapons[wid]) < 5:
 			weapons[wid] = int(weapons[wid]) + 1
-			return "Tempered %s to Lv%d!" % [str(Catalog.weapon_by_id(wid).name), int(weapons[wid])]
+			return "淬炼成功：「%s」升至 Lv%d！" % [str(Catalog.weapon_by_id(wid).name), int(weapons[wid])]
 	var evo := try_trigger_evolution()
 	if not evo.is_empty():
-		return "EVOLVED INTO %s!" % str(evo.evo_name)
+		return "神话进化：「%s」觉醒！" % str(evo.evo_name)
 	gold += 60
-	return "Weapons maxed! Gained +60 Gold."
+	return "所有神技均已满级，获得 +60 金币！"
 
 
 func resolve_shrine(option: String) -> String:
 	if option == "rest":
 		var h := heal_hero(int(round(float(max_hp) * 0.40)))
-		return "Rested by the Pyre: +%d HP." % h
+		return "在冥火旁休整：回复 +%d 点生命。" % h
 	elif option == "temper":
 		return _upgrade_random_weapon()
 	elif option == "evolve":
 		var evo := try_trigger_evolution()
 		if not evo.is_empty():
-			return "MYTHIC EVOLUTION: %s!" % str(evo.evo_name)
+			return "神话超武觉醒：「%s」！" % str(evo.evo_name)
 		pending_level_ups += 1
-		return "No Evolution ready yet — granted a Level-Up Draft!"
+		return "暂无可进化超武，改为赐予一次升级三选一！"
 	return ""
 
 
@@ -972,32 +972,32 @@ func _generate_shop_stock() -> Array[Dictionary]:
 		if not r.is_empty() and not stock.any(func(it: Dictionary) -> bool: return it.id == r.id):
 			var price := 75 if str(r.rarity) == "common" else (115 if str(r.rarity) == "uncommon" else 155)
 			stock.append({"kind": "relic", "id": str(r.id), "name": str(r.name), "desc": str(r.desc), "price": price, "bought": false})
-	stock.append({"kind": "draft", "id": "shop_scroll", "name": "Scroll of Ascension", "desc": "Trigger an immediate Level-Up Draft.", "price": 65, "bought": false})
-	stock.append({"kind": "heal", "id": "shop_ambrosia", "name": "Ambrosia Flask", "desc": "Restore 35 HP immediately.", "price": 45, "bought": false})
-	stock.append({"kind": "shards", "id": "shop_shards", "name": "Star Shard Satchel", "desc": "+20 Star Shards for Sanctum upgrades.", "price": 80, "bought": false})
+	stock.append({"kind": "draft", "id": "shop_scroll", "name": "晋升卷轴", "desc": "立刻触发一次升级三选一。", "price": 65, "bought": false})
+	stock.append({"kind": "heal", "id": "shop_ambrosia", "name": "神酒药瓶", "desc": "立刻回复 35 点生命。", "price": 45, "bought": false})
+	stock.append({"kind": "shards", "id": "shop_shards", "name": "星辰碎片袋", "desc": "获得 +20 星辰碎片（局外永久升级用）。", "price": 80, "bought": false})
 	return stock
 
 
 func buy_shop_item(item: Dictionary) -> String:
 	if bool(item.get("bought", false)):
-		return "Already purchased."
+		return "已售罄。"
 	var price := int(item.price)
 	if gold < price:
-		return "Need %d more Gold." % (price - gold)
+		return "还差 %d 金币。" % (price - gold)
 	gold -= price
 	item.bought = true
 	match str(item.kind):
 		"relic":
 			add_relic(str(item.id))
-			return "Equipped %s!" % str(item.name)
+			return "已装备「%s」！" % str(item.name)
 		"draft":
 			pending_level_ups += 1
-			return "Scroll read — Level-Up Draft ready!"
+			return "研读卷轴 — 升级三选一就绪！"
 		"heal":
 			var h := heal_hero(35)
-			return "Drank Ambrosia: +%d HP." % h
+			return "饮下神酒：回复 +%d 点生命。" % h
 		"shards":
 			shards_earned_run += 20
 			meta.add_shards(20)
-			return "Gained +20 Star Shards!"
-	return "Purchased."
+			return "获得 +20 星辰碎片！"
+	return "已购买。"

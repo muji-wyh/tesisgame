@@ -6,23 +6,23 @@ extends RefCounted
 enum NodeType { COMBAT, ELITE, EVENT, SHRINE, SHOP, TREASURE, BOSS }
 
 const TYPE_NAMES := {
-	NodeType.COMBAT: "Combat",
-	NodeType.ELITE: "Elite",
-	NodeType.EVENT: "Oracle",
-	NodeType.SHRINE: "Shrine",
-	NodeType.SHOP: "Merchant",
-	NodeType.TREASURE: "Reliquary",
-	NodeType.BOSS: "Boss",
+	NodeType.COMBAT: "战斗",
+	NodeType.ELITE: "精英",
+	NodeType.EVENT: "神谕",
+	NodeType.SHRINE: "营火",
+	NodeType.SHOP: "商贩",
+	NodeType.TREASURE: "秘宝",
+	NodeType.BOSS: "领主",
 }
 
-const TYPE_GLYPHS := {
-	NodeType.COMBAT: "⚔",
-	NodeType.ELITE: "☠",
-	NodeType.EVENT: "?",
-	NodeType.SHRINE: "🜂",
-	NodeType.SHOP: "◈",
-	NodeType.TREASURE: "❖",
-	NodeType.BOSS: "♛",
+const TYPE_ICONS := {
+	NodeType.COMBAT: "res://assets/sanctum/art/icons/icon_sword.webp",
+	NodeType.ELITE: "res://assets/sanctum/art/icons/icon_skull.webp",
+	NodeType.EVENT: "res://assets/sanctum/art/icons/icon_oracle.webp",
+	NodeType.SHRINE: "res://assets/sanctum/art/icons/icon_flame.webp",
+	NodeType.SHOP: "res://assets/sanctum/art/icons/icon_gold.webp",
+	NodeType.TREASURE: "res://assets/sanctum/art/icons/icon_sanctum.webp",
+	NodeType.BOSS: "res://assets/sanctum/art/icons/icon_crown.webp",
 }
 
 
