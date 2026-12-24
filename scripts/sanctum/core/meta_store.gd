@@ -1,6 +1,6 @@
 extends RefCounted
 ## Persistent Meta-Progression Store (Montezuma 4 Sanctum Upgrades + StS2 Unlocks & Ascension).
-## Persists cleanly via localStorage on Web (through wordBuddiesHost) and ConfigFile on native desktop/headless.
+## Persists cleanly via localStorage on Web (through sanctumHost) and ConfigFile on native desktop/headless.
 
 const Catalog = preload("res://scripts/sanctum/core/sanctum_catalog.gd")
 

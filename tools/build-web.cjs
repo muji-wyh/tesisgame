@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { runGodot } = require('./run-godot.cjs');
-const { prepare, inlineMascot } = require('./prepare-godot.cjs');
+const { prepare, inlineShellAssets } = require('./prepare-godot.cjs');
 const { packageWebExport } = require('./package-web.cjs');
 const { snapshotInputs, invalidateBuildReceipt, writeBuildReceipt } = require('./web-build-receipt.cjs');
 
@@ -21,12 +21,8 @@ for (const filename of ['index.html', 'index.js', 'index.wasm', 'index.pck']) {
 }
 const output = path.join(root, 'build', 'web');
 const htmlPath = path.join(output, 'index.html');
-fs.writeFileSync(htmlPath, inlineMascot(fs.readFileSync(htmlPath, 'utf8')));
-const downloadBytes = packageWebExport(output, {});
-// Clean any leftover legacy vocabulary packs from prior builds so deploy is tiny & crisp.
-for (const name of fs.readdirSync(output)) {
-  if (/^vocabulary-/.test(name)) fs.unlinkSync(path.join(output, name));
-}
+fs.writeFileSync(htmlPath, inlineShellAssets(fs.readFileSync(htmlPath, 'utf8')));
+const downloadBytes = packageWebExport(output);
 fs.copyFileSync(path.join(root, 'web', 'staticwebapp.config.json'), path.join(output, 'staticwebapp.config.json'));
 writeBuildReceipt(root, inputs);
 console.log(`Sanctum of Runes Web game exported to build\\web (${(downloadBytes / 1000000).toFixed(2)} MB total Brotli startup).`);

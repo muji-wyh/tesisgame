@@ -4,30 +4,31 @@ const { createHash } = require('node:crypto');
 const { brotliDecompressSync } = require('node:zlib');
 
 const INPUTS = [
-  'assets', 'scenes', 'scripts', 'web', 'project.godot', 'export_presets.cfg',
-  'package.json', 'package-lock.json', 'words.json', 'curriculum.json', 'data', 'voice-prompts.json',
-  'docs/assets/pair-feedback-audio.json',
-  'docs/assets/ui-click-audio.json', 'docs/assets/chest-reference-audio.json',
-  'docs/assets/chest-kenney-audio.json',
-  'tools/import-chest-kenney.py',
-  'tools/render-jelly-chest-icons.gd', 'tools/jelly-chest-icons.cjs',
-  'docs/assets/lv3-vocabulary.json', 'tools/lv3-vocabulary-art.cjs',
-  'docs/assets/lv3-word-motion.json',
-  'docs/assets/word-library.json', 'tools/word-library-art.cjs',
-  'docs/assets/word-library-motion.json', 'tools/word-library-motion.cjs', 'tools/vocabulary-art/library-motion-map.json',
-  'tests/godot/verify_web_pack.gd', 'tools/pack-vocabulary.gd',
-  'tools/validate-growth-morphology.cjs', 'tools/author-growth-morphology.cjs', 'tools/growth-morphology',
-  ...['build-web', 'check-web-templates', 'package-web', 'serve-web', 'patch-web-engine', 'prepare-godot', 'run-godot', 'ui-click-audio', 'chest-reference-audio', 'chest-kenney-audio', 'prepare-jelly-reward-art', 'prepare-chest-milestone-art', 'prepare-coin-art', 'web-build-receipt', 'vocabulary-packs']
-    .map(name => `tools/${name}.cjs`)
+  'assets',
+  'scenes',
+  'scripts',
+  'web',
+  'project.godot',
+  'export_presets.cfg',
+  'package.json',
+  'package-lock.json',
+  ...[
+    'build-web',
+    'check-web-templates',
+    'package-web',
+    'patch-web-engine',
+    'prepare-godot',
+    'run-godot',
+    'serve-web',
+    'web-build-receipt'
+  ].map(name => `tools/${name}.cjs`)
 ];
 const receiptPath = root => path.join(root, 'build', 'web-build.json');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 
-function inventory(root, entries, excluded = []) {
+function inventory(root, entries) {
   const files = [];
   function visit(relative) {
-    const normalized = relative.replaceAll('\\', '/');
-    if (excluded.some(prefix => normalized === prefix || normalized.startsWith(`${prefix}/`))) return;
     const filename = path.join(root, relative);
     if (!fs.existsSync(filename)) return;
     const stat = fs.lstatSync(filename);
@@ -44,7 +45,7 @@ function inventory(root, entries, excluded = []) {
 }
 
 function snapshotInputs(root) {
-  return inventory(root, INPUTS, ['web/preview']);
+  return inventory(root, INPUTS);
 }
 
 function changedFiles(expected, actual) {
@@ -97,69 +98,12 @@ function exportInventory(root) {
       `game-${digest(decoded.buffer).slice(0, 16)}.pck.br` !== config.mainPack) {
     throw new Error('The Web game pack does not match its decoded size and content hash.');
   }
-  const vocabulary = config.vocabularyPacks;
-  if (vocabulary && typeof vocabulary === 'object' && !Array.isArray(vocabulary) && Object.keys(vocabulary).length > 0) {
-    if (Object.keys(vocabulary).sort((a, b) => Number(a) - Number(b)).join(',') !== '3,4,5,6,7,8,9,10,11,12') {
-      throw new Error('The Web export must declare all ten on-demand vocabulary packs.');
-    }
-    const vocabularyFiles = new Map();
-    const sharedConsumers = new Map();
-    function verifyVocabularyFile(file, id) {
-      if (!file || !Number.isSafeInteger(file.bytes) || file.bytes <= 0 ||
-          !/^[a-f0-9]{64}$/.test(file.sha256) || file.file !== `vocabulary-${id}-${file.sha256.slice(0, 16)}.pck.br`) {
-        throw new Error(`Invalid vocabulary pack declaration for ${id}.`);
-      }
-      if (vocabularyFiles.has(file.file)) {
-        const previous = vocabularyFiles.get(file.file);
-        if (previous.bytes !== file.bytes || previous.sha256 !== file.sha256) {
-          throw new Error(`Conflicting shared vocabulary declarations: ${file.file}`);
-        }
-        return;
-      }
-      vocabularyFiles.set(file.file, file);
-      const filename = path.join(directory, file.file);
-      if (!fs.existsSync(filename)) throw new Error(`Missing Web vocabulary pack: ${file.file}`);
-      const compressed = fs.readFileSync(filename);
-      let decoded;
-      try { decoded = brotliDecompressSync(compressed, { maxOutputLength: file.bytes + 1, info: true }); }
-      catch { throw new Error(`Incomplete Brotli vocabulary pack: ${file.file}`); }
-      if (decoded.buffer.length !== file.bytes || decoded.engine.bytesWritten !== compressed.length ||
-          digest(decoded.buffer) !== file.sha256) {
-        throw new Error(`Vocabulary pack does not match its decoded size and content hash: ${file.file}`);
-      }
-    }
-    for (const [age, file] of Object.entries(vocabulary)) {
-      verifyVocabularyFile(file, age);
-      if (!Array.isArray(file.dependencies) || new Set(file.dependencies.map(item => item?.file)).size !== file.dependencies.length) {
-        throw new Error(`Invalid vocabulary dependencies for age ${age}.`);
-      }
-      for (const dependency of file.dependencies) {
-        const group = dependency?.file?.match(/^vocabulary-(shared-([0-9-]+))-[a-f0-9]{16}\.pck\.br$/);
-        const consumers = group?.[2].split('-') || [];
-        if (consumers.length < 2 || !consumers.includes(age) || consumers.some(value => !vocabulary[value]) ||
-            new Set(consumers).size !== consumers.length ||
-            consumers.join('-') !== [...consumers].sort((a, b) => Number(a) - Number(b)).join('-')) {
-          throw new Error(`Invalid shared vocabulary consumers for age ${age}.`);
-        }
-        verifyVocabularyFile(dependency, group[1]);
-        if (!sharedConsumers.has(dependency.file)) sharedConsumers.set(dependency.file, { expected: consumers, actual: [] });
-        sharedConsumers.get(dependency.file).actual.push(age);
-      }
-    }
-    for (const [file, consumers] of sharedConsumers) {
-      if (consumers.expected.join(',') !== consumers.actual.sort((a, b) => Number(a) - Number(b)).join(',')) {
-        throw new Error(`Shared vocabulary must be referenced by exactly its consumer ages: ${file}`);
-      }
-    }
-    const redundantVocabulary = fs.readdirSync(directory).filter(name =>
-      /^vocabulary-(?:shared-)?[0-9-]+-[a-f0-9]{16}\.pck(?:\.br)?$/.test(name) && !vocabularyFiles.has(name));
-    if (redundantVocabulary.length) throw new Error(`Unexpected duplicate Web vocabulary packs: ${redundantVocabulary.join(', ')}`);
-  }
   return inventory(directory, fs.readdirSync(directory));
 }
 
 function writeBuildReceipt(root, beforeExport) {
-  const sources = snapshotInputs(root), changed = changedFiles(beforeExport, sources);
+  const sources = snapshotInputs(root);
+  const changed = changedFiles(beforeExport, sources);
   if (changed.length) {
     throw new Error(`Web build inputs changed during export: ${changed.slice(0, 5).join(', ')}. Rebuild before deploying.`);
   }
@@ -169,7 +113,8 @@ function writeBuildReceipt(root, beforeExport) {
     throw new Error(`Web build inputs changed during output audit: ${changedDuringAudit.slice(0, 5).join(', ')}. Rebuild before deploying.`);
   }
   const receipt = { version: 1, createdAt: new Date().toISOString(), sources, output };
-  const filename = receiptPath(root), temporary = `${filename}.tmp`;
+  const filename = receiptPath(root);
+  const temporary = `${filename}.tmp`;
   fs.writeFileSync(temporary, `${JSON.stringify(receipt, null, 2)}\n`);
   fs.renameSync(temporary, filename);
   return receipt;

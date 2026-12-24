@@ -85,12 +85,12 @@ return idx;
   {
     name: "register the engine audio context for foreground and gesture recovery",
     before: `const ctx=new(window.AudioContext||window.webkitAudioContext)(opts);GodotAudio.ctx=ctx;ctx.onstatechange=function(){`,
-    after: `const ctx=new(window.AudioContext||window.webkitAudioContext)(opts);GodotAudio.ctx=ctx;window.wordBuddiesHost?.attachAudioContext?.(ctx);ctx.onstatechange=function(){`
+    after: `const ctx=new(window.AudioContext||window.webkitAudioContext)(opts);GodotAudio.ctx=ctx;window.sanctumHost?.attachAudioContext?.(ctx);ctx.onstatechange=function(){`
   },
   {
     name: "release the registered audio context when the engine closes",
     before: `close_async:function(resolve,reject){const ctx=GodotAudio.ctx;GodotAudio.ctx=null;if(!ctx){resolve();return}`,
-    after: `close_async:function(resolve,reject){const ctx=GodotAudio.ctx;GodotAudio.ctx=null;GodotAudio.audioPositionWorkletReadyContext=null;window.wordBuddiesHost?.attachAudioContext?.(null);if(!ctx){resolve();return}`
+    after: `close_async:function(resolve,reject){const ctx=GodotAudio.ctx;GodotAudio.ctx=null;GodotAudio.audioPositionWorkletReadyContext=null;window.sanctumHost?.attachAudioContext?.(null);if(!ctx){resolve();return}`
   },
   {
     name: "allow later audio gesture recovery after a rejected resume",
@@ -235,7 +235,7 @@ return idx;
     callback(error,result);
   }
   req.onblocked=()=>{
-    var error=new Error("Close other Pip's world game tabs, then try again to open your saved progress.");
+    var error=new Error("请关闭其它已打开的《符文圣殿》标签页后刷新重试。");
     error.name="StorageBlockedError";
     finish(error);
   };

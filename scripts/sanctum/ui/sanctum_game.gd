@@ -172,7 +172,7 @@ func _ready() -> void:
 func _connect_browser() -> void:
 	if not OS.has_feature("web"):
 		return
-	_host = JavaScriptBridge.get_interface("wordBuddiesHost")
+	_host = JavaScriptBridge.get_interface("sanctumHost")
 	if _host == null:
 		return
 	_hidden_cb = JavaScriptBridge.create_callback(func(_a: Array) -> void:
@@ -1017,6 +1017,7 @@ func _start_trial_combat() -> void:
 	_combat_finishing_lock = false
 	_board_view.input_enabled = true
 	_board_view.reset_run_hint_state()
+	run.defer_board_refill = true
 	_board_view.run_ref = run
 	_board_view.bind(run.board)
 	_arena_view.bind(run)
@@ -1036,6 +1037,7 @@ func _on_map_node_selected(node_id: String) -> void:
 			_pending_swap_report.clear()
 			_combat_finishing_lock = false
 			_board_view.input_enabled = true
+			run.defer_board_refill = true
 			_board_view.run_ref = run
 			_board_view.bind(run.board)
 			_arena_view.bind(run)
@@ -1276,6 +1278,9 @@ func _on_skill_card_pressed(slot_idx: int) -> void:
 	if bool(rep.get("entered_frenzy", false)):
 		audio.play_frenzy()
 	if bool(rep.get("board_changed", false)) and _board_view != null:
+		if not rep.get("extra_board_cleared", []).is_empty():
+			_board_view.play_extra_clear_vfx(rep.extra_board_cleared)
+		_board_view.trigger_external_board_refill()
 		_board_view.queue_redraw()
 	var needs_modal := bool(rep.get("run_defeated", false)) or run.pending_level_ups > 0 or bool(rep.get("combat_won", false))
 	if needs_modal:
@@ -1352,13 +1357,16 @@ func _on_board_match_wave_resolved(wave_payload: Dictionary, is_player_swap: boo
 	if run.heat_level >= 3 and run.heat_level > prev_heat:
 		audio.play_heat_surge(run.heat_level)
 
-	var report := run.resolve_match_payload(wave_payload, is_player_swap)
+	var live_busy: Dictionary = _board_view._collect_busy_cells(false) if _board_view != null else {}
+	var report := run.resolve_match_payload(wave_payload, is_player_swap, live_busy)
 	if not bool(report.get("valid", false)):
 		return
 	var swap_res: Dictionary = report.swap
 	# Charge-break audio now fires causally on impact contact via `_arena_view.impact_landed("charge_break")`!
 	if not report.get("doom_exploded_positions", []).is_empty():
 		_board_view.play_doom_detonation_fx(report.doom_exploded_positions)
+	if not report.get("extra_board_cleared", []).is_empty() and _board_view != null:
+		_board_view.play_extra_clear_vfx(report.extra_board_cleared)
 	if bool(report.get("entered_frenzy", false)):
 		audio.play_frenzy()
 	if not swap_res.totems_triggered.is_empty():

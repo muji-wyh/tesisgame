@@ -11,6 +11,7 @@ const SCRIPTS := [
 	"sanctum/ui/match3_board_view",
 	"sanctum/ui/battle_arena_view",
 	"sanctum/ui/spire_map_view",
+	"sanctum/ui/sanctum_draft_overlay",
 	"sanctum/ui/sanctum_game"
 ]
 
@@ -32,6 +33,6 @@ func _ready() -> void:
 
 
 func _fail(message: String) -> void:
-	var host = JavaScriptBridge.get_interface("wordBuddiesHost")
+	var host = JavaScriptBridge.get_interface("sanctumHost")
 	if host != null:
 		host.fail(message)

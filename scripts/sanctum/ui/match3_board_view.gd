@@ -588,6 +588,57 @@ func play_doom_detonation_fx(positions: Array) -> void:
 	queue_redraw()
 
 
+func play_extra_clear_vfx(items: Array) -> void:
+	## Plays crisp burst shards & cell flash whenever Totems, Relics, Skills, or Enemy Intents clear board tiles
+	## so cleared tiles shatter cleanly into empty wells before gravity drops new gems from above!
+	if reduced_motion or items.is_empty():
+		return
+	_compute_layout()
+	for it: Dictionary in items:
+		var p: Vector2i = it.pos
+		var cidx := clampi(int(it.get("color", 0)), 0, Catalog.GEMS.size() - 1)
+		var col: Color = Catalog.GEMS[cidx].glow
+		var center := _cell_center(float(p.x), float(p.y))
+		_flash_cells.append({"r": p.x, "c": p.y, "color": col, "life": 0.28, "max_life": 0.28})
+		for k in range(5):
+			var ang := TAU * float(k) / 5.0 + randf_range(-0.35, 0.35)
+			var spd := randf_range(85.0, 200.0)
+			_pop_particles.append({
+				"pos": center,
+				"vel": Vector2(cos(ang), sin(ang)) * spd + Vector2(0, -32.0),
+				"color": Color.WHITE if k == 0 else col,
+				"radius": randf_range(2.8, 5.6),
+				"life": randf_range(0.26, 0.40),
+				"max_life": 0.40,
+				"shape": k % 2
+			})
+	queue_redraw()
+
+
+func trigger_external_board_refill() -> void:
+	## Called after active skills / external effects clear board cells so gravity falls animate smoothly
+	## instead of ever popping new gems in place!
+	if board_ref == null or board_ref.grid.is_empty():
+		return
+	_had_activity = true
+	if reduced_motion:
+		for col in range(Board.COLS):
+			board_ref.apply_column_gravity_and_refill(col, {})
+		_update_summary_phase()
+		queue_redraw()
+		return
+	for col in range(Board.COLS):
+		var has_empty := false
+		for r in range(Board.ROWS):
+			if board_ref.grid[r][col].is_empty():
+				has_empty = true
+				break
+		if has_empty:
+			_spawn_column_falls(col)
+	_update_summary_phase()
+	queue_redraw()
+
+
 func _spawn_column_falls(col: int) -> void:
 	if board_ref == null:
 		return
@@ -708,6 +759,14 @@ func _process(delta: float) -> void:
 					for c_key in mg.cols.keys():
 						columns_ready_to_refill[int(c_key)] = true
 					_active_matches.remove_at(i)
+			# Also sweep ANY other column that received deferred empty wells (e.g. Crimson Totem / Enemy Devour / Row-Beam)
+			# so every cleared column drops together with full waterfall animation!
+			if board_ref != null and not board_ref.grid.is_empty():
+				for col in range(Board.COLS):
+					for r in range(Board.ROWS):
+						if board_ref.grid[r][col].is_empty():
+							columns_ready_to_refill[col] = true
+							break
 
 	# Safety catch for any orphaned empty cells ONLY when no active FX or valid swap is gating refill
 	if not any_active_fx_or_valid_swap and not has_empty_groups and board_ref != null and not board_ref.grid.is_empty():
@@ -1168,12 +1227,19 @@ func _draw() -> void:
 		var cell: Dictionary = info.cell
 		var stg := str(mg.stage)
 		if stg == "empty":
-			# Visible empty stone well with a soft residual glow ring before gravity refills!
 			var pos_e: Vector2i = pos_key
-			var u_e := clampf(float(mg.t) / EMPTY_HOLD_DURATION, 0.0, 1.0)
 			var cr_e := Rect2(_grid_rect.position + dip + Vector2(float(pos_e.y) * _cell_size, float(pos_e.x) * _cell_size), Vector2.ONE * _cell_size)
-			var gc_e: Color = Catalog.GEMS[clampi(int(cell.get("color", 0)), 0, Catalog.GEMS.size() - 1)].glow
-			draw_rect(cr_e.grow(-2.0), Color(gc_e.r, gc_e.g, gc_e.b, (1.0 - u_e) * 0.22), false, 1.5)
+			var u_e := clampf(float(mg.t) / EMPTY_HOLD_DURATION, 0.0, 1.0)
+			# If this cell forged a Special Rune (4/5/L/T match), render it visibly with a golden forge pop during empty-hold
+			# so it NEVER snaps into view abruptly when the empty hold ends!
+			var live_cell: Dictionary = grid_src[pos_e.x][pos_e.y]
+			if not live_cell.is_empty() and int(live_cell.get("special", Board.Special.NONE)) != Board.Special.NONE:
+				var forge_pop := lerpf(0.65, 1.0, _ease_out_back(clampf(float(mg.t) / 0.16, 0.0, 1.0)))
+				_draw_single_gem(cr_e.get_center(), live_cell, Vector2(forge_pop, forge_pop), clampf(1.0 - float(mg.t) * 4.0, 0.0, 0.7), 1.0, 0.55)
+			else:
+				# Visible empty stone well with a soft residual glow ring before gravity refills!
+				var gc_e: Color = Catalog.GEMS[clampi(int(cell.get("color", 0)), 0, Catalog.GEMS.size() - 1)].glow
+				draw_rect(cr_e.grow(-2.0), Color(gc_e.r, gc_e.g, gc_e.b, (1.0 - u_e) * 0.22), false, 1.5)
 			continue
 		var pos: Vector2i = pos_key
 		var center := _cell_center(float(pos.x), float(pos.y)) + dip
@@ -1219,7 +1285,7 @@ func _draw() -> void:
 		var r_val := float(ft.cur_row)
 		var c_val := float(ft.col)
 		var center := _cell_center(r_val, c_val) + dip
-		var top_fade := clampf((r_val + 0.65) / 0.85, 0.0, 1.0)
+		var top_fade := clampf((r_val + 1.0) / 0.72, 0.0, 1.0)
 		if top_fade <= 0.02:
 			continue
 		var pos_i := Vector2i(int(round(float(ft.to_row))), int(ft.col))

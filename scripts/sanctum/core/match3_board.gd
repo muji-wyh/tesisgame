@@ -162,7 +162,7 @@ func reshuffle() -> void:
 		var colors: Array[int] = []
 		for r in range(ROWS):
 			for c in range(COLS):
-				if not grid[r][c].locked:
+				if not grid[r][c].is_empty() and not grid[r][c].locked:
 					colors.append(int(grid[r][c].color))
 		for i in range(colors.size() - 1, 0, -1):
 			var j := rng.randi_range(0, i)
@@ -172,7 +172,7 @@ func reshuffle() -> void:
 		var idx := 0
 		for r in range(ROWS):
 			for c in range(COLS):
-				if not grid[r][c].locked:
+				if not grid[r][c].is_empty() and not grid[r][c].locked:
 					grid[r][c].color = colors[idx]
 					idx += 1
 		if _find_match_groups().is_empty() and has_valid_move():
@@ -808,13 +808,16 @@ func _apply_gravity_and_refill() -> Array:
 	return falls
 
 
-func apply_enemy_locks(count: int) -> int:
+func apply_enemy_locks(count: int, excluded_cells: Dictionary = {}) -> int:
 	var candidates: Array[Vector2i] = []
 	for r in range(ROWS):
 		for c in range(COLS):
+			var pos := Vector2i(r, c)
+			if excluded_cells.has(pos):
+				continue
 			var cell: Dictionary = grid[r][c]
 			if not cell.is_empty() and not cell.locked and int(cell.special) == Special.NONE:
-				candidates.append(Vector2i(r, c))
+				candidates.append(pos)
 	var applied := 0
 	for _i in range(mini(count, candidates.size())):
 		var idx := rng.randi_range(0, candidates.size() - 1)
@@ -822,20 +825,23 @@ func apply_enemy_locks(count: int) -> int:
 		candidates.remove_at(idx)
 		grid[p.x][p.y].locked = true
 		applied += 1
-	if not has_valid_move():
+	if excluded_cells.is_empty() and not has_valid_move():
 		reshuffle()
 	return applied
 
 
-func apply_enemy_curses(count: int, doom_countdown: int = 3) -> int:
+func apply_enemy_curses(count: int, doom_countdown: int = 3, excluded_cells: Dictionary = {}) -> int:
 	## Plants ticking Doom-Curse Bombs on the board! Players MUST match them within `doom_countdown`
 	## swaps to DEFUSE (earning bonus Frenzy + clean clear) — or they detonate for heavy damage!
 	var candidates: Array[Vector2i] = []
 	for r in range(ROWS):
 		for c in range(COLS):
+			var pos := Vector2i(r, c)
+			if excluded_cells.has(pos):
+				continue
 			var cell: Dictionary = grid[r][c]
 			if not cell.is_empty() and not cell.cursed and int(cell.get("doom_steps", 0)) <= 0 and not cell.locked and int(cell.special) == Special.NONE:
-				candidates.append(Vector2i(r, c))
+				candidates.append(pos)
 	var applied := 0
 	for _i in range(mini(count, candidates.size())):
 		var idx := rng.randi_range(0, candidates.size() - 1)
@@ -887,14 +893,17 @@ func purify_board() -> int:
 	return purified
 
 
-func spawn_special_gems(special_type: int, count: int) -> Array[Vector2i]:
+func spawn_special_gems(special_type: int, count: int, excluded_cells: Dictionary = {}) -> Array[Vector2i]:
 	var spawned: Array[Vector2i] = []
 	var candidates: Array[Vector2i] = []
 	for r in range(ROWS):
 		for c in range(COLS):
+			var pos := Vector2i(r, c)
+			if excluded_cells.has(pos):
+				continue
 			var cell: Dictionary = grid[r][c]
 			if not cell.is_empty() and not cell.locked and int(cell.special) == Special.NONE:
-				candidates.append(Vector2i(r, c))
+				candidates.append(pos)
 	for _i in range(mini(count, candidates.size())):
 		var idx := rng.randi_range(0, candidates.size() - 1)
 		var p := candidates[idx]
@@ -904,22 +913,29 @@ func spawn_special_gems(special_type: int, count: int) -> Array[Vector2i]:
 	return spawned
 
 
-func detonate_color(color: int, max_cells: int = 8) -> int:
-	var cleared := 0
+func detonate_color_positions(color: int, max_cells: int = 8, auto_refill: bool = true, excluded_cells: Dictionary = {}) -> Array[Vector2i]:
+	var positions: Array[Vector2i] = []
 	for r in range(ROWS):
 		for c in range(COLS):
-			if cleared >= max_cells:
+			if positions.size() >= max_cells:
 				break
+			var pos := Vector2i(r, c)
+			if excluded_cells.has(pos):
+				continue
 			var cell: Dictionary = grid[r][c]
 			if not cell.is_empty() and int(cell.color) == color and not cell.locked:
 				grid[r][c] = {}
-				cleared += 1
-	if cleared > 0:
+				positions.append(pos)
+	if not positions.is_empty() and auto_refill:
 		_apply_gravity_and_refill()
-	return cleared
+	return positions
 
 
-func transmute_gems(target_color: int, count: int, near_positions: Array = []) -> Array[Vector2i]:
+func detonate_color(color: int, max_cells: int = 8, auto_refill: bool = true, excluded_cells: Dictionary = {}) -> int:
+	return detonate_color_positions(color, max_cells, auto_refill, excluded_cells).size()
+
+
+func transmute_gems(target_color: int, count: int, near_positions: Array = [], excluded_cells: Dictionary = {}) -> Array[Vector2i]:
 	## Board-bending relic/skill primitive: paints `count` gems into `target_color` (preferring neighbors of `near_positions`)!
 	var col := clampi(target_color, 0, COLOR_COUNT - 1)
 	var preferred: Array[Vector2i] = []
@@ -929,7 +945,7 @@ func transmute_gems(target_color: int, count: int, near_positions: Array = []) -
 		var p: Vector2i = p_v
 		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 			var np: Vector2i = p + d
-			if np.x >= 0 and np.x < ROWS and np.y >= 0 and np.y < COLS and not seen.has(np):
+			if np.x >= 0 and np.x < ROWS and np.y >= 0 and np.y < COLS and not seen.has(np) and not excluded_cells.has(np):
 				seen[np] = true
 				var cell: Dictionary = grid[np.x][np.y]
 				if not cell.is_empty() and not cell.locked and int(cell.color) != col:
@@ -937,7 +953,7 @@ func transmute_gems(target_color: int, count: int, near_positions: Array = []) -
 	for r in range(ROWS):
 		for c in range(COLS):
 			var p := Vector2i(r, c)
-			if seen.has(p):
+			if seen.has(p) or excluded_cells.has(p):
 				continue
 			var cell: Dictionary = grid[r][c]
 			if not cell.is_empty() and not cell.locked and int(cell.color) != col:
@@ -955,17 +971,20 @@ func transmute_gems(target_color: int, count: int, near_positions: Array = []) -
 		fallback.remove_at(idx)
 		grid[p.x][p.y].color = col
 		changed.append(p)
-	if not has_valid_move():
+	if excluded_cells.is_empty() and not has_valid_move():
 		reshuffle()
 	return changed
 
 
-func detonate_row(row_idx: int) -> Dictionary:
+func detonate_row(row_idx: int, auto_refill: bool = true, excluded_cells: Dictionary = {}) -> Dictionary:
 	## Clears an entire row (used by Gravity Breaker relic & Enemy Row-Beam!) and refills cleanly.
 	var r := clampi(row_idx, 0, ROWS - 1)
 	var color_counts := [0, 0, 0, 0, 0]
 	var positions: Array[Vector2i] = []
 	for c in range(COLS):
+		var pos := Vector2i(r, c)
+		if excluded_cells.has(pos):
+			continue
 		var cell: Dictionary = grid[r][c]
 		if cell.is_empty():
 			continue
@@ -974,14 +993,14 @@ func detonate_row(row_idx: int) -> Dictionary:
 			continue
 		var col := clampi(int(cell.color), 0, COLOR_COUNT - 1)
 		color_counts[col] += 1
-		positions.append(Vector2i(r, c))
+		positions.append(pos)
 		grid[r][c] = {}
-	if not positions.is_empty():
+	if not positions.is_empty() and auto_refill:
 		_apply_gravity_and_refill()
 	return {"cleared": positions.size(), "positions": positions, "color_counts": color_counts}
 
 
-func detonate_center_cross() -> Dictionary:
+func detonate_center_cross(auto_refill: bool = true, excluded_cells: Dictionary = {}) -> Dictionary:
 	## Crimson Cross active skill: obliterates row 3 + col 4 (15 tiles!) for explosive board manipulation!
 	var positions: Array[Vector2i] = []
 	var color_counts := [0, 0, 0, 0, 0]
@@ -991,6 +1010,8 @@ func detonate_center_cross() -> Dictionary:
 	for i in range(ROWS):
 		seen[Vector2i(i, 4)] = true
 	for p: Vector2i in seen.keys():
+		if excluded_cells.has(p):
+			continue
 		var cell: Dictionary = grid[p.x][p.y]
 		if cell.is_empty():
 			continue
@@ -1000,7 +1021,7 @@ func detonate_center_cross() -> Dictionary:
 		color_counts[col] += 1
 		positions.append(p)
 		grid[p.x][p.y] = {}
-	if not positions.is_empty():
+	if not positions.is_empty() and auto_refill:
 		_apply_gravity_and_refill()
 	return {"cleared": positions.size(), "positions": positions, "color_counts": color_counts}
 
@@ -1022,17 +1043,20 @@ func most_abundant_color() -> int:
 	return best_c
 
 
-func devour_abundant_color(max_cells: int = 5) -> Dictionary:
+func devour_abundant_color(max_cells: int = 5, auto_refill: bool = true, excluded_cells: Dictionary = {}) -> Dictionary:
 	var tc := most_abundant_color()
 	var positions: Array[Vector2i] = []
 	for r in range(ROWS):
 		for c in range(COLS):
 			if positions.size() >= max_cells:
 				break
+			var pos := Vector2i(r, c)
+			if excluded_cells.has(pos):
+				continue
 			var cell: Dictionary = grid[r][c]
 			if not cell.is_empty() and not cell.locked and int(cell.color) == tc:
-				positions.append(Vector2i(r, c))
+				positions.append(pos)
 				grid[r][c] = {}
-	if not positions.is_empty():
+	if not positions.is_empty() and auto_refill:
 		_apply_gravity_and_refill()
 	return {"color": tc, "eaten": positions.size(), "positions": positions}

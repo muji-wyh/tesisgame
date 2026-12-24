@@ -1,7 +1,7 @@
 {
-  "name": "tesisgame",
+  "name": "sanctum-of-runes",
   "version": "1.0.0",
-  "description": "A Godot-powered English matching game delivered on the Web.",
+  "description": "Sanctum of Runes (符文圣殿) — A Godot 4.7 dark-fantasy Match-3 Roguelite delivered on the Web.",
   "private": true,
   "homepage": "https://github.com/muji-wyh/tesisgame#readme",
   "bugs": {
@@ -17,28 +17,16 @@
   "scripts": {
     "postinstall": "node tools/prepare-godot.cjs",
     "import": "node tools/prepare-godot.cjs && node tools/run-godot.cjs --headless --path . --import",
+    "fonts:build": "python tools/build-sanctum-fonts.py",
     "pretest": "npm run import",
-    "test": "node tools/run-tests.cjs all",
-    "test:growth": "node tools/run-tests.cjs growth",
-    "test:vocabulary": "node tools/run-tests.cjs vocabulary",
-    "test:jelly": "node tools/run-tests.cjs jelly",
-    "test:word-jelly": "node tools/run-tests.cjs word-jelly",
+    "test": "node tools/run-tests.cjs",
+    "test:core": "node tools/run-godot.cjs --headless --path . --script res://tests/godot/sanctum_core_tests.gd",
+    "test:infra": "node --test tests/deployment.test.cjs tests/web-build-receipt.test.cjs tests/web-server.test.cjs tests/web-templates.test.cjs",
     "build:web": "node tools/build-web.cjs",
     "deploy": "powershell -NoProfile -ExecutionPolicy Bypass -File tools\\deploy-web.ps1",
     "prestart": "npm run build:web",
     "start": "npm run serve:web",
-    "serve:web": "node tools/serve-web.cjs",
-    "preview:pip": "http-server web/preview/pip-growth -a 127.0.0.1 -p 41774 -c-1",
-    "pretest:browser": "npm run build:web",
-    "test:browser": "playwright test",
-    "test:all": "npm test && npm run test:browser",
-    "test:flow": "node tools/run-tests.cjs flow",
-    "test:ages": "node tools/run-tests.cjs ages",
-    "test:playful-ui": "node tools/run-tests.cjs playful-ui",
-    "test:themes": "node tools/run-tests.cjs themes",
-    "test:pip-audio": "node tools/run-tests.cjs pip-audio",
-    "test:pip-feedback": "node tools/run-tests.cjs pip-feedback",
-    "test:chest-charge": "node tools/run-tests.cjs chest-charge"
+    "serve:web": "node tools/serve-web.cjs"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

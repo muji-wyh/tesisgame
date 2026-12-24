@@ -3,50 +3,8 @@ node_modules
 playwright-report
 .playwright-mcp/
 test-results
-/%ALLUSERSPROFILE%/
-*.tmp.wav
-*.generating.wav
 .godot/
 build/*
 !build/.gdignore
-# Licensed Unity Store textures are shipped only inside the compiled game.
-assets/imported-unity/
-# Toon FX confetti is a licensed private input embedded in the game pack.
-assets/images/jelly-match/confetti.png
-assets/images/jelly-match/confetti.png.import
-# Toon FX chest milestone textures are private inputs embedded in the game pack.
-# Source-composed merged-level FX retain the acquired Toon FX license.
-assets/images/jelly-level-fx/atlas.png
-assets/images/jelly-level-fx/atlas.png.import
-assets/chests/shared/effects/rays.png
-assets/chests/shared/effects/rays.png.import
-assets/chests/shared/effects/sparkle.png
-assets/chests/shared/effects/sparkle.png.import
-# Retired licensed Talk Quest sources remain private and are excluded from the game.
-assets/talk_quest/monsters/*.glb
-assets/talk_quest/monsters/*.glb.import
-assets/talk_quest/monsters/*.png
-assets/talk_quest/monsters/*.png.import
-# Licensed chest models and their source maps remain private build inputs.
-assets/chests/models/licensed/
-# Private source-derived Atelier editions retain the original store license.
-assets/chests/models/atelier/meadow-cabinet/
-assets/chests/models/atelier/harvest-strongbox/
-assets/chests/models/atelier/bonbon-keepsake/
-assets/chests/models/atelier/lagoon-reliquary/
-assets/chests/models/atelier/moonstone-crown/
-# Licensed Boss character inputs are embedded only in the compiled game.
-assets/jelly-boss/private/
-# Retired treasure-stage particles remain private archived inputs.
-assets/talk_quest/treasure/halo.png
-assets/talk_quest/treasure/halo.png.import
-assets/talk_quest/treasure/ray.png
-assets/talk_quest/treasure/ray.png.import
-assets/talk_quest/treasure/sparkle.png
-assets/talk_quest/treasure/sparkle.png.import
-# User-provided audio ships in the game pack, not as public source assets.
-assets/imported-audio/
-*.unitypackage
 __pycache__/
-
 .env

@@ -589,6 +589,12 @@ func _test_live_scene() -> void:
 			var defuse_rep: Dictionary = app.run.resolve_match_payload(live_defuse_wave, true)
 			check(int(defuse_rep.get("doom_exploded", 0)) == 0,
 				"Clutch-defused 1-step Doom Bomb NEVER explodes during the same swap!")
+			# Clean up any deferred empty wells left by enemy/totem board effects from the synthetic resolve_match_payload call
+			app._board_view.snap_animations_to_rest()
+			for r_c in range(Board.ROWS):
+				for c_c in range(Board.COLS):
+					if b_doom.grid[r_c][c_c].is_empty():
+						b_doom.grid[r_c][c_c] = b_doom._new_cell((r_c * 2 + c_c) % Board.COLOR_COUNT)
 
 			# (b) Undefused charge_attack executes full strike impact (audio + hero knockback + hurt vignette)!
 			var charge_hit_box: Array[bool] = [false]
@@ -713,6 +719,48 @@ func _test_live_scene() -> void:
 				if not app._board_view.is_animating():
 					break
 			check(not app._board_view.is_animating(), "Board returns cleanly to IDLE after concurrent matches")
+
+			# Regression test for Pop-In Bug: triggering Crimson Totem (double consecutive Crimson match!)
+			# MUST leave extra detonated cells empty during FX (NEVER silently instant-refill on board!)
+			# and then animate ALL cleared columns falling from above!
+			app.run.board.last_matched_color = Catalog.Gem.CRIMSON
+			for r in range(Board.ROWS):
+				for c in range(Board.COLS):
+					# Fill exclusively with non-CRIMSON colors (1..4) so our 3 target Crimson cells are guaranteed to be picked!
+					b.grid[r][c] = b._new_cell(1 + ((r * 2 + c) % (Board.COLOR_COUNT - 1)))
+			# Place match at row 3 cols 0..2 + extra Crimson gems in col 5..7 for Ares Totem detonation!
+			b.grid[3][0] = b._new_cell(Catalog.Gem.CRIMSON)
+			b.grid[3][1] = b._new_cell(Catalog.Gem.CRIMSON)
+			b.grid[3][2] = b._new_cell(Catalog.Gem.AZURE)
+			b.grid[4][2] = b._new_cell(Catalog.Gem.CRIMSON)
+			b.grid[2][5] = b._new_cell(Catalog.Gem.CRIMSON)
+			b.grid[4][6] = b._new_cell(Catalog.Gem.CRIMSON)
+			b.grid[5][7] = b._new_cell(Catalog.Gem.CRIMSON)
+			app._on_board_swap(Vector2i(3, 2), Vector2i(4, 2))
+			for _f in range(18):
+				app._board_view._process(0.016)
+				app._arena_view._process(0.016)
+			# Immediately during FX: the matched cells (3,0)-(3,2) are STILL intact, AND totem-detonated cells (2,5)/(4,6)/(5,7) are EMPTY (not silently popped in!)
+			check(not b.grid[3][0].is_empty() and b.grid[2][5].is_empty() and b.grid[4][6].is_empty() and b.grid[5][7].is_empty(),
+				"Crimson Totem defers gravity refill during match FX (zero instant in-place pop-in!)")
+			# Once FX + empty hold completes, falling tiles MUST include col 5/6/7 falling from above!
+			var saw_totem_col_fall := false
+			for _f in range(140):
+				app._board_view._process(0.016)
+				app._arena_view._process(0.016)
+				for ft: Dictionary in app._board_view._falling_tiles:
+					if int(ft.col) in [5, 6, 7]:
+						saw_totem_col_fall = true
+						break
+				if saw_totem_col_fall:
+					break
+			check(saw_totem_col_fall, "Totem-detonated columns animate real gravity falls from above instead of popping in place")
+			for _f in range(360):
+				app._board_view._process(0.016)
+				app._arena_view._process(0.016)
+				if not app._board_view.is_animating():
+					break
+			check(not app._board_view.is_animating(), "Board settles cleanly to IDLE after Crimson Totem animated gravity fall")
 		# Test live Active Rune Skill cast & Aged-Parchment Tooltip display (middle strip cleanly removed)!
 		if app.run.in_combat and not app._modal_root.visible:
 			check(app._combat_root.find_child("RuneSkillBtn_0", true, false) == null,

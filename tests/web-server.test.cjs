@@ -11,11 +11,11 @@ const { createWebServer } = require('../tools/serve-web.cjs');
 
 async function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'web-server-'));
-  const bytes = Buffer.from('GDPC complete native game bytes '.repeat(1024));
+  const bytes = Buffer.from('GDPC complete native Sanctum of Runes bytes '.repeat(1024));
   const mainPack = `game-${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}.pck.br`;
   const compressed = brotliCompressSync(bytes);
   fs.writeFileSync(path.join(root, mainPack), compressed);
-  fs.writeFileSync(path.join(root, 'index.html'), "<title>Pip's world</title>");
+  fs.writeFileSync(path.join(root, 'index.html'), '<title>符文圣殿</title>');
   fs.writeFileSync(path.join(root, 'engine-0123456789abcdef.js'), 'window.engineLoaded = true;');
   fs.writeFileSync(path.join(root, 'engine-0123456789abcdef.js.br'), brotliCompressSync(Buffer.from('window.engineLoaded = true;')));
   const server = createWebServer(root);
@@ -60,7 +60,7 @@ test('the explicit compressed pack URL delivers one stream that Fetch decodes to
   assert.equal(head.bytes.length, 0);
 });
 
-test('missing packs return an ordinary error without a misleading encoding header', async t => {
+test('missing packs return an ordinary 404 without a misleading encoding header', async t => {
   const { url } = await fixture(t);
   const response = await fetch(`${url}/game-0000000000000000.pck.br`);
   assert.equal(response.status, 404);
@@ -68,31 +68,12 @@ test('missing packs return an ordinary error without a misleading encoding heade
   assert.equal(await response.text(), 'Game pack not found.');
 });
 
-test('deferred age packs use the same explicit Brotli transport with no duplicate raw download', async t => {
-  const { root, bytes, compressed, url } = await fixture(t);
-  for (const group of ['4', 'shared-3-5-12']) {
-    const filename = `vocabulary-${group}-${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}.pck.br`;
-    fs.writeFileSync(path.join(root, filename), compressed);
-    const response = await fetch(`${url}/${filename}`);
-    assert.equal(response.status, 200);
-    assert.equal(response.headers.get('content-encoding'), 'br');
-    assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
-    const raw = await rawRequest(`${url}/${filename}`, { method: 'HEAD' });
-    assert.equal(raw.status, 200);
-    assert.equal(raw.bytes.length, 0);
-    assert.equal(Number(raw.headers['content-length']), compressed.length);
-  }
-  const missing = await fetch(`${url}/vocabulary-12-0000000000000000.pck.br`);
-  assert.equal(missing.status, 404);
-  assert.equal(missing.headers.get('content-encoding'), null);
-});
-
 test('the pack handler preserves HTML and negotiated engine asset delivery', async t => {
   const { url } = await fixture(t);
   const html = await fetch(`${url}/`);
   assert.equal(html.status, 200);
   assert.equal(html.headers.get('content-encoding'), null);
-  assert.equal(await html.text(), "<title>Pip's world</title>");
+  assert.equal(await html.text(), '<title>符文圣殿</title>');
   const engine = await rawRequest(`${url}/engine-0123456789abcdef.js`, { headers: { 'Accept-Encoding': 'br' } });
   assert.equal(engine.status, 200);
   assert.equal(engine.headers['content-encoding'], 'br');

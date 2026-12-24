@@ -2,12 +2,11 @@
 config_version=5
 
 [application]
-; Keep the internal name stable for existing user:// saves; the window uses GAME_NAME.
-config/name="Word Buddies"
+config/name="Sanctum of Runes"
 run/main_scene="res://scenes/main.tscn"
 run/main_scene.web="res://scenes/web_bootstrap.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
-config/icon="res://assets/images/rewards/spring.svg"
+config/icon="res://assets/sanctum/art/icons/icon_sanctum.webp"
 
 [display]
 window/size/viewport_width=640
@@ -23,7 +22,7 @@ renderer/rendering_method.mobile="gl_compatibility"
 textures/default_filters/use_nearest_mipmap_filter=false
 textures/vram_compression/import_s3tc_bptc=true
 textures/vram_compression/import_etc2_astc=true
-environment/defaults/default_clear_color=Color(0.94, 0.97, 0.95, 1)
+environment/defaults/default_clear_color=Color(0.0705882, 0.0588235, 0.0509804, 1)
 
 [input_devices]
 pointing/emulate_mouse_from_touch=true
