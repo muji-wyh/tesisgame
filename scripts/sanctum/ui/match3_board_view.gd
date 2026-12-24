@@ -33,7 +33,16 @@ signal cascade_finished
 
 const Catalog = preload("res://scripts/sanctum/core/sanctum_catalog.gd")
 const Board = preload("res://scripts/sanctum/core/match3_board.gd")
+const RunState = preload("res://scripts/sanctum/core/run_state.gd")
 const Hades = preload("res://scripts/sanctum/ui/hades_theme.gd")
+
+const ICON_RELIC := preload("res://assets/sanctum/art/icons/icon_sanctum.webp")
+const ICON_SWORD := preload("res://assets/sanctum/art/icons/icon_sword.webp")
+const ICON_FLAME := preload("res://assets/sanctum/art/icons/icon_flame.webp")
+const ICON_STAR := preload("res://assets/sanctum/art/icons/icon_star.webp")
+const VFX_GLOW := preload("res://assets/sanctum/art/vfx/vfx_glow.webp")
+const VFX_STAR := preload("res://assets/sanctum/art/vfx/vfx_star.webp")
+const VFX_BURST := preload("res://assets/sanctum/art/vfx/vfx_burst.webp")
 
 # Calibrated Montezuma Kinematics (measured from 手感.mp4)
 const SWAP_DURATION := 0.235           # ~7 frames @30fps — readable, weighty slide (not too fast!)
@@ -49,6 +58,7 @@ const BOUNCE_DURATION := 0.130
 enum AnimPhase { IDLE, SWAPPING, INVALID_SWAP, POPPING, FALLING }
 
 var board_ref: Board
+var run_ref: RunState
 var gem_textures: Array[Texture2D] = []
 var selected_cell := Vector2i(-1, -1)
 var hover_cell := Vector2i(-1, -1)
@@ -877,27 +887,29 @@ func _ease_out_back(t: float) -> float:
 func _draw_single_gem(center: Vector2, cell: Dictionary, scale_xy: Vector2, white_flash: float = 0.0, alpha: float = 1.0, glow_ring: float = 0.0) -> void:
 	if cell.is_empty():
 		return
-	var col_idx := clampi(int(cell.color), 0, 5)
+	var col_idx := clampi(int(cell.color), 0, Catalog.GEMS.size() - 1)
 	var gdef: Dictionary = Catalog.GEMS[col_idx]
 	var sp := int(cell.special)
 	var gem_w := _cell_size * 0.84 * scale_xy.x
 	var gem_h := _cell_size * 0.84 * scale_xy.y
 	var gr := Rect2(center - Vector2(gem_w * 0.5, gem_h * 0.5), Vector2(gem_w, gem_h))
 
-	# Special gem backdrop aura
+	# Special gem backdrop aura (textured Toon FX glow!)
 	if sp != Board.Special.NONE:
 		var sp_col := Hades.GOLD if sp == Board.Special.PRISM else (Hades.CRIMSON if sp == Board.Special.BOMB else Hades.AZURE)
-		var sp_pulse := 0.48 + 0.28 * sin(_elapsed * 8.0 + center.x * 0.05)
-		draw_circle(center, maxf(gem_w, gem_h) * 0.52, Color(sp_col.r, sp_col.g, sp_col.b, sp_pulse * alpha))
+		var sp_pulse := 0.52 + 0.28 * sin(_elapsed * 8.0 + center.x * 0.05)
+		var ar := maxf(gem_w, gem_h) * 0.72
+		draw_texture_rect(VFX_GLOW, Rect2(center - Vector2.ONE * ar, Vector2.ONE * (ar * 2.0)), false, Color(sp_col.r, sp_col.g, sp_col.b, sp_pulse * alpha))
 
-	# Montezuma match-FX luminous halo
+	# Montezuma match-FX luminous halo (textured glow!)
 	if glow_ring > 0.02:
 		var glc: Color = gdef.glow
-		draw_circle(center, maxf(gem_w, gem_h) * (0.48 + glow_ring * 0.16), Color(glc.r, glc.g, glc.b, glow_ring * 0.65 * alpha))
+		var gr_r := maxf(gem_w, gem_h) * (0.64 + glow_ring * 0.20)
+		draw_texture_rect(VFX_GLOW, Rect2(center - Vector2.ONE * gr_r, Vector2.ONE * (gr_r * 2.0)), false, Color(glc.r, glc.g, glc.b, glow_ring * 0.82 * alpha))
 
 	# Bespoke Hades II faceted Rune Gem sprite
 	if col_idx < gem_textures.size() and gem_textures[col_idx] != null:
-		var base_tint := Color("#9988aa") if bool(cell.get("cursed", false)) else Color.WHITE
+		var base_tint := Color("#8c7a6b") if bool(cell.get("cursed", false)) else Color.WHITE
 		var mod := Color(
 			lerpf(base_tint.r, 2.25, white_flash),
 			lerpf(base_tint.g, 2.25, white_flash),
@@ -911,15 +923,9 @@ func _draw_single_gem(center: Vector2, cell: Dictionary, scale_xy: Vector2, whit
 		var sr := minf(gem_w, gem_h) * 0.34
 		draw_circle(center, sr, Color(1.0, 0.98, 0.92, white_flash * 0.78 * alpha))
 		if white_flash > 0.38:
-			var ray := minf(gem_w, gem_h) * (0.46 + white_flash * 0.26)
-			var arm := ray * 0.17
-			var star := PackedVector2Array([
-				center + Vector2(0, -ray), center + Vector2(arm, -arm),
-				center + Vector2(ray, 0), center + Vector2(arm, arm),
-				center + Vector2(0, ray), center + Vector2(-arm, arm),
-				center + Vector2(-ray, 0), center + Vector2(-arm, -arm)
-			])
-			draw_colored_polygon(star, Color(1.0, 0.99, 0.94, (white_flash - 0.28) * 1.15 * alpha))
+			var ray := minf(gem_w, gem_h) * (0.52 + white_flash * 0.28)
+			var sc := Color(1.0, 0.99, 0.94, clampf((white_flash - 0.25) * 1.15 * alpha, 0.0, 1.0))
+			draw_texture_rect(VFX_STAR, Rect2(center - Vector2.ONE * ray, Vector2.ONE * (ray * 2.0)), false, sc)
 
 	# Special Rune overlay sigils
 	if sp == Board.Special.LIGHTNING:
@@ -933,23 +939,23 @@ func _draw_single_gem(center: Vector2, cell: Dictionary, scale_xy: Vector2, whit
 		draw_arc(center, minf(gem_w, gem_h) * 0.47, 0, TAU, 24, Color(1, 1, 1, alpha), 3.5)
 		draw_arc(center, minf(gem_w, gem_h) * 0.34, _elapsed * 4.0, _elapsed * 4.0 + PI * 1.4, 20, Color(Hades.VIOLET.r, Hades.VIOLET.g, Hades.VIOLET.b, alpha), 3.0)
 
-	# Enemy Stone Lock overlay
+	# Enemy Stone Lock overlay (weathered forged-iron chains — warm dark fantasy palette!)
 	if bool(cell.get("locked", false)):
-		draw_rect(gr.grow(2.0), Color("#3b354a", 0.58 * alpha), true)
-		draw_rect(gr.grow(1.0), Color("#9e94b5", 0.92 * alpha), false, 3.2)
-		draw_line(gr.position + Vector2(4, 4), gr.end - Vector2(4, 4), Color("#cfc6e0", 0.85 * alpha), 2.2)
-		draw_line(Vector2(gr.end.x - 4, gr.position.y + 4), Vector2(gr.position.x + 4, gr.end.y - 4), Color("#cfc6e0", 0.85 * alpha), 2.2)
+		draw_rect(gr.grow(2.0), Color("#2f2924", 0.62 * alpha), true)
+		draw_rect(gr.grow(1.0), Color("#8c7d6b", 0.92 * alpha), false, 3.2)
+		draw_line(gr.position + Vector2(4, 4), gr.end - Vector2(4, 4), Color("#c4b49c", 0.86 * alpha), 2.2)
+		draw_line(Vector2(gr.end.x - 4, gr.position.y + 4), Vector2(gr.position.x + 4, gr.end.y - 4), Color("#c4b49c", 0.86 * alpha), 2.2)
 
 	# Enemy Cursed Gem rim + Ticking Doom-Curse Countdown Badge (MUST match to defuse!)
 	var doom_s := int(cell.get("doom_steps", 0))
 	if doom_s > 0:
 		var urgent_d := doom_s <= 1
 		var dpulse := 0.85 if reduced_motion else (0.55 + 0.45 * sin(_elapsed * (14.0 if urgent_d else 7.5)))
-		draw_rect(gr.grow(2.5), Color("#7f1d1d", (0.55 if urgent_d else 0.35) * dpulse * alpha), true)
-		draw_rect(gr.grow(2.0), Color("#ff2e55" if urgent_d else "#fb923c", (0.75 + 0.25 * dpulse) * alpha), false, 3.0 if urgent_d else 2.4)
+		draw_rect(gr.grow(2.5), Color("#6e1a16", (0.55 if urgent_d else 0.35) * dpulse * alpha), true)
+		draw_rect(gr.grow(2.0), Color("#d9382e" if urgent_d else "#d9822b", (0.75 + 0.25 * dpulse) * alpha), false, 3.0 if urgent_d else 2.4)
 		# Crisp dark corner badge showing exact countdown steps left!
 		var badge_r := Rect2(gr.end - Vector2(18.0, 18.0), Vector2(18.0, 18.0))
-		draw_rect(badge_r, Color("#450a14" if urgent_d else "#1c1229", 0.96 * alpha), true)
+		draw_rect(badge_r, Color("#450e0c" if urgent_d else "#241712", 0.96 * alpha), true)
 		draw_rect(badge_r, Color("#ff4d6d" if urgent_d else Hades.GOLD, alpha), false, 1.5)
 		draw_string(Hades.HEADING_FONT, badge_r.position + Vector2(0, 14.0), str(doom_s), HORIZONTAL_ALIGNMENT_CENTER, 18.0, 13, Color("#fff5f5", alpha))
 	elif bool(cell.get("cursed", false)):
@@ -963,10 +969,116 @@ func _draw() -> void:
 	var frame := _grid_rect.grow(5.0)
 	frame.position += dip
 
-	var rim_col := Hades.GOLD.lerp(Hades.CRIMSON, 0.5 + 0.5 * sin(_elapsed * 8.0)) if frenzy_active else Hades.BORDER_BRONZE
-	draw_rect(frame.grow(3.0), Color("#05040a", 0.92), true)
-	draw_rect(frame, Color("#120f20", 0.96), true)
-	draw_rect(frame, rim_col, false, 3.0 if frenzy_active else 2.0)
+	# --- Full-Bleed StS2 Weathered Basalt Altar Tabletop (eliminates dead flat #120f0d side voids!) ---
+	var full_r := Rect2(Vector2.ZERO, size)
+	draw_texture_rect(Hades.TEX_BOARD_STONE, full_r, false, Color(0.62, 0.57, 0.50, 1.0))
+	# Warm torchlight pool centered behind the rune board
+	var b_ctr := _grid_rect.get_center()
+	var pool_r := maxf(_grid_rect.size.x, _grid_rect.size.y) * 0.88
+	draw_circle(b_ctr, pool_r, Color("#6b4a24", 0.14))
+	draw_circle(b_ctr, pool_r * 0.66, Color("#96682e", 0.10))
+	# Subtle top/bottom recessed iron table trims
+	draw_rect(Rect2(0, 0, size.x, 12.0), Color("#080605", 0.55), true)
+	draw_rect(Rect2(0, size.y - 12.0, size.x, 12.0), Color("#080605", 0.55), true)
+
+	# Quiet Diegetic Widescreen Altar Wings (Desktop only when >= 130px flanking margin exists!)
+	var left_w := _grid_rect.position.x - 10.0
+	var right_x := _grid_rect.end.x + 10.0
+	var right_w := size.x - right_x - 8.0
+	if left_w >= 130.0 and right_w >= 130.0:
+		# Outer shadow vignette keeping eyes locked onto the jeweled center board
+		draw_rect(Rect2(0, 0, left_w * 0.55, size.y), Color("#080605", 0.36), true)
+		draw_rect(Rect2(size.x - right_w * 0.55, 0, right_w * 0.55, size.y), Color("#080605", 0.36), true)
+
+		# LEFT WING: Diegetic Carved Hero Relics & Active Weapons Stone Plaque (surfaces StS2 Relic Identity!)
+		var lw := minf(left_w - 22.0, 224.0)
+		var lx := maxf(14.0, _grid_rect.position.x - lw - 18.0)
+		var ly := maxf(8.0, _grid_rect.position.y + 2.0)
+		var lh := maxf(210.0, _grid_rect.size.y - 4.0)
+		var l_plaque := Rect2(lx, ly, lw, lh)
+		draw_rect(Rect2(l_plaque.position + Vector2(0, 3), l_plaque.size), Color("#060504", 0.55), true)
+		draw_rect(l_plaque, Color("#1a1511", 0.88), true)
+		draw_rect(l_plaque, Color("#6b5537", 0.74), false, 1.5)
+		draw_line(l_plaque.position + Vector2(10, 26), Vector2(l_plaque.end.x - 10, l_plaque.position.y + 26), Color("#8a6d43", 0.55), 1.0)
+		draw_texture_rect(ICON_RELIC, Rect2(l_plaque.position + Vector2(10, 5), Vector2(16, 16)), false)
+		draw_string(Hades.HEADING_FONT, l_plaque.position + Vector2(30, 19), "遗物与神技", HORIZONTAL_ALIGNMENT_LEFT, lw - 38.0, 13, Hades.GOLD)
+		if run_ref != null:
+			var y_cur := l_plaque.position.y + 34.0
+			# Show equipped weapons (with actual triggering gem icon!)
+			for wid: String in run_ref.weapons.keys():
+				if y_cur + 24.0 > l_plaque.end.y - 52.0:
+					break
+				var wdef := Catalog.weapon_by_id(wid)
+				var wlv := int(run_ref.weapons[wid])
+				var tgem := int(wdef.get("trigger_gem", -1))
+				var w_ico: Texture2D = gem_textures[tgem] if (tgem >= 0 and tgem < gem_textures.size()) else ICON_SWORD
+				draw_texture_rect(w_ico, Rect2(lx + 10.0, y_cur, 18, 18), false)
+				var wname := str(wdef.evo_name if wlv >= 6 else wdef.name)
+				var wcol := Hades.GOLD if wlv >= 6 else Hades.INK_IVORY
+				draw_string(Hades.BODY_FONT, Vector2(lx + 33.0, y_cur + 14.0), "%s Lv%d" % [wname, wlv], HORIZONTAL_ALIGNMENT_LEFT, lw - 40.0, 12, wcol)
+				y_cur += 25.0
+			# Relic medallions row near bottom of left plaque
+			draw_line(Vector2(lx + 10.0, l_plaque.end.y - 48.0), Vector2(l_plaque.end.x - 10.0, l_plaque.end.y - 48.0), Color("#6b5537", 0.45), 1.0)
+			draw_string(Hades.HEADING_FONT, Vector2(lx + 10.0, l_plaque.end.y - 30.0), "遗物 ×%d" % run_ref.relics.size(), HORIZONTAL_ALIGNMENT_LEFT, lw - 20.0, 12, Hades.INK_MUTED)
+			var rx_ico := lx + 12.0
+			for r_i in range(mini(7, run_ref.relics.size())):
+				var m_ctr := Vector2(rx_ico + 10.0, l_plaque.end.y - 14.0)
+				draw_circle(m_ctr, 9.5, Color("#2b2117", 0.95))
+				draw_arc(m_ctr, 9.5, 0, TAU, 16, Hades.BORDER_BRONZE, 1.3, true)
+				draw_texture_rect(ICON_STAR if r_i == 0 else ICON_RELIC, Rect2(m_ctr - Vector2(6.5, 6.5), Vector2(13, 13)), false)
+				rx_ico += 24.0
+
+		# RIGHT WING: Diegetic Carved Five-Totem Sanctum Altar & Heat Brazier!
+		var rw := minf(right_w - 22.0, 232.0)
+		var rx := minf(size.x - rw - 14.0, _grid_rect.end.x + 18.0)
+		var r_plaque := Rect2(rx, ly, rw, lh)
+		draw_rect(Rect2(r_plaque.position + Vector2(0, 3), r_plaque.size), Color("#060504", 0.55), true)
+		draw_rect(r_plaque, Color("#1a1511", 0.88), true)
+		draw_rect(r_plaque, Color("#6b5537", 0.74), false, 1.5)
+		draw_line(r_plaque.position + Vector2(10, 26), Vector2(r_plaque.end.x - 10, r_plaque.position.y + 26), Color("#8a6d43", 0.55), 1.0)
+		draw_texture_rect(ICON_FLAME, Rect2(r_plaque.position + Vector2(10, 5), Vector2(16, 16)), false)
+		draw_string(Hades.HEADING_FONT, r_plaque.position + Vector2(30, 19), "五色元素祭坛", HORIZONTAL_ALIGNMENT_LEFT, rw - 38.0, 13, Hades.GOLD)
+		var primed_col := board_ref.last_matched_color if board_ref != null else -1
+		var ty := r_plaque.position.y + 34.0
+		for gi in range(mini(Catalog.GEMS.size(), gem_textures.size())):
+			if ty + 30.0 > r_plaque.end.y - 34.0:
+				break
+			var gdef: Dictionary = Catalog.GEMS[gi]
+			var is_p := (gi == primed_col)
+			var row_r := Rect2(rx + 8.0, ty, rw - 16.0, 28.0)
+			if is_p:
+				draw_rect(row_r, Color(Color(gdef.color).r, Color(gdef.color).g, Color(gdef.color).b, 0.28), true)
+				draw_rect(row_r, Hades.GOLD, false, 1.5)
+			else:
+				draw_rect(row_r, Color("#221c17", 0.65), true)
+			draw_texture_rect(gem_textures[gi], Rect2(rx + 12.0, ty + 4.0, 20, 20), false, Color.WHITE if is_p else Color(0.76, 0.72, 0.66, 0.88))
+			var tlabel := "%s · %s" % [str(gdef.role), "再消觉醒!" if is_p else str(gdef.totem)]
+			draw_string(Hades.HEADING_FONT if is_p else Hades.BODY_FONT, Vector2(rx + 38.0, ty + 19.0), tlabel, HORIZONTAL_ALIGNMENT_LEFT, rw - 48.0, 12, Hades.GOLD if is_p else Hades.INK_MUTED)
+			ty += 33.0
+		if run_ref != null:
+			var heat_txt := ("热度 ×%d（+%d%% 伤）" % [run_ref.heat_level, run_ref.heat_level * 5]) if run_ref.heat_level > 0 else "金框圣坛格 = 威力翻倍"
+			draw_string(Hades.HEADING_FONT, Vector2(rx + 10.0, r_plaque.end.y - 12.0), heat_txt, HORIZONTAL_ALIGNMENT_LEFT, rw - 18.0, 12, Color("#f29d4b") if run_ref.heat_level >= 3 else Hades.GOLD)
+
+	# Carved weathered basalt stone tablet with hammered bronze outer border & corner rivets (StS2 tabletop craft!)
+	var rim_col := Hades.GOLD.lerp(Hades.CRIMSON, 0.5 + 0.5 * sin(_elapsed * 7.5)) if frenzy_active else Hades.BORDER_BRONZE
+	draw_rect(frame.grow(4.0), Color("#080605", 0.94), true)
+	draw_texture_rect(Hades.TEX_BOARD_STONE, frame, false, Color(0.95, 0.92, 0.88, 1.0))
+	# Recessed dark bevel inside stone tablet frame
+	draw_rect(frame.grow(-1.0), Color("#0d0a08", 0.72), false, 3.0)
+	draw_rect(frame, rim_col, false, 3.0 if frenzy_active else 2.2)
+	draw_rect(frame.grow(2.5), Color("#2c2218", 0.85), false, 1.2)
+	# Four burnished brass corner brackets
+	for corner_pt in [
+		frame.position,
+		Vector2(frame.end.x, frame.position.y),
+		Vector2(frame.position.x, frame.end.y),
+		frame.end
+	]:
+		var sx := 1.0 if corner_pt.x <= frame.position.x + 1.0 else -1.0
+		var sy := 1.0 if corner_pt.y <= frame.position.y + 1.0 else -1.0
+		draw_line(corner_pt, corner_pt + Vector2(sx * 14.0, 0.0), Hades.GOLD, 2.5)
+		draw_line(corner_pt, corner_pt + Vector2(0.0, sy * 14.0), Hades.GOLD, 2.5)
+		draw_circle(corner_pt + Vector2(sx * 4.0, sy * 4.0), 2.4, Hades.GOLD)
 
 	if board_ref == null or board_ref.grid.is_empty():
 		return
@@ -983,24 +1095,42 @@ func _draw() -> void:
 		for p: Vector2i in mg.positions:
 			match_cell_info[p] = {"mg": mg, "cell": snap.get(p, {})}
 
-	# 1. Draw recessed obsidian tile wells
+	# 1. Draw recessed carved warm-slate & iron stone wells (zero neon-purple SaaS grid!)
 	for r in range(Board.ROWS):
 		for c in range(Board.COLS):
 			var pos := Vector2i(r, c)
 			var cr := Rect2(_grid_rect.position + dip + Vector2(float(c) * _cell_size, float(r) * _cell_size), Vector2.ONE * _cell_size)
-			var tile_bg := Color("#19152b", 0.92) if (r + c) % 2 == 0 else Color("#141023", 0.92)
-			draw_rect(cr.grow(-1.0), tile_bg, true)
-			draw_rect(cr.grow(-1.0), Color("#2d2548", 0.55), false, 1.0)
+			var inner_r := cr.grow(-1.5)
+			var tile_bg := Color("#231e19", 0.78) if (r + c) % 2 == 0 else Color("#191512", 0.84)
+			draw_rect(inner_r, tile_bg, true)
+			# Engraved top-shadow + subtle warm bottom bevel lip inside every stone socket
+			draw_line(inner_r.position, Vector2(inner_r.end.x, inner_r.position.y), Color("#0b0907", 0.78), 1.4)
+			draw_line(inner_r.position, Vector2(inner_r.position.x, inner_r.end.y), Color("#0b0907", 0.65), 1.2)
+			draw_line(Vector2(inner_r.position.x, inner_r.end.y), inner_r.end, Color("#4a3e31", 0.42), 1.0)
+			draw_rect(inner_r, Color("#3a3026", 0.48), false, 1.0)
+			# Glowing Golden Altar Tiles (matches here deal 1.55x–2.0x potency + bonus skill mana!)
+			if board_ref.altar_cells.has(pos):
+				var apulse := 0.55 if reduced_motion else (0.45 + 0.35 * sin(_elapsed * 4.5 + float(r + c)))
+				draw_rect(inner_r, Color("#c68e28", 0.18 + 0.10 * apulse), true)
+				draw_rect(inner_r.grow(-1.0), Color(Hades.GOLD.r, Hades.GOLD.g, Hades.GOLD.b, 0.72 + 0.24 * apulse), false, 2.0)
+				draw_circle(inner_r.position + Vector2(4, 4), 1.6, Hades.GOLD)
+				draw_circle(inner_r.end - Vector2(4, 4), 1.6, Hades.GOLD)
+			# Enemy Row-Beam Threat Telegraph (crimson pulsing warning strip across entire threatened row!)
+			if board_ref.threatened_row == r:
+				var bpulse := 0.40 if reduced_motion else (0.28 + 0.24 * sin(_elapsed * 10.0))
+				draw_rect(inner_r, Color("#b82018", bpulse), true)
+				draw_line(inner_r.position, Vector2(inner_r.end.x, inner_r.position.y), Color("#ff5a44", 0.85), 1.6)
+				draw_line(Vector2(inner_r.position.x, inner_r.end.y), inner_r.end, Color("#ff5a44", 0.85), 1.6)
 			if _hint_pair.has(pos) and not is_animating():
-				var hpulse := 0.35 + 0.40 * sin(_elapsed * 7.0)
+				var hpulse := 0.40 + 0.42 * sin(_elapsed * 6.5)
 				draw_rect(cr.grow(-2.0), Color(Hades.GOLD, hpulse), false, 2.5)
 			if selected_cell == pos and _is_cell_swappable(pos):
 				var cell: Dictionary = grid_src[r][c]
-				var gc: Color = Catalog.GEMS[clampi(int(cell.get("color", 0)), 0, 5)].glow if not cell.is_empty() else Hades.GOLD
-				draw_rect(cr.grow(-2.0), Color(gc, 0.24), true)
+				var gc: Color = Catalog.GEMS[clampi(int(cell.get("color", 0)), 0, Catalog.GEMS.size() - 1)].glow if not cell.is_empty() else Hades.GOLD
+				draw_rect(cr.grow(-2.0), Color(gc, 0.22), true)
 				draw_rect(cr.grow(-2.0), Hades.GOLD, false, 3.0)
 			elif hover_cell == pos and input_enabled and _is_cell_swappable(pos):
-				draw_rect(cr.grow(-2.0), Color(Hades.GOLD, 0.22), false, 1.5)
+				draw_rect(cr.grow(-2.0), Color(Hades.GOLD, 0.24), false, 1.5)
 
 	# 2. Draw stationary live gems (skipping swapping, match-FX/empty, and falling targets)
 	for r in range(Board.ROWS):
@@ -1048,7 +1178,7 @@ func _draw() -> void:
 			var pos_e: Vector2i = pos_key
 			var u_e := clampf(float(mg.t) / EMPTY_HOLD_DURATION, 0.0, 1.0)
 			var cr_e := Rect2(_grid_rect.position + dip + Vector2(float(pos_e.y) * _cell_size, float(pos_e.x) * _cell_size), Vector2.ONE * _cell_size)
-			var gc_e: Color = Catalog.GEMS[clampi(int(cell.get("color", 0)), 0, 5)].glow
+			var gc_e: Color = Catalog.GEMS[clampi(int(cell.get("color", 0)), 0, Catalog.GEMS.size() - 1)].glow
 			draw_rect(cr_e.grow(-2.0), Color(gc_e.r, gc_e.g, gc_e.b, (1.0 - u_e) * 0.22), false, 1.5)
 			continue
 		var pos: Vector2i = pos_key
@@ -1123,19 +1253,27 @@ func _draw() -> void:
 		draw_line(Vector2(bm.from) + dip, Vector2(bm.to) + dip, Color(1, 1, 1, a), 3.5 * a, true)
 
 	for rg: Dictionary in _shock_rings:
-		var u := 1.0 - clampf(float(rg.life) / float(rg.max_life), 0.0, 1.0)
-		var rad := lerpf(_cell_size * 0.25, float(rg.max_r), _ease_out_cubic(u))
+		var u := 1.0 - clampf(float(rg.life) / maxf(0.01, float(rg.max_life)), 0.0, 1.0)
+		var rad := lerpf(_cell_size * 0.30, float(rg.max_r), _ease_out_cubic(u))
 		var col: Color = rg.color
-		draw_arc(Vector2(rg.pos) + dip, rad, 0, TAU, 32, Color(col.r, col.g, col.b, (1.0 - u) * 0.82), maxf(1.5, 4.5 * (1.0 - u)), true)
+		var rp := Vector2(rg.pos) + dip
+		draw_texture_rect(VFX_BURST, Rect2(rp - Vector2.ONE * rad, Vector2.ONE * (rad * 2.0)), false, Color(col.r, col.g, col.b, (1.0 - u) * 0.65))
+		draw_arc(rp, rad, 0, TAU, 32, Color(col.r, col.g, col.b, (1.0 - u) * 0.82), maxf(1.5, 4.5 * (1.0 - u)), true)
 
 	for pt: Dictionary in _pop_particles:
 		var a := clampf(float(pt.life) / float(pt.max_life), 0.0, 1.0)
 		var col: Color = pt.color
 		var p := Vector2(pt.pos) + dip
 		var rad := float(pt.radius) * (0.4 + 0.6 * a)
-		if int(pt.shape) == 0:
-			var dia := PackedVector2Array([p + Vector2(0, -rad * 1.3), p + Vector2(rad, 0), p + Vector2(0, rad * 1.3), p + Vector2(-rad, 0)])
-			draw_colored_polygon(dia, Color(col.r, col.g, col.b, a))
+		if int(pt.shape) == 0 and rad >= 1.2:
+			var sc := Color(col.r, col.g, col.b, a)
+			var cols3 := PackedColorArray([sc, sc, sc])
+			var pt_t := p + Vector2(0, -rad * 1.3)
+			var pt_r := p + Vector2(rad, 0)
+			var pt_b := p + Vector2(0, rad * 1.3)
+			var pt_l := p + Vector2(-rad, 0)
+			draw_primitive(PackedVector2Array([pt_t, pt_r, pt_b]), cols3, PackedVector2Array())
+			draw_primitive(PackedVector2Array([pt_t, pt_b, pt_l]), cols3, PackedVector2Array())
 		else:
 			draw_circle(p, rad, Color(col.r, col.g, col.b, a))
 

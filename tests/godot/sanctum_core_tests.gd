@@ -32,6 +32,8 @@ func _test_match3() -> void:
 	var b := Board.new()
 	b.setup(12345)
 	check(Board.ROWS == 8 and Board.COLS == 8, "Board dimensions are configured to 8x8")
+	check(Board.COLOR_COUNT == 5 and Catalog.GEMS.size() == 5, "Polarized 5-gem system active (higher natural 4/5-match & cascade depth)")
+	check(b.altar_cells.size() >= 2, "Board initializes glowing Golden Altar Tiles for tactical positioning")
 	check(b.grid.size() == 8 and b.grid[0].size() == 8, "8x8 board initializes cleanly")
 	check(b._find_match_groups().is_empty(), "Fresh board has zero pre-existing matches")
 	check(b.has_valid_move(), "Fresh board always guarantees a playable move")
@@ -61,7 +63,7 @@ func _test_match3() -> void:
 	var exploded_2 := b.tick_doom_bombs()
 	check(exploded_2.size() == 1, "Un-defused Doom Bomb detonates cleanly when countdown hits 0")
 
-	# Test Montezuma 4 consecutive same-color Totem trigger
+	# Test Montezuma 4 consecutive same-color Totem trigger & board-bending primitives
 	b.last_matched_color = Catalog.Gem.CRIMSON
 	for c in range(3):
 		b.grid[0][c] = b._new_cell(Catalog.Gem.CRIMSON)
@@ -70,6 +72,13 @@ func _test_match3() -> void:
 	var tres := b.execute_swap(Vector2i(0, 2), Vector2i(1, 2))
 	check(bool(tres.valid) and tres.totems_triggered.has(Catalog.Gem.CRIMSON),
 		"Matching the same color twice in a row awakens its Montezuma-4 Color Totem")
+	var dyed := b.transmute_gems(Catalog.Gem.CRIMSON, 4)
+	check(dyed.size() == 4, "transmute_gems dyes 4 non-crimson gems cleanly")
+	var xres := b.detonate_center_cross()
+	check(int(xres.cleared) == 15, "detonate_center_cross clears all 15 center-cross tiles and refills")
+	var dres := b.devour_abundant_color(5)
+	check(int(dres.eaten) >= 1 and int(dres.color) >= 0 and int(dres.color) < Board.COLOR_COUNT,
+		"devour_abundant_color consumes the most abundant gem color cleanly")
 
 
 func _test_spire_map() -> void:
@@ -142,6 +151,57 @@ func _test_run_combat_evolution_meta() -> void:
 	check(elite_run.heat_level == 2, "Unblocked HP damage drops tactical Heat streak without needing any wall-clock timer")
 	elite_run.hp = int(floor(float(elite_run.max_hp) * 0.30))
 	check(elite_run.is_last_stand(), "Hero enters Last-Stand Adrenaline mode at <=35% HP")
+	# Verify Active Rune Skill Cards (zero enemy-step tactical cast!), Iron-Shell mitigation vs skill pierce,
+	# Devour-Gem & Row-Beam enemy intents, and Board-Bending Relics!
+	var sk_run := RunState.new()
+	sk_run.start_run(meta2, "nyx_ranger", 0, 8181)
+	sk_run._start_battle(SpireMap.NodeType.COMBAT)
+	check(sk_run.active_skills.size() == 3, "Hero equips 3 signature Active Rune Skill cards at run start")
+	sk_run.enemies.clear()
+	sk_run._spawn_enemy("obsidian_golem", 1.0, 0)
+	var shell_foe: Dictionary = sk_run.enemies[0]
+	var shell_steps_before := int(shell_foe.steps_left)
+	var phys_hits: Array = []
+	var phys_dmg := sk_run._deal_damage_to_enemy(shell_foe, 30, phys_hits, "赤焰", Color("#d9382e"), false, false)
+	var skill_hits: Array = []
+	var pierce_dmg := sk_run._deal_damage_to_enemy(shell_foe, 30, skill_hits, "血刃顺劈", Color("#d9382e"), false, true)
+	check(phys_dmg < pierce_dmg, "Iron-Shell trait reduces normal 3-match strikes (%d) while skills/venom pierce 100%% (%d)" % [phys_dmg, pierce_dmg])
+	sk_run.active_skills[0]["charge"] = int(sk_run.active_skills[0].max_charge)
+	check(sk_run.can_cast_skill(0), "Fully charged Active Rune Skill card becomes ready to cast")
+	var cast_rep := sk_run.cast_active_skill(0)
+	check(bool(cast_rep.valid) and int(sk_run.active_skills[0].charge) == 0 and int(shell_foe.steps_left) == shell_steps_before,
+		"Casting Active Rune Skill executes damage + board mutation with ZERO enemy step cost")
+	check(not cast_rep.get("hit_events", []).is_empty() and bool(cast_rep.get("board_changed", false)),
+		"blood_cleave deals heavy skill damage and dyes 4 gems Crimson")
+
+	# Verify Devour-Gem & Row-Beam enemy intents execute cleanly
+	var spec_run := RunState.new()
+	spec_run.start_run(meta2, "pyre_witch", 0, 9191)
+	spec_run._start_battle(SpireMap.NodeType.COMBAT)
+	spec_run.enemies.clear()
+	spec_run._spawn_enemy("void_reaper", 1.0, 0)
+	var dev_foe: Dictionary = spec_run.enemies[0]
+	dev_foe.hp = int(dev_foe.max_hp) - 60
+	dev_foe.intent_idx = 1 # devour_gem
+	var dev_acts: Array = []
+	var dev_anns: Array[String] = []
+	var hp_pre_dev := int(dev_foe.hp)
+	spec_run._execute_enemy_intent(dev_foe, dev_acts, dev_anns)
+	check(int(dev_foe.hp) > hp_pre_dev, "devour_gem enemy intent consumes abundant gems to heal (%d -> %d)" % [hp_pre_dev, int(dev_foe.hp)])
+	spec_run.enemies.clear()
+	spec_run._spawn_enemy("hex_cantor", 1.0, 0)
+	var beam_foe: Dictionary = spec_run.enemies[0]
+	beam_foe.intent_idx = 0 # beam_row
+	spec_run._init_enemy_intent_state(beam_foe, spec_run.current_enemy_intent(beam_foe))
+	check(spec_run.board.threatened_row >= 1 and spec_run.board.threatened_row <= Board.ROWS - 2,
+		"beam_row intent telegraphs a pulsing threatened_row on the 8x8 board")
+	var beam_acts: Array = []
+	var beam_anns: Array[String] = []
+	spec_run._execute_enemy_intent(beam_foe, beam_acts, beam_anns)
+	check(spec_run.board.threatened_row == -1 and not beam_acts.is_empty(),
+		"beam_row obliterates the threatened row, strikes Hero, and clears threatened_row")
+	check(Catalog.EVENTS.size() >= 10, "Oracle event library expanded to >= 10 distinct dark-fantasy dilemmas")
+
 	# Verify Act Boss spawns with guard + triggers Phase 2 Ward & Summon at <= 50% HP
 	var boss_run := RunState.new()
 	boss_run.start_run(meta2, "nyx_ranger", 0, 6262)
@@ -169,6 +229,9 @@ func _test_run_combat_evolution_meta() -> void:
 			run.apply_draft_choice(choices[0])
 		swaps += 1
 	check(run.combat_won or run.run_defeated, "Combat resolves cleanly within bounded swaps (%d swaps)" % swaps)
+	if run.combat_won:
+		check(int(run.last_victory_loot.get("gold", 0)) > 0 and int(run.last_victory_loot.get("shards", 0)) > 0,
+			"Combat victory populates StS2 Loot Tray telemetry (gold + shards)")
 
 	# Test Vampire Survivors Lv5 Weapon + Passive -> Lv6 Mythic Evolution
 	run.weapons["crimson_daggers"] = 5
@@ -213,6 +276,42 @@ func _test_live_scene() -> void:
 		await process_frame
 		await process_frame
 		check(app.current_screen == "map", "StartRunButton transitions directly to Act I Branching Map")
+		# Verify Spire Map scroll-wheel zoom (in/out around cursor) & left-drag pan (without accidental node clicks)!
+		var z_init: float = app._map_view.get_zoom()
+		var p_init: Vector2 = app._map_view.get_pan()
+		var wheel_in := InputEventMouseButton.new()
+		wheel_in.button_index = MOUSE_BUTTON_WHEEL_UP
+		wheel_in.pressed = true
+		wheel_in.position = app._map_view.size * 0.5
+		app._map_view._gui_input(wheel_in)
+		var z_after_in: float = app._map_view.get_zoom()
+		check(z_after_in > z_init + 0.05, "Scroll wheel UP zooms map in cleanly (%.2f -> %.2f)" % [z_init, z_after_in])
+		var wheel_out := InputEventMouseButton.new()
+		wheel_out.button_index = MOUSE_BUTTON_WHEEL_DOWN
+		wheel_out.pressed = true
+		wheel_out.position = app._map_view.size * 0.5
+		app._map_view._gui_input(wheel_out)
+		app._map_view._gui_input(wheel_out)
+		check(app._map_view.get_zoom() < z_after_in - 0.05, "Scroll wheel DOWN zooms map out cleanly")
+		# Drag map with left mouse button -> pans map cleanly!
+		var p_before_drag: Vector2 = app._map_view.get_pan()
+		var d_down := InputEventMouseButton.new()
+		d_down.button_index = MOUSE_BUTTON_LEFT
+		d_down.pressed = true
+		d_down.position = Vector2(200, 200)
+		app._map_view._gui_input(d_down)
+		var d_move := InputEventMouseMotion.new()
+		d_move.position = Vector2(260, 290)
+		app._map_view._gui_input(d_move)
+		var d_up := InputEventMouseButton.new()
+		d_up.button_index = MOUSE_BUTTON_LEFT
+		d_up.pressed = false
+		d_up.position = Vector2(260, 290)
+		app._map_view._gui_input(d_up)
+		check((app._map_view.get_pan() - p_before_drag).length() > 15.0, "Dragging map pans parchment view smoothly")
+		app._map_view.reset_view()
+		check(absf(app._map_view.get_zoom() - z_init) < 0.02 and (app._map_view.get_pan() - p_init).length() < 2.0,
+			"Resetting map view restores initial zoom & framing cleanly")
 		app._open_drawer("build")
 		await process_frame
 		check(app._drawer_root.visible and app._active_drawer == "build", "Build drawer opens on demand from Spire Map")
@@ -387,7 +486,7 @@ func _test_live_scene() -> void:
 			var b_doom: Board = app.run.board
 			for r in range(Board.ROWS):
 				for c in range(Board.COLS):
-					b_doom.grid[r][c] = b_doom._new_cell((r * 2 + c) % 6)
+					b_doom.grid[r][c] = b_doom._new_cell((r * 2 + c) % Board.COLOR_COUNT)
 			b_doom.grid[0][0] = b_doom._new_cell(Catalog.Gem.CRIMSON)
 			b_doom.grid[0][1] = b_doom._new_cell(Catalog.Gem.CRIMSON)
 			b_doom.grid[0][1].cursed = true
@@ -462,7 +561,7 @@ func _test_live_scene() -> void:
 			var b: Board = app.run.board
 			for r in range(Board.ROWS):
 				for c in range(Board.COLS):
-					b.grid[r][c] = b._new_cell((r * 2 + c) % 6)
+					b.grid[r][c] = b._new_cell((r * 2 + c) % Board.COLOR_COUNT)
 			# Valid swap #1 at (0,2)<->(1,2) making 3x CRIMSON at (0,0),(0,1),(0,2)
 			b.grid[0][0] = b._new_cell(Catalog.Gem.CRIMSON)
 			b.grid[0][1] = b._new_cell(Catalog.Gem.CRIMSON)
@@ -500,6 +599,28 @@ func _test_live_scene() -> void:
 				if not app._board_view.is_animating():
 					break
 			check(not app._board_view.is_animating(), "Board returns cleanly to IDLE after concurrent matches")
+		# Test live Active Rune Skill Button click & Aged-Parchment Tooltip display!
+		if app.run.in_combat and not app._modal_root.visible:
+			app.run.active_skills[0]["charge"] = int(app.run.active_skills[0].max_charge)
+			app._refresh_combat_ui()
+			var sk_btn: Button = app._skill_btns[0]
+			check(sk_btn != null and not sk_btn.disabled, "Ready Active Rune Skill card button unlocks in live UI")
+			app._show_tooltip("测试提示", "圣痕牌说明", Vector2(200, 200))
+			check(app._tooltip_panel.visible, "Aged-parchment tooltip renders on hover request")
+			app._hide_tooltip()
+			check(not app._tooltip_panel.visible, "Aged-parchment tooltip hides cleanly on mouse exit")
+			sk_btn.pressed.emit()
+			await process_frame
+			check(int(app.run.active_skills[0].charge) == 0, "Clicking live Active Rune Skill card casts and resets its charge")
+			# Test Retreat Confirmation Modal guardrail (Nielsen H5) + Esc dismissal!
+			app._open_retreat_confirm_modal()
+			await process_frame
+			var cancel_b := app._modal_vbox.find_child("RetreatCancelBtn", true, false) as Button
+			check(app._modal_root.visible and cancel_b != null, "Retreat button opens confirmation guardrail modal instead of silently dropping run")
+			if cancel_b != null:
+				cancel_b.pressed.emit()
+				await process_frame
+			check(not app._modal_root.visible and app.current_screen == "combat", "Canceling retreat keeps player safely inside active combat")
 	app.audio.halt()
 	app.queue_free()
 	await process_frame
@@ -547,36 +668,43 @@ func _test_font_glyph_coverage() -> void:
 func _test_sfx_dark_audio() -> void:
 	const SanctumAudio = preload("res://scripts/sanctum/ui/sanctum_audio.gd")
 	var streams: Array[AudioStream] = [
-		SanctumAudio.SFX_CLICK, SanctumAudio.SFX_SELECT, SanctumAudio.SFX_INVALID,
-		SanctumAudio.SFX_HINT, SanctumAudio.SFX_TILE_LAND,
+		SanctumAudio.SFX_CLICK, SanctumAudio.SFX_PARCHMENT, SanctumAudio.SFX_SELECT,
+		SanctumAudio.SFX_SKILL_CAST, SanctumAudio.SFX_SLASH_BLADE, SanctumAudio.SFX_LOOT_COINS,
+		SanctumAudio.SFX_INVALID, SanctumAudio.SFX_HINT, SanctumAudio.SFX_TILE_LAND,
 		SanctumAudio.SFX_MATCH_BASE, SanctumAudio.SFX_MATCH_GOLD, SanctumAudio.SFX_MATCH_CRUSH,
 		SanctumAudio.SFX_COMBO_2, SanctumAudio.SFX_COMBO_3, SanctumAudio.SFX_COMBO_4,
 		SanctumAudio.SFX_COMBO_5, SanctumAudio.SFX_COMBO_6, SanctumAudio.SFX_COMBO_7,
 		SanctumAudio.SFX_SPECIAL_FORGE, SanctumAudio.SFX_LIGHTNING, SanctumAudio.SFX_BOMB,
 		SanctumAudio.SFX_PRISM, SanctumAudio.SFX_FRENZY,
 		SanctumAudio.SFX_TOTEM_CRIMSON, SanctumAudio.SFX_TOTEM_AZURE, SanctumAudio.SFX_TOTEM_JADE,
-		SanctumAudio.SFX_TOTEM_GOLD, SanctumAudio.SFX_TOTEM_VIOLET, SanctumAudio.SFX_TOTEM_PEARL,
+		SanctumAudio.SFX_TOTEM_GOLD, SanctumAudio.SFX_TOTEM_VIOLET,
 		SanctumAudio.SFX_HIT_LIGHT, SanctumAudio.SFX_HIT_MEDIUM, SanctumAudio.SFX_HIT_HEAVY,
 		SanctumAudio.SFX_HIT_WARD_BREAK, SanctumAudio.SFX_HIT_FINISHER,
 		SanctumAudio.SFX_CHARGE_BREAK, SanctumAudio.SFX_HEAT_SURGE,
 		SanctumAudio.SFX_ENEMY_HIT, SanctumAudio.SFX_COIN, SanctumAudio.SFX_CHEST,
 		SanctumAudio.SFX_LEVEL_UP, SanctumAudio.SFX_EVOLUTION, SanctumAudio.SFX_VICTORY,
-		SanctumAudio.SFX_MILESTONE, SanctumAudio.SFX_DEFEAT
+		SanctumAudio.SFX_MILESTONE, SanctumAudio.SFX_DEFEAT,
+		SanctumAudio.BGM_SANCTUM, SanctumAudio.BGM_COMBAT, SanctumAudio.BGM_BOSS
 	]
 	for s in streams:
-		check(s != null, "Montezuma sfx_dark AudioStream loads cleanly")
+		check(s != null, "Dark-fantasy BGM & foley AudioStream loads cleanly")
 	var aud := SanctumAudio.new()
 	root.add_child(aud)
 	aud.set_muted(true)
 	check(AudioServer.bus_count == 1, "Single-threaded WebAudio invariant preserved (Master Bus 0 only)")
+	aud.set_bgm_mode("sanctum")
+	aud.set_bgm_mode("combat")
+	aud.set_bgm_mode("boss")
 	aud.play_click()
+	aud.play_parchment()
 	aud.play_select()
+	aud.play_skill_cast()
 	aud.play_invalid()
 	aud.play_hint()
 	aud.play_tile_land()
 	for c in range(1, 8):
-		aud.play_match(c, c >= 5, c % 6, 3 + (c % 3))
-	for tc in range(6):
+		aud.play_match(c, c >= 5, c % Board.COLOR_COUNT, 3 + (c % 3))
+	for tc in range(Board.COLOR_COUNT):
 		aud.play_totem(tc)
 	aud.play_special_forge()
 	aud.play_special_detonate(Board.Special.LIGHTNING)

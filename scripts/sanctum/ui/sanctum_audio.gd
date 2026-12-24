@@ -1,14 +1,18 @@
 extends Node
-## Sanctum Audio Engine — Powered by Montezuma Dark SFX (`assets/sanctum/audio/sfx_dark/`).
+## Sanctum Audio Engine — Dark-Fantasy Dynamic BGM (Sanctuary / Combat / Boss) + Montezuma Dark & Kenney RPG Foley SFX.
 ## Strictly routes ALL players on Master Bus 0!
 ## (Preserves Godot 4.7.2 single-threaded WebAudio invariant: NEVER calls AudioServer.add_bus()).
 
 const Catalog = preload("res://scripts/sanctum/core/sanctum_catalog.gd")
 const Board = preload("res://scripts/sanctum/core/match3_board.gd")
 
-# UI & Board Interaction SFX
+# Authentic Dark-Fantasy Foley UI & Board Interaction SFX (no more single collision_box reuse!)
 const SFX_CLICK := preload("res://assets/sanctum/audio/sfx_dark/button_clicked.ogg")
-const SFX_SELECT := preload("res://assets/sanctum/audio/sfx_dark/collision_box.ogg")
+const SFX_PARCHMENT := preload("res://assets/sanctum/audio/sfx_dark/ui_parchment.ogg")
+const SFX_SELECT := preload("res://assets/sanctum/audio/sfx_dark/ui_select_metal.ogg")
+const SFX_SKILL_CAST := preload("res://assets/sanctum/audio/sfx_dark/skill_cast.ogg")
+const SFX_SLASH_BLADE := preload("res://assets/sanctum/audio/sfx_dark/slash_blade.ogg")
+const SFX_LOOT_COINS := preload("res://assets/sanctum/audio/sfx_dark/loot_coins.ogg")
 const SFX_INVALID := preload("res://assets/sanctum/audio/sfx_dark/collision_box.ogg")
 const SFX_HINT := preload("res://assets/sanctum/audio/sfx_dark/hint.ogg")
 const SFX_TILE_LAND := preload("res://assets/sanctum/audio/sfx_dark/collision_box.ogg")
@@ -31,13 +35,12 @@ const SFX_BOMB := preload("res://assets/sanctum/audio/sfx_dark/bonus_bynamite.og
 const SFX_PRISM := preload("res://assets/sanctum/audio/sfx_dark/bonus_color_bomb.ogg")
 const SFX_FRENZY := preload("res://assets/sanctum/audio/sfx_dark/score_frenzy.ogg")
 
-# Montezuma 6-Color Elemental Totem SFX (exact color match!)
+# Montezuma 5-Color Elemental Totem SFX
 const SFX_TOTEM_CRIMSON := preload("res://assets/sanctum/audio/sfx_dark/totem_red2.ogg")
 const SFX_TOTEM_AZURE := preload("res://assets/sanctum/audio/sfx_dark/totem_blue2.ogg")
 const SFX_TOTEM_JADE := preload("res://assets/sanctum/audio/sfx_dark/totem_green2.ogg")
 const SFX_TOTEM_GOLD := preload("res://assets/sanctum/audio/sfx_dark/totem_yellow.ogg")
 const SFX_TOTEM_VIOLET := preload("res://assets/sanctum/audio/sfx_dark/totem_purp2.ogg")
-const SFX_TOTEM_PEARL := preload("res://assets/sanctum/audio/sfx_dark/totem_white3.ogg")
 
 # Combat Impacts (<1ms onset punch layers!), Rewards, Chests, Level-Up & Run Outcome SFX
 const SFX_HIT_LIGHT := preload("res://assets/sanctum/audio/sfx_dark/collision_box.ogg")
@@ -59,13 +62,16 @@ const SFX_DEFEAT := preload("res://assets/sanctum/audio/sfx_dark/life_lost.ogg")
 const SFX_CHARGE_BREAK := preload("res://assets/sanctum/audio/sfx_dark/super_goal_comleted.ogg")
 const SFX_HEAT_SURGE := preload("res://assets/sanctum/audio/sfx_dark/double_score_frenzy.ogg")
 
-# Ambient Sanctum BGM
-const BGM_SANCTUM := preload("res://assets/audio/bgm/space.wav")
+# Dynamic Dark-Fantasy BGM Suite (replaces legacy space.wav!)
+const BGM_SANCTUM := preload("res://assets/sanctum/audio/bgm/bgm_sanctum.ogg")
+const BGM_COMBAT := preload("res://assets/sanctum/audio/bgm/bgm_combat.ogg")
+const BGM_BOSS := preload("res://assets/sanctum/audio/bgm/bgm_boss.ogg")
 
 var muted: bool = false
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _sfx_idx: int = 0
 var _bgm: AudioStreamPlayer
+var _bgm_mode: String = "sanctum" # sanctum | combat | boss
 var _last_land_ms: int = 0
 var _last_hit_ms: int = 0
 
@@ -78,9 +84,20 @@ func _ready() -> void:
 		_sfx_pool.append(p)
 	_bgm = AudioStreamPlayer.new()
 	_bgm.bus = "Master"
-	_bgm.stream = BGM_SANCTUM
-	_bgm.volume_db = -20.0
+	_bgm.stream = _stream_for_mode("sanctum")
+	_bgm.volume_db = -16.0
+	_bgm.finished.connect(func() -> void:
+		if not muted and _bgm != null and _bgm.stream != null:
+			_bgm.play())
 	add_child(_bgm)
+
+
+func _stream_for_mode(mode: String) -> AudioStream:
+	if mode == "boss":
+		return BGM_BOSS
+	if mode == "combat":
+		return BGM_COMBAT
+	return BGM_SANCTUM
 
 
 func _exit_tree() -> void:
@@ -103,16 +120,29 @@ func set_muted(val: bool) -> void:
 	if muted and _bgm.playing:
 		_bgm.stop()
 	elif not muted and not _bgm.playing:
-		start_bgm()
+		start_bgm(_bgm_mode)
 
 
-func start_bgm() -> void:
+func start_bgm(mode: String = "") -> void:
+	if not mode.is_empty():
+		_bgm_mode = mode
 	if muted or _bgm == null:
 		return
-	if _bgm.stream == null:
-		_bgm.stream = BGM_SANCTUM
+	var want := _stream_for_mode(_bgm_mode)
+	if _bgm.stream != want:
+		_bgm.stop()
+		_bgm.stream = want
+		_bgm.volume_db = -15.5 if _bgm_mode == "boss" else (-17.5 if _bgm_mode == "combat" else -16.5)
 	if not _bgm.playing:
 		_bgm.play()
+
+
+func set_bgm_mode(mode: String) -> void:
+	if _bgm_mode == mode and _bgm != null and _bgm.playing:
+		return
+	_bgm_mode = mode
+	if not muted:
+		start_bgm(mode)
 
 
 func _play(stream: AudioStream, pitch: float = 1.0, db: float = -11.0) -> void:
@@ -127,20 +157,27 @@ func _play(stream: AudioStream, pitch: float = 1.0, db: float = -11.0) -> void:
 
 
 func play_click() -> void:
-	_play(SFX_CLICK, randf_range(0.98, 1.04), -8.0)
+	_play(SFX_CLICK, randf_range(0.96, 1.04), -8.5)
+
+
+func play_parchment() -> void:
+	_play(SFX_PARCHMENT, randf_range(0.94, 1.08), -7.5)
 
 
 func play_select() -> void:
-	_play(SFX_SELECT, randf_range(1.24, 1.34), -9.5)
+	_play(SFX_SELECT, randf_range(1.06, 1.18), -9.0)
+
+
+func play_skill_cast() -> void:
+	_play(SFX_SKILL_CAST, randf_range(0.98, 1.06), -6.5)
+	_play(SFX_SLASH_BLADE, randf_range(0.92, 1.06), -8.5)
 
 
 func play_swap_slide() -> void:
-	# Kept ultra-subtle so board slide never muddies Arena impact punch
 	pass
 
 
 func play_shatter_pop(wave_idx: int, cleared_count: int) -> void:
-	# Only punctuate 4+ big bursts/cascades to avoid overlapping routine light pops
 	if wave_idx < 2 and cleared_count < 4:
 		return
 	var p := clampf(1.10 + float(maxi(0, wave_idx - 1)) * 0.08, 1.0, 1.75)
@@ -160,7 +197,7 @@ func play_tile_land() -> void:
 	if now - _last_land_ms < 75:
 		return
 	_last_land_ms = now
-	_play(SFX_TILE_LAND, randf_range(0.92, 1.06), -12.0)
+	_play(SFX_TILE_LAND, randf_range(0.90, 1.04), -12.5)
 
 
 func play_match(cascade: int, is_frenzy: bool, dominant_color: int = -1, cleared_count: int = 3) -> void:
@@ -202,7 +239,7 @@ func play_frenzy() -> void:
 
 
 func play_charge_break() -> void:
-	_play(SFX_HIT_LIGHT, 1.48, -7.5)
+	_play(SFX_SLASH_BLADE, 1.24, -7.0)
 	_play(SFX_CHARGE_BREAK, 1.04, -8.5)
 
 
@@ -223,8 +260,6 @@ func play_totem(color: int = -1) -> void:
 			sfx = SFX_TOTEM_GOLD
 		Catalog.Gem.VIOLET:
 			sfx = SFX_TOTEM_VIOLET
-		Catalog.Gem.PEARL:
-			sfx = SFX_TOTEM_PEARL
 		_:
 			sfx = SFX_TOTEM_GOLD
 	_play(sfx, 1.0, -11.0)
@@ -235,8 +270,6 @@ func play_enemy_hit() -> void:
 
 
 func play_impact(tier: String, is_enemy_attack: bool = false, blocked_only: bool = false, hit_index: int = 0) -> void:
-	## 0ms-synced tiered combat impact audio with 35ms flurry throttle (<55ms hit stagger!)
-	## and ascending per-hit pitch ramp + sharp <10ms transient crack so strikes cut cleanly through!
 	var now := Time.get_ticks_msec()
 	if tier in ["light", "medium"] and now - _last_hit_ms < 35:
 		return
@@ -245,16 +278,15 @@ func play_impact(tier: String, is_enemy_attack: bool = false, blocked_only: bool
 	var flurry_step := minf(0.32, float(maxi(0, hit_index)) * 0.055)
 	if is_enemy_attack:
 		if blocked_only:
-			_play(SFX_HIT_LIGHT, 1.44 + jit, -8.5)
+			_play(SFX_SELECT, 0.88 + jit, -7.5)
 			_play(SFX_HIT_WARD_BREAK, 1.18 + jit, -11.5)
 		else:
-			# Crisp 9.6ms-peak crack layered right on frame 0 + sub-bass boom!
-			_play(SFX_HIT_LIGHT, 0.74 + jit, -7.5)
+			_play(SFX_SLASH_BLADE, 0.78 + jit, -7.5)
 			_play(SFX_ENEMY_HIT, 0.88 + jit, -10.0)
 		return
 	match tier:
 		"finisher":
-			_play(SFX_HIT_LIGHT, 0.68 + jit, -7.5)
+			_play(SFX_SLASH_BLADE, 0.82 + jit, -7.0)
 			_play(SFX_HIT_FINISHER, 1.02 + jit, -8.5)
 			_play(SFX_HIT_HEAVY, 0.96 + jit, -10.5)
 		"boss_phase2":
@@ -263,40 +295,41 @@ func play_impact(tier: String, is_enemy_attack: bool = false, blocked_only: bool
 		"charge_break":
 			play_charge_break()
 		"ward_break":
-			_play(SFX_HIT_LIGHT, 1.52 + jit, -8.0)
+			_play(SFX_SELECT, 1.25 + jit, -7.5)
 			_play(SFX_HIT_WARD_BREAK, 1.08 + jit, -8.5)
 		"heavy":
-			_play(SFX_HIT_LIGHT, 0.86 + flurry_step * 0.5 + jit, -8.5)
+			_play(SFX_SLASH_BLADE, 0.96 + flurry_step * 0.4 + jit, -8.0)
 			_play(SFX_HIT_HEAVY, 1.04 + flurry_step * 0.4 + jit, -9.5)
 		"medium":
-			_play(SFX_HIT_LIGHT, 1.12 + flurry_step + jit, -9.5)
+			_play(SFX_SLASH_BLADE, 1.14 + flurry_step * 0.5 + jit, -9.5)
 			_play(SFX_HIT_MEDIUM, 1.08 + flurry_step * 0.5 + jit, -12.0)
 		_:
 			_play(SFX_HIT_LIGHT, 1.26 + flurry_step + jit, -11.0)
 
 
 func play_chest() -> void:
-	_play(SFX_CHEST, 1.0, -11.5)
+	_play(SFX_CHEST, 1.0, -11.0)
 
 
 func play_level_up() -> void:
-	_play(SFX_LEVEL_UP, 1.0, -11.5)
+	_play(SFX_LEVEL_UP, 1.0, -11.0)
 
 
 func play_evolution() -> void:
-	_play(SFX_EVOLUTION, 1.0, -11.5)
+	_play(SFX_EVOLUTION, 1.0, -11.0)
 
 
 func play_victory() -> void:
-	_play(SFX_VICTORY, 1.0, -11.5)
+	_play(SFX_VICTORY, 1.0, -11.0)
 
 
 func play_milestone() -> void:
-	_play(SFX_MILESTONE, 1.0, -11.5)
+	_play(SFX_MILESTONE, 1.0, -11.0)
 
 
 func play_coin() -> void:
-	_play(SFX_COIN, randf_range(0.97, 1.05), -10.5)
+	_play(SFX_LOOT_COINS, randf_range(0.95, 1.06), -8.0)
+	_play(SFX_COIN, randf_range(0.98, 1.05), -12.0)
 
 
 func play_score_tick() -> void:
@@ -304,4 +337,4 @@ func play_score_tick() -> void:
 
 
 func play_defeat() -> void:
-	_play(SFX_DEFEAT, 1.0, -11.5)
+	_play(SFX_DEFEAT, 1.0, -11.0)

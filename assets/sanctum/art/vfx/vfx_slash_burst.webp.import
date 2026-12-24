@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://4akxldx1u3vu"
-path="res://.godot/imported/gem_pearl.webp-fecc419fc3cd3e3924d2e3c27356e23e.ctex"
+uid="uid://d24djc8nxqe3i"
+path="res://.godot/imported/vfx_slash_burst.webp-81b4b8d6c070158b0d4f200308446568.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sanctum/art/gems/gem_pearl.webp"
-dest_files=["res://.godot/imported/gem_pearl.webp-fecc419fc3cd3e3924d2e3c27356e23e.ctex"]
+source_file="res://assets/sanctum/art/vfx/vfx_slash_burst.webp"
+dest_files=["res://.godot/imported/vfx_slash_burst.webp-81b4b8d6c070158b0d4f200308446568.ctex"]
 
 [params]
 

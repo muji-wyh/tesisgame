@@ -10,24 +10,41 @@ extends RefCounted
 
 const ROWS := 8
 const COLS := 8
+const COLOR_COUNT := 5 # Polarized 5-gem system (Crimson/Azure/Jade/Gold/Violet) for higher 4/5-match planning!
 
 enum Special { NONE = 0, LIGHTNING = 1, BOMB = 2, PRISM = 3 }
 
 var rng := RandomNumberGenerator.new()
-var grid: Array = [] # [row][col] -> Dictionary {id, color, special, locked, cursed}
+var grid: Array = [] # [row][col] -> Dictionary {id, color, special, locked, cursed, doom_steps}
 var _next_tile_id: int = 1
-var gem_weights: Array[float] = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+var gem_weights: Array[float] = [1.0, 1.0, 1.0, 0.85, 1.0]
 var last_matched_color: int = -1
 var double_prism_relic: bool = false
+var altar_cells: Dictionary = {} # Vector2i -> true (Glowing Altar Tiles: matches here deal 2x potency + bonus mana!)
+var threatened_row: int = -1     # Enemy row-beam telegraph highlight (0..7 or -1)
 
 
-func setup(seed_value: int = 0, weights: Array = []) -> void:
+func setup(seed_value: int = 0, weights: Array = [], extra_altars: int = 0) -> void:
 	rng.seed = seed_value if seed_value != 0 else int(Time.get_ticks_usec())
-	gem_weights = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
-	for i in range(mini(6, weights.size())):
+	gem_weights = [1.0, 1.0, 1.0, 0.85, 1.0]
+	for i in range(mini(COLOR_COUNT, weights.size())):
 		gem_weights[i] = maxf(0.2, float(weights[i]))
 	last_matched_color = -1
+	threatened_row = -1
+	_build_altar_cells(2 + maxi(0, extra_altars))
 	_build_clean_board()
+
+
+func _build_altar_cells(count: int) -> void:
+	altar_cells.clear()
+	var pool: Array[Vector2i] = []
+	for r in range(1, ROWS - 1):
+		for c in range(1, COLS - 1):
+			pool.append(Vector2i(r, c))
+	for _i in range(mini(count, pool.size())):
+		var idx := rng.randi_range(0, pool.size() - 1)
+		altar_cells[pool[idx]] = true
+		pool.remove_at(idx)
 
 
 func _new_cell(color: int, special: int = Special.NONE) -> Dictionary:
@@ -45,14 +62,14 @@ func _new_cell(color: int, special: int = Special.NONE) -> Dictionary:
 
 func _pick_weighted_color(forbidden: Array[int] = []) -> int:
 	var total := 0.0
-	for c in range(6):
+	for c in range(COLOR_COUNT):
 		if c not in forbidden:
 			total += gem_weights[c]
 	if total <= 0.0:
-		return rng.randi_range(0, 5)
+		return rng.randi_range(0, COLOR_COUNT - 1)
 	var roll := rng.randf() * total
 	var acc := 0.0
-	for c in range(6):
+	for c in range(COLOR_COUNT):
 		if c in forbidden:
 			continue
 		acc += gem_weights[c]
@@ -344,12 +361,13 @@ func detect_live_matches(busy_cells: Dictionary, swap_a: Vector2i = Vector2i(-1,
 
 	# Tally stats & collect matched cell descriptors (do NOT erase from grid yet!)
 	var cleared_list: Array = []
-	var color_counts := [0, 0, 0, 0, 0, 0]
+	var color_counts := [0, 0, 0, 0, 0]
 	var dominant_color := 0
 	var max_c := -1
 	var cursed_matched := 0
 	var doom_defused := 0
 	var locks_broken := 0
+	var altar_hits := 0
 	var unlock_positions: Array[Vector2i] = []
 
 	for pos in to_clear.keys():
@@ -360,8 +378,10 @@ func detect_live_matches(busy_cells: Dictionary, swap_a: Vector2i = Vector2i(-1,
 			unlock_positions.append(pos)
 			locks_broken += 1
 			continue
-		var col := int(cell.color)
+		var col := clampi(int(cell.color), 0, COLOR_COUNT - 1)
 		color_counts[col] = int(color_counts[col]) + 1
+		if altar_cells.has(pos):
+			altar_hits += 1
 		if int(color_counts[col]) > max_c:
 			max_c = int(color_counts[col])
 			dominant_color = col
@@ -397,6 +417,7 @@ func detect_live_matches(busy_cells: Dictionary, swap_a: Vector2i = Vector2i(-1,
 		"cursed_matched": cursed_matched,
 		"doom_defused": doom_defused,
 		"locks_broken": locks_broken,
+		"altar_hits": altar_hits,
 		"max_group_size": max_group_size
 	}
 
@@ -482,13 +503,14 @@ func execute_swap(a: Vector2i, b: Vector2i) -> Dictionary:
 		"post_swap_grid": post_swap_grid,
 		"cascades": 0,
 		"total_cleared": 0,
-		"color_counts": [0, 0, 0, 0, 0, 0],
+		"color_counts": [0, 0, 0, 0, 0],
 		"specials_created": 0,
 		"specials_detonated": 0,
 		"totems_triggered": [], # Array of color ints
 		"cursed_matched": 0,
 		"doom_defused": 0,
 		"locks_broken": 0,
+		"altar_hits": 0,
 		"max_group_size": 0,
 		"waves": [], # Visual replay waves: {wave_index, before_grid, cleared, spawned_specials, dominant_color, falls, after_grid}
 		"reshuffled": false
@@ -616,7 +638,7 @@ func execute_swap(a: Vector2i, b: Vector2i) -> Dictionary:
 		var wave_cleared_list: Array = []
 		var dominant_color := 0
 		var max_c := -1
-		var wave_color_tally := [0, 0, 0, 0, 0, 0]
+		var wave_color_tally := [0, 0, 0, 0, 0]
 		for pos in to_clear.keys():
 			var cell: Dictionary = grid[pos.x][pos.y]
 			if cell.is_empty():
@@ -625,9 +647,11 @@ func execute_swap(a: Vector2i, b: Vector2i) -> Dictionary:
 				cell.locked = false
 				result.locks_broken += 1
 				continue
-			var col := int(cell.color)
+			var col := clampi(int(cell.color), 0, COLOR_COUNT - 1)
 			result.color_counts[col] = int(result.color_counts[col]) + 1
 			wave_color_tally[col] += 1
+			if altar_cells.has(pos):
+				result.altar_hits = int(result.altar_hits) + 1
 			if wave_color_tally[col] > max_c:
 				max_c = wave_color_tally[col]
 				dominant_color = col
@@ -893,3 +917,122 @@ func detonate_color(color: int, max_cells: int = 8) -> int:
 	if cleared > 0:
 		_apply_gravity_and_refill()
 	return cleared
+
+
+func transmute_gems(target_color: int, count: int, near_positions: Array = []) -> Array[Vector2i]:
+	## Board-bending relic/skill primitive: paints `count` gems into `target_color` (preferring neighbors of `near_positions`)!
+	var col := clampi(target_color, 0, COLOR_COUNT - 1)
+	var preferred: Array[Vector2i] = []
+	var fallback: Array[Vector2i] = []
+	var seen: Dictionary = {}
+	for p_v in near_positions:
+		var p: Vector2i = p_v
+		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var np: Vector2i = p + d
+			if np.x >= 0 and np.x < ROWS and np.y >= 0 and np.y < COLS and not seen.has(np):
+				seen[np] = true
+				var cell: Dictionary = grid[np.x][np.y]
+				if not cell.is_empty() and not cell.locked and int(cell.color) != col:
+					preferred.append(np)
+	for r in range(ROWS):
+		for c in range(COLS):
+			var p := Vector2i(r, c)
+			if seen.has(p):
+				continue
+			var cell: Dictionary = grid[r][c]
+			if not cell.is_empty() and not cell.locked and int(cell.color) != col:
+				fallback.append(p)
+	var changed: Array[Vector2i] = []
+	while changed.size() < count and not preferred.is_empty():
+		var idx := rng.randi_range(0, preferred.size() - 1)
+		var p := preferred[idx]
+		preferred.remove_at(idx)
+		grid[p.x][p.y].color = col
+		changed.append(p)
+	while changed.size() < count and not fallback.is_empty():
+		var idx := rng.randi_range(0, fallback.size() - 1)
+		var p := fallback[idx]
+		fallback.remove_at(idx)
+		grid[p.x][p.y].color = col
+		changed.append(p)
+	if not has_valid_move():
+		reshuffle()
+	return changed
+
+
+func detonate_row(row_idx: int) -> Dictionary:
+	## Clears an entire row (used by Gravity Breaker relic & Enemy Row-Beam!) and refills cleanly.
+	var r := clampi(row_idx, 0, ROWS - 1)
+	var color_counts := [0, 0, 0, 0, 0]
+	var positions: Array[Vector2i] = []
+	for c in range(COLS):
+		var cell: Dictionary = grid[r][c]
+		if cell.is_empty():
+			continue
+		if cell.locked:
+			cell.locked = false
+			continue
+		var col := clampi(int(cell.color), 0, COLOR_COUNT - 1)
+		color_counts[col] += 1
+		positions.append(Vector2i(r, c))
+		grid[r][c] = {}
+	if not positions.is_empty():
+		_apply_gravity_and_refill()
+	return {"cleared": positions.size(), "positions": positions, "color_counts": color_counts}
+
+
+func detonate_center_cross() -> Dictionary:
+	## Crimson Cross active skill: obliterates row 3 + col 4 (15 tiles!) for explosive board manipulation!
+	var positions: Array[Vector2i] = []
+	var color_counts := [0, 0, 0, 0, 0]
+	var seen: Dictionary = {}
+	for i in range(COLS):
+		seen[Vector2i(3, i)] = true
+	for i in range(ROWS):
+		seen[Vector2i(i, 4)] = true
+	for p: Vector2i in seen.keys():
+		var cell: Dictionary = grid[p.x][p.y]
+		if cell.is_empty():
+			continue
+		if cell.locked:
+			cell.locked = false
+		var col := clampi(int(cell.color), 0, COLOR_COUNT - 1)
+		color_counts[col] += 1
+		positions.append(p)
+		grid[p.x][p.y] = {}
+	if not positions.is_empty():
+		_apply_gravity_and_refill()
+	return {"cleared": positions.size(), "positions": positions, "color_counts": color_counts}
+
+
+func most_abundant_color() -> int:
+	## Used by Gem-Devourer enemies (Ember Hound / Void Reaper) to eat the most plentiful color on the board!
+	var tally := [0, 0, 0, 0, 0]
+	for r in range(ROWS):
+		for c in range(COLS):
+			var cell: Dictionary = grid[r][c]
+			if not cell.is_empty() and not cell.locked:
+				tally[clampi(int(cell.color), 0, COLOR_COUNT - 1)] += 1
+	var best_c := 0
+	var best_n := -1
+	for c in range(COLOR_COUNT):
+		if tally[c] > best_n:
+			best_n = tally[c]
+			best_c = c
+	return best_c
+
+
+func devour_abundant_color(max_cells: int = 5) -> Dictionary:
+	var tc := most_abundant_color()
+	var positions: Array[Vector2i] = []
+	for r in range(ROWS):
+		for c in range(COLS):
+			if positions.size() >= max_cells:
+				break
+			var cell: Dictionary = grid[r][c]
+			if not cell.is_empty() and not cell.locked and int(cell.color) == tc:
+				positions.append(Vector2i(r, c))
+				grid[r][c] = {}
+	if not positions.is_empty():
+		_apply_gravity_and_refill()
+	return {"color": tc, "eaten": positions.size(), "positions": positions}

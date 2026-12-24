@@ -54,6 +54,8 @@ if __name__ == "__main__":
     print(f"Collected {len(text)} unique characters across Sanctum scripts & shell.html.")
     sans_vf = r"C:\Windows\Fonts\NotoSansSC-VF.ttf"
     serif_vf = r"C:\Windows\Fonts\NotoSerifSC-VF.ttf"
+    # Slay the Spire 2 literary dark-fantasy typography:
+    # Body stays ultra-legible semi-bold Sans; Heading & Display use carved high-contrast Song/Serif!
     build_subset(sans_vf, 550, os.path.join(OUT_DIR, "SanctumSC-Body.ttf"), text)
-    build_subset(sans_vf, 800, os.path.join(OUT_DIR, "SanctumSC-Heading.ttf"), text)
-    build_subset(serif_vf, 800, os.path.join(OUT_DIR, "SanctumSC-Display.ttf"), text)
+    build_subset(serif_vf, 700, os.path.join(OUT_DIR, "SanctumSC-Heading.ttf"), text)
+    build_subset(serif_vf, 850, os.path.join(OUT_DIR, "SanctumSC-Display.ttf"), text)
