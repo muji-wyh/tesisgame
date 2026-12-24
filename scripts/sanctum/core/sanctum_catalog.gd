@@ -432,6 +432,17 @@ const ENEMIES: Dictionary = {
 			{"type": "ward_attack", "value": 42, "ward": 170, "steps": 2, "label": "日蚀天盾 42"}
 		]
 	},
+	"trial_dummy": {
+		"id": "trial_dummy", "name": "圣殿试炼魔像", "hp": 999999, "start_ward": 0, "tier": "trial",
+		"immortal": true,
+		"portrait": "res://assets/sanctum/art/enemies/enemy_ziggurat_colossus.webp",
+		"trait": "trial_immortal", "trait_name": "不朽试炼体",
+		"trait_desc": "无视死亡的试炼魔像：不会反击也不会倒下，实时记录单次攻击与累计总伤害。",
+		"xp": 0, "gold": 0, "shards": 0,
+		"pattern": [
+			{"type": "idle", "value": 0, "steps": 99, "label": "承受试炼"}
+		]
+	},
 }
 
 # 12 组暗黑神谕事件（丰富风险博弈，彻底消除反复撞见同一事件的单调感！）

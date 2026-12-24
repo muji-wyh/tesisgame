@@ -16,6 +16,7 @@ const SanctumAudio = preload("res://scripts/sanctum/ui/sanctum_audio.gd")
 const BoardView = preload("res://scripts/sanctum/ui/match3_board_view.gd")
 const ArenaView = preload("res://scripts/sanctum/ui/battle_arena_view.gd")
 const MapView = preload("res://scripts/sanctum/ui/spire_map_view.gd")
+const DraftOverlay = preload("res://scripts/sanctum/ui/sanctum_draft_overlay.gd")
 
 const ICON_SWORD := preload("res://assets/sanctum/art/icons/icon_sword.webp")
 const ICON_SANCTUM := preload("res://assets/sanctum/art/icons/icon_sanctum.webp")
@@ -55,6 +56,7 @@ var _drawer_vbox: VBoxContainer
 var _modal_root: Control
 var _modal_card: PanelContainer
 var _modal_vbox: VBoxContainer
+var _draft_overlay: DraftOverlay
 var _fade_rect: ColorRect
 var _fade_tween: Tween
 var _tooltip_panel: PanelContainer
@@ -73,6 +75,7 @@ var _hub_hero_btn: Button
 var _hub_sanctum_btn: Button
 var _hub_codex_btn: Button
 var _hub_start_btn: Button
+var _hub_trial_btn: Button
 
 # Collapsible section state inside drawers
 var _active_drawer: String = "" # "" | "heroes" | "sanctum" | "codex" | "build"
@@ -87,25 +90,14 @@ var _map_build_btn: Button
 var _map_sound_btn: Button
 var _map_view: MapView
 
-# Combat widgets (Full-width Arena + Compact Divider + Maximized 8x8 Board + Build Drawer!)
+# Combat widgets (Full-Screen Dungeon Scene + Floating StS2 Top Bar + Arena + Board + Build Drawer!)
+var _combat_bg_art: TextureRect
 var _combat_top_lbl: Label
 var _combat_gold_lbl: Label
 var _combat_build_btn: Button
-var _combat_sound_btn: Button
 var _arena_view: ArenaView
-var _xp_bar: ProgressBar
-var _xp_lbl: Label
-var _frenzy_bar: ProgressBar
-var _frenzy_lbl: Label
-var _totem_lamps_box: HBoxContainer
-var _totem_lamps: Array[PanelContainer] = []
-var _totem_lamp_icons: Array[TextureRect] = []
 var _gem_icon_cache: Array[Texture2D] = []
 var _skill_icon_cache: Dictionary = {}
-var _skill_bar_row: HBoxContainer
-var _skill_btns: Array[Button] = []
-var _skill_bars: Array[ProgressBar] = []
-var _skill_charge_lbls: Array[Label] = []
 var _board_view: BoardView
 
 var _active_draft_choices: Array[Dictionary] = []
@@ -141,9 +133,6 @@ func _ready() -> void:
 	_modal_root = Control.new()
 	_modal_card = PanelContainer.new()
 	_modal_vbox = VBoxContainer.new()
-	_xp_bar = ProgressBar.new()
-	_frenzy_bar = ProgressBar.new()
-	_totem_lamps_box = HBoxContainer.new()
 	for g: Dictionary in Catalog.GEMS:
 		_gem_icon_cache.append(load(str(g.texture)))
 	for sk: Dictionary in Catalog.RUNE_SKILLS:
@@ -154,10 +143,12 @@ func _ready() -> void:
 	_build_combat_ui()
 	_build_drawer_ui()
 	_build_modal_ui()
+	_build_draft_overlay_ui()
 	_build_tooltip_ui()
 	_build_fade_overlay()
 	_board_view.reduced_motion = reduced_motion
 	_arena_view.reduced_motion = reduced_motion
+	_draft_overlay.reduced_motion = reduced_motion
 
 	resized.connect(_on_resized)
 	_show_screen("hub")
@@ -190,7 +181,9 @@ func _connect_browser() -> void:
 		if _arena_view != null:
 			_arena_view.reduced_motion = reduced_motion
 		if _map_view != null:
-			_map_view.reduced_motion = reduced_motion)
+			_map_view.reduced_motion = reduced_motion
+		if _draft_overlay != null:
+			_draft_overlay.reduced_motion = reduced_motion)
 	_host.observeSanctum(_hidden_cb, _motion_cb, _visible_cb)
 
 
@@ -230,6 +223,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if _modal_root != null and _modal_root.visible:
+			return
+		if _draft_overlay != null and _draft_overlay.visible:
 			return
 		if _drawer_root != null and _drawer_root.visible:
 			return
@@ -297,7 +292,6 @@ func _publish_state() -> void:
 		if hm.size() == 2:
 			hint_cells = [[hm[0].x, hm[0].y], [hm[1].x, hm[1].y]]
 	var skills_payload: Array = []
-	var skill_rects: Array = []
 	for s_i in range(run.active_skills.size()):
 		var sk: Dictionary = run.active_skills[s_i]
 		skills_payload.append({
@@ -306,10 +300,6 @@ func _publish_state() -> void:
 			"max_charge": int(sk.max_charge),
 			"ready": run.can_cast_skill(s_i)
 		})
-		if s_i < _skill_btns.size() and is_instance_valid(_skill_btns[s_i]) and _skill_btns[s_i].is_visible_in_tree():
-			skill_rects.append(_rect_arr(_skill_btns[s_i].get_global_rect()))
-		else:
-			skill_rects.append([])
 	var enemy_rects_global: Array = []
 	if current_screen == "combat" and _arena_view != null:
 		var agpos := _arena_view.get_global_rect().position
@@ -318,7 +308,9 @@ func _publish_state() -> void:
 	var payload := {
 		"screen": current_screen,
 		"drawer_open": _active_drawer,
-		"modal_open": _modal_root.visible,
+		"modal_open": _modal_root.visible or (_draft_overlay != null and _draft_overlay.visible),
+		"draft_open": _draft_overlay != null and _draft_overlay.visible,
+		"draft_card_rects": _draft_overlay.get_card_global_rects() if (_draft_overlay != null and _draft_overlay.visible) else [],
 		"tooltip_visible": _tooltip_panel.visible if _tooltip_panel != null else false,
 		"animating": _board_view.is_animating() if _board_view != null else false,
 		"anim_phase": _board_view._phase if _board_view != null else 0,
@@ -334,8 +326,10 @@ func _publish_state() -> void:
 		"heat_level": run.heat_level,
 		"last_stand": run.is_last_stand(),
 		"total_matches": run.total_matches_in_battle,
+		"is_trial": run.is_trial_mode,
+		"trial_total_damage": run.trial_total_damage,
+		"trial_last_damage": run.trial_last_attack_damage,
 		"skills": skills_payload,
-		"skill_rects": skill_rects,
 		"enemy_rects": enemy_rects_global,
 		"weapons": run.weapons,
 		"passives": run.passives,
@@ -346,6 +340,7 @@ func _publish_state() -> void:
 		"run_defeated": run.run_defeated,
 		"run_victorious": run.run_victorious,
 		"start_rect": _rect_arr(_hub_start_btn.get_global_rect()) if is_instance_valid(_hub_start_btn) else [],
+		"trial_rect": _rect_arr(_hub_trial_btn.get_global_rect()) if is_instance_valid(_hub_trial_btn) else [],
 		"hero_btn_rect": _rect_arr(_hub_hero_btn.get_global_rect()) if is_instance_valid(_hub_hero_btn) else [],
 		"sanctum_btn_rect": _rect_arr(_hub_sanctum_btn.get_global_rect()) if is_instance_valid(_hub_sanctum_btn) else [],
 		"combat_build_btn_rect": _rect_arr(_combat_build_btn.get_global_rect()) if is_instance_valid(_combat_build_btn) else [],
@@ -423,17 +418,21 @@ func _build_tooltip_ui() -> void:
 	_tooltip_panel.name = "SanctumTooltip"
 	_tooltip_panel.z_index = 80
 	_tooltip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tooltip_panel.add_theme_stylebox_override("panel", Hades.parchment_panel(14.0, 10.0))
+	_tooltip_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_tooltip_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_tooltip_panel.add_theme_stylebox_override("panel", Hades.parchment_panel(12.0, 8.0))
 	_tooltip_panel.hide()
 	add_child(_tooltip_panel)
 
 	var tv := VBoxContainer.new()
 	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tv.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	tv.add_theme_constant_override("separation", 3)
 	_tooltip_panel.add_child(tv)
 
-	_tooltip_title_lbl = Hades.make_label("", 13, Color("#4a1812"), true)
+	_tooltip_title_lbl = Hades.make_label("", 12, Color("#4a1812"), true)
 	_tooltip_title_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	_tooltip_title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tv.add_child(_tooltip_title_lbl)
 
 	_tooltip_body_lbl = Hades.make_label("", 11, Hades.INK_SEPIA)
@@ -445,19 +444,36 @@ func _build_tooltip_ui() -> void:
 func _show_tooltip(title: String, body: String, anchor_global: Vector2) -> void:
 	if _tooltip_panel == null or title.is_empty():
 		return
-	var tw := minf(size.x - 24.0, 268.0)
-	_tooltip_panel.custom_minimum_size = Vector2(tw, 0)
+	# Fix Godot 4 Label autowrap height blowup: explicitly set Label widths BEFORE computing minimum size
+	# so TextServer never wraps 1-char-per-line at width=0!
+	var tw := minf(size.x - 24.0, 224.0)
+	var inner_w := maxf(120.0, tw - 24.0)
+	_tooltip_title_lbl.custom_minimum_size = Vector2(inner_w, 0.0)
+	_tooltip_title_lbl.size = Vector2(inner_w, 0.0)
 	_tooltip_title_lbl.text = title
+	_tooltip_body_lbl.custom_minimum_size = Vector2(inner_w, 0.0)
+	_tooltip_body_lbl.size = Vector2(inner_w, 0.0)
 	_tooltip_body_lbl.text = body
+
+	_tooltip_panel.custom_minimum_size = Vector2(tw, 0.0)
+	_tooltip_panel.size = Vector2(tw, 0.0)
 	_tooltip_panel.show()
-	_tooltip_panel.reset_size()
-	var est_h := maxf(76.0, _tooltip_panel.get_combined_minimum_size().y)
+	_position_tooltip(tw, anchor_global)
+	_position_tooltip.call_deferred(tw, anchor_global)
+	_publish_state()
+
+
+func _position_tooltip(tw: float, anchor_global: Vector2) -> void:
+	if _tooltip_panel == null or not _tooltip_panel.visible:
+		return
+	var min_sz := _tooltip_panel.get_combined_minimum_size()
+	var est_h := clampf(min_sz.y, 56.0, minf(size.y - 24.0, 220.0))
+	_tooltip_panel.size = Vector2(tw, est_h)
 	var px := clampf(anchor_global.x - tw * 0.5, 10.0, maxf(10.0, size.x - tw - 10.0))
-	var py := anchor_global.y + 18.0
+	var py := anchor_global.y + 16.0
 	if py + est_h > size.y - 10.0:
 		py = maxf(10.0, anchor_global.y - est_h - 14.0)
 	_tooltip_panel.position = Vector2(px, py)
-	_publish_state()
 
 
 func _hide_tooltip() -> void:
@@ -477,7 +493,7 @@ func _toggle_sound() -> void:
 
 func _refresh_sound_buttons() -> void:
 	var txt := "静音" if audio.muted else "音效"
-	for b in [_hub_sound_btn, _map_sound_btn, _combat_sound_btn]:
+	for b in [_hub_sound_btn, _map_sound_btn]:
 		if b != null:
 			b.text = txt
 
@@ -506,8 +522,9 @@ func _build_hub_ui() -> void:
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for edge in ["left", "right", "top", "bottom"]:
+	for edge in ["left", "right", "top"]:
 		margin.add_theme_constant_override("margin_" + edge, 14)
+	margin.add_theme_constant_override("margin_bottom", 24)
 	_hub_root.add_child(margin)
 
 	var root_v := VBoxContainer.new()
@@ -616,24 +633,48 @@ func _build_hub_ui() -> void:
 
 	var dock := VBoxContainer.new()
 	dock.add_theme_constant_override("separation", 8)
-	dock.custom_minimum_size = Vector2(440, 0)
+	dock.custom_minimum_size = Vector2(460, 0)
 	dock_center.add_child(dock)
 
-	# Primary CTA: One unmistakable launch action
+	# Primary Launch Row: [开始征程 (Main CTA)] + [试炼 (Endless Damage Sandbox!)]
+	var launch_row := HBoxContainer.new()
+	launch_row.add_theme_constant_override("separation", 8)
+	dock.add_child(launch_row)
+
 	_hub_start_btn = Button.new()
 	_hub_start_btn.name = "StartRunButton"
 	_hub_start_btn.text = "开始征程"
 	_hub_start_btn.icon = ICON_SWORD
 	_hub_start_btn.expand_icon = true
 	_hub_start_btn.add_theme_constant_override("icon_max_width", 22)
+	_hub_start_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hub_start_btn.size_flags_stretch_ratio = 2.0
 	_hub_start_btn.custom_minimum_size = Vector2(0, 52)
 	Hades.style_button(_hub_start_btn, Hades.CRIMSON, true)
 	_hub_start_btn.add_theme_font_size_override("font_size", 18)
 	_hub_start_btn.pressed.connect(func() -> void:
 		audio.play_level_up()
 		run.start_run(meta, meta.selected_hero, meta.selected_ascension)
+		if _board_view != null:
+			_board_view.reset_run_hint_state()
 		_show_screen("map"))
-	dock.add_child(_hub_start_btn)
+	launch_row.add_child(_hub_start_btn)
+
+	_hub_trial_btn = Button.new()
+	_hub_trial_btn.name = "StartTrialButton"
+	_hub_trial_btn.text = "试炼"
+	_hub_trial_btn.icon = ICON_FLAME
+	_hub_trial_btn.expand_icon = true
+	_hub_trial_btn.add_theme_constant_override("icon_max_width", 20)
+	_hub_trial_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hub_trial_btn.size_flags_stretch_ratio = 1.0
+	_hub_trial_btn.custom_minimum_size = Vector2(128, 52)
+	Hades.style_button(_hub_trial_btn, Hades.GOLD, true)
+	_hub_trial_btn.add_theme_font_size_override("font_size", 17)
+	_hub_trial_btn.pressed.connect(func() -> void:
+		audio.play_level_up()
+		_start_trial_combat())
+	launch_row.add_child(_hub_trial_btn)
 
 	# Quiet Secondary Row: 3 on-demand drawers (Heroes | Sanctum Upgrades | Codex) with sculpted 9-slice buttons!
 	var drawer_row := HBoxContainer.new()
@@ -804,6 +845,18 @@ func _refresh_map() -> void:
 	_publish_state.call_deferred()
 
 
+func _start_trial_combat() -> void:
+	run.start_trial(meta, meta.selected_hero)
+	_pending_swap_report.clear()
+	_combat_finishing_lock = false
+	_board_view.input_enabled = true
+	_board_view.reset_run_hint_state()
+	_board_view.run_ref = run
+	_board_view.bind(run.board)
+	_arena_view.bind(run)
+	_show_screen("combat")
+
+
 func _on_map_node_selected(node_id: String) -> void:
 	audio.play_parchment()
 	var res := run.enter_map_node(node_id)
@@ -839,14 +892,52 @@ func _build_combat_ui() -> void:
 	_combat_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_combat_root)
 
+	# Full-screen painted dark-fantasy dungeon scene spanning behind Top Bar, Combatants, AND the Match-3 Board!
+	# Mirrors Slay the Spire 2: one continuous atmospheric room from top to bottom (zero split black/brick cutoff!).
+	_combat_bg_art = TextureRect.new()
+	_combat_bg_art.name = "CombatSceneBackdrop"
+	_combat_bg_art.texture = load(str(Catalog.ACTS[0].backdrop))
+	_combat_bg_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_combat_bg_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_combat_bg_art.modulate = Color(0.98, 0.96, 0.92, 1.0)
+	_combat_bg_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_combat_bg_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_combat_root.add_child(_combat_bg_art)
+
+	# Subtle top/bottom atmospheric depth gradient so the HUD & floating 8x8 rune board sit naturally in the dungeon!
+	var scene_grad := TextureRect.new()
+	scene_grad.name = "CombatSceneVignette"
+	var gtex := GradientTexture2D.new()
+	gtex.width = 16
+	gtex.height = 128
+	gtex.fill = GradientTexture2D.FILL_LINEAR
+	gtex.fill_from = Vector2(0.5, 0.0)
+	gtex.fill_to = Vector2(0.5, 1.0)
+	var gr := Gradient.new()
+	gr.offsets = PackedFloat32Array([0.0, 0.12, 0.45, 0.78, 1.0])
+	gr.colors = PackedColorArray([
+		Color("#0c0907", 0.44),
+		Color("#0c0907", 0.02),
+		Color("#0c0907", 0.08),
+		Color("#0a0806", 0.28),
+		Color("#080604", 0.48)
+	])
+	gtex.gradient = gr
+	scene_grad.texture = gtex
+	scene_grad.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	scene_grad.stretch_mode = TextureRect.STRETCH_SCALE
+	scene_grad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scene_grad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_combat_root.add_child(scene_grad)
+
 	var v := VBoxContainer.new()
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	v.add_theme_constant_override("separation", 2)
+	v.add_theme_constant_override("separation", 0)
 	_combat_root.add_child(v)
 
-	# Ultra-slim Top Combat Bar
+	# Translucent floating StS2 Top Combat Bar letting the dungeon architecture breathe behind it
 	var top := PanelContainer.new()
-	top.add_theme_stylebox_override("panel", Hades.quiet_bar())
+	top.add_theme_stylebox_override("panel", Hades.quiet_bar(Color("#15110e", 0.76), Color("#7d633d", 0.65)))
 	v.add_child(top)
 	var trow := HBoxContainer.new()
 	trow.add_theme_constant_override("separation", 6)
@@ -863,10 +954,13 @@ func _build_combat_ui() -> void:
 	retreat_btn.add_theme_font_size_override("font_size", 12)
 	retreat_btn.pressed.connect(func() -> void:
 		audio.play_click()
-		_open_retreat_confirm_modal())
+		if run.is_trial_mode:
+			_show_screen("hub")
+		else:
+			_open_retreat_confirm_modal())
 	trow.add_child(retreat_btn)
 
-	_combat_top_lbl = Hades.make_label("第一章 · 第 1 层", 13, Hades.INK_IVORY)
+	_combat_top_lbl = Hades.make_label("", 13, Hades.INK_IVORY)
 	_combat_top_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_combat_top_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_combat_top_lbl.clip_text = true
@@ -903,177 +997,32 @@ func _build_combat_ui() -> void:
 		_open_drawer("build"))
 	trow.add_child(_combat_build_btn)
 
-	_combat_sound_btn = Button.new()
-	_combat_sound_btn.name = "CombatSoundBtn"
-	_combat_sound_btn.custom_minimum_size = Vector2(60, 34)
-	Hades.style_button(_combat_sound_btn, Hades.BORDER_BRONZE, false, true)
-	_combat_sound_btn.add_theme_font_size_override("font_size", 12)
-	_combat_sound_btn.pressed.connect(_toggle_sound)
-	trow.add_child(_combat_sound_btn)
+	# LAYERED FULL-SCREEN COMBAT STAGE:
+	# ArenaView fills the full play area below the top bar so Hero & Enemies stand solidly on the
+	# dungeon ground line (~50% screen Y, flanking the 8x8 board's left & right shoulders!);
+	# Match3BoardView sits layered in the foreground (only capturing input inside its stone tablet!)
+	# so the board naturally overlaps a slight bottom-corner sliver of the combatants just like hand cards in StS2!
+	var play_stage := Control.new()
+	play_stage.name = "CombatPlayStage"
+	play_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	play_stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(play_stage)
 
-	# UPPER HALF: Full-width StS2 Tactical Combat Arena (adaptive stretch ratio set in _on_resized!)
 	_arena_view = ArenaView.new()
-	_arena_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_arena_view.size_flags_stretch_ratio = 0.88
+	_arena_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_arena_view.enemy_targeted.connect(func(_idx: int) -> void: audio.play_select())
 	_arena_view.impact_landed.connect(func(tier: String, is_enemy: bool, blocked_only: bool, hit_idx: int) -> void:
 		audio.play_impact(tier, is_enemy, blocked_only, hit_idx))
 	_arena_view.combat_fx_settled.connect(_on_arena_combat_fx_settled)
 	_arena_view.tooltip_requested.connect(_show_tooltip)
 	_arena_view.tooltip_cleared.connect(_hide_tooltip)
-	v.add_child(_arena_view)
+	play_stage.add_child(_arena_view)
 
-	# SINGLE COMPACT MIDDLE STRIP: [XP Bar] [5 Miniature 3D Gem Totem Sockets] [Frenzy Bar]
-	var mid := PanelContainer.new()
-	mid.add_theme_stylebox_override("panel", Hades.quiet_bar(Color("#1b1612", 0.98), Color("#7d6138", 0.88)))
-	v.add_child(mid)
-
-	var mid_row := HBoxContainer.new()
-	mid_row.add_theme_constant_override("separation", 8)
-	mid_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	mid.add_child(mid_row)
-
-	# XP Bar (Left)
-	var xp_box := HBoxContainer.new()
-	xp_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	xp_box.add_theme_constant_override("separation", 4)
-	mid_row.add_child(xp_box)
-	var xp_ico := TextureRect.new()
-	xp_ico.texture = ICON_STAR
-	xp_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	xp_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	xp_ico.custom_minimum_size = Vector2(14, 14)
-	xp_box.add_child(xp_ico)
-	_xp_lbl = Hades.make_label("Lv1", 12, Hades.JADE)
-	xp_box.add_child(_xp_lbl)
-	_xp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_xp_bar.custom_minimum_size = Vector2(48, 11)
-	_xp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_xp_bar.show_percentage = false
-	_xp_bar.add_theme_stylebox_override("background", Hades.pill_box(Color("#121914"), Color("#5a4a38"), 3))
-	_xp_bar.add_theme_stylebox_override("fill", Hades.pill_box(Hades.JADE, Color("#8ce5c2", 0.55), 3))
-	xp_box.add_child(_xp_bar)
-
-	# 5 Miniature 3D Gem Totem Medallions (with interactive parchment hover tooltips!)
-	_totem_lamps_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	_totem_lamps_box.add_theme_constant_override("separation", 5)
-	mid_row.add_child(_totem_lamps_box)
-	for i in range(Catalog.GEMS.size()):
-		var g_idx: int = i
-		var lamp := PanelContainer.new()
-		lamp.custom_minimum_size = Vector2(24, 22)
-		lamp.mouse_filter = Control.MOUSE_FILTER_STOP
-		lamp.mouse_entered.connect(func() -> void:
-			var gdef: Dictionary = Catalog.GEMS[g_idx]
-			_show_tooltip(
-				"%s · %s" % [str(gdef.name), str(gdef.totem)],
-				"%s\n%s" % [str(gdef.short_tip), str(gdef.totem_desc)],
-				lamp.get_global_rect().get_center()
-			))
-		lamp.mouse_exited.connect(_hide_tooltip)
-		var g_ico := TextureRect.new()
-		g_ico.texture = _gem_icon_cache[i] if i < _gem_icon_cache.size() else null
-		g_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		g_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		g_ico.custom_minimum_size = Vector2(16, 16)
-		g_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lamp.add_child(g_ico)
-		_totem_lamps_box.add_child(lamp)
-		_totem_lamps.append(lamp)
-		_totem_lamp_icons.append(g_ico)
-
-	# Frenzy Bar (Right)
-	var fr_box := HBoxContainer.new()
-	fr_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	fr_box.add_theme_constant_override("separation", 4)
-	mid_row.add_child(fr_box)
-	var fr_ico := TextureRect.new()
-	fr_ico.texture = ICON_FLAME
-	fr_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	fr_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	fr_ico.custom_minimum_size = Vector2(14, 14)
-	fr_box.add_child(fr_ico)
-	_frenzy_lbl = Hades.make_label("0%", 12, Hades.GOLD)
-	fr_box.add_child(_frenzy_lbl)
-	_frenzy_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_frenzy_bar.custom_minimum_size = Vector2(48, 11)
-	_frenzy_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_frenzy_bar.show_percentage = false
-	_frenzy_bar.add_theme_stylebox_override("background", Hades.pill_box(Color("#1e150e"), Color("#5a4a38"), 3))
-	_frenzy_bar.add_theme_stylebox_override("fill", Hades.pill_box(Hades.GOLD, Color("#fce29a", 0.65), 3))
-	fr_box.add_child(_frenzy_bar)
-
-	# ACTIVE RUNE SKILL HAND (3 Clickable Zero-Step Tactical Skill Cards — StS2 Card-Decision Depth!)
-	var skill_dock := PanelContainer.new()
-	skill_dock.add_theme_stylebox_override("panel", Hades.quiet_bar(Color("#15110e", 0.96), Color("#5c472d", 0.85)))
-	v.add_child(skill_dock)
-
-	var skill_center := CenterContainer.new()
-	skill_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	skill_dock.add_child(skill_center)
-
-	_skill_bar_row = HBoxContainer.new()
-	_skill_bar_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_skill_bar_row.add_theme_constant_override("separation", 8)
-	skill_center.add_child(_skill_bar_row)
-
-	for s_i in range(3):
-		var slot_idx: int = s_i
-		var card_box := VBoxContainer.new()
-		card_box.add_theme_constant_override("separation", 2)
-		card_box.custom_minimum_size = Vector2(168, 0)
-		_skill_bar_row.add_child(card_box)
-
-		var sbtn := Button.new()
-		sbtn.name = "RuneSkillBtn_%d" % s_i
-		sbtn.text = "圣痕技能"
-		sbtn.icon = ICON_SWORD
-		sbtn.expand_icon = true
-		sbtn.add_theme_constant_override("icon_max_width", 16)
-		sbtn.custom_minimum_size = Vector2(174, 34)
-		sbtn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		Hades.style_button(sbtn, Hades.BORDER_BRONZE, false, true)
-		sbtn.add_theme_font_size_override("font_size", 12)
-		sbtn.pressed.connect(func() -> void: _on_skill_card_pressed(slot_idx))
-		sbtn.mouse_entered.connect(func() -> void:
-			if slot_idx < run.active_skills.size():
-				var sk: Dictionary = run.active_skills[slot_idx]
-				var sdef := Catalog.skill_by_id(str(sk.id))
-				if not sdef.is_empty():
-					var gname := str(Catalog.GEMS[clampi(int(sdef.cost_gem), 0, Catalog.GEMS.size() - 1)].name)
-					var status_tag := "【已充能完毕 — 点击或按 %d 零步释放！】" % (slot_idx + 1) if run.can_cast_skill(slot_idx) else ("充能：%d / %d（消%s或紫晶充能 · 快捷键 %d）" % [int(sk.charge), int(sk.max_charge), gname, slot_idx + 1])
-					_show_tooltip(
-						"圣痕牌 · %s" % str(sdef.name),
-						"%s\n%s" % [status_tag, str(sdef.desc)],
-						sbtn.get_global_rect().get_center()
-					))
-		sbtn.mouse_exited.connect(_hide_tooltip)
-		card_box.add_child(sbtn)
-
-		var bar_row := HBoxContainer.new()
-		bar_row.add_theme_constant_override("separation", 5)
-		card_box.add_child(bar_row)
-
-		var sbar := ProgressBar.new()
-		sbar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sbar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		sbar.custom_minimum_size = Vector2(60, 8)
-		sbar.show_percentage = false
-		sbar.add_theme_stylebox_override("background", Hades.pill_box(Color("#120e0b"), Color("#4d3d2c"), 2))
-		sbar.add_theme_stylebox_override("fill", Hades.pill_box(Hades.GOLD, Color("#fce29a", 0.55), 2))
-		bar_row.add_child(sbar)
-
-		var clbl := Hades.make_label("0/6", 11, Hades.INK_MUTED)
-		bar_row.add_child(clbl)
-
-		_skill_btns.append(sbtn)
-		_skill_bars.append(sbar)
-		_skill_charge_lbls.append(clbl)
-
-	# LOWER HALF: Full-Width Stone Altar + 8x8 Match-3 Rune Board
 	_board_view = BoardView.new()
-	_board_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_board_view.size_flags_stretch_ratio = 1.38
+	_board_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_board_view.layout_changed.connect(func(gr: Rect2) -> void:
+		if _arena_view != null:
+			_arena_view.set_board_rect(gr))
 	_board_view.swap_attempted.connect(_on_board_swap)
 	_board_view.swap_started.connect(func(_a: Vector2i, _b: Vector2i) -> void: audio.play_swap_slide())
 	_board_view.wave_shattered.connect(func(widx: int, cnt: int) -> void: audio.play_shatter_pop(widx, cnt))
@@ -1087,8 +1036,12 @@ func _build_combat_ui() -> void:
 	_board_view.special_detonated.connect(func(sp_type: int) -> void: audio.play_special_detonate(sp_type))
 	_board_view.wave_popped.connect(_on_board_wave_popped)
 	_board_view.cascade_finished.connect(_on_board_cascade_finished)
-	_board_view.resized.connect(_publish_state)
-	v.add_child(_board_view)
+	_board_view.resized.connect(func() -> void:
+		_board_view._compute_layout()
+		if _arena_view != null:
+			_arena_view.set_board_rect(_board_view._grid_rect)
+		_publish_state())
+	play_stage.add_child(_board_view)
 
 
 func _on_resized() -> void:
@@ -1098,16 +1051,8 @@ func _on_resized() -> void:
 		var ps := 196.0 if size.y >= 760.0 else (178.0 if size.x >= 800.0 else 148.0)
 		_hub_hero_portrait.custom_minimum_size = Vector2(ps, ps)
 	if _arena_view != null and _board_view != null:
-		# Balanced HD Arena + Skill Hand + 8x8 Board proportions
-		_arena_view.size_flags_stretch_ratio = 0.84 if is_landscape else 0.72
-		_board_view.size_flags_stretch_ratio = 1.44 if is_landscape else 1.56
-	if not _skill_btns.is_empty():
-		var card_w := clampf((size.x - 44.0) / 3.0, 148.0, 236.0)
-		for sbtn: Button in _skill_btns:
-			var p := sbtn.get_parent() as Control
-			if p != null:
-				p.custom_minimum_size = Vector2(card_w, 0)
-			sbtn.custom_minimum_size = Vector2(card_w, 34 if is_landscape else 38)
+		_board_view._compute_layout()
+		_arena_view.set_board_rect(_board_view._grid_rect)
 	if _drawer_root != null and _drawer_root.visible:
 		_size_drawer_card()
 	if _modal_root != null and _modal_root.visible:
@@ -1117,76 +1062,28 @@ func _on_resized() -> void:
 func _refresh_combat_ui() -> void:
 	_refresh_sound_buttons()
 	var act_def: Dictionary = Catalog.ACTS[clampi(run.act_index - 1, 0, Catalog.ACTS.size() - 1)]
+	if _combat_bg_art != null:
+		var bg_path := str(act_def.backdrop)
+		if _combat_bg_art.texture == null or _combat_bg_art.texture.resource_path != bg_path:
+			_combat_bg_art.texture = load(bg_path)
 	var narrow := size.x < 680.0
-	var wave_tag := (" %d/%d波" % [run.battle_wave_index, run.battle_wave_total]) if run.battle_wave_total > 1 else ""
-	var heat_tag := (" 热×%d" % run.heat_level) if (narrow and run.heat_level > 0) else ((" · 热度×%d" % run.heat_level) if run.heat_level > 0 else "")
-	var clutch_tag := " 绝境!" if (narrow and run.is_last_stand()) else (" · 绝境！" if run.is_last_stand() else "")
-	if narrow:
-		_combat_top_lbl.text = "%d层%s%s%s" % [run.floors_cleared, wave_tag, heat_tag, clutch_tag]
-	else:
-		_combat_top_lbl.text = "%s · 第 %d 层%s%s%s" % [str(act_def.name).split(" · ")[0], run.floors_cleared, (" ·" + wave_tag if not wave_tag.is_empty() else ""), heat_tag, clutch_tag]
+	var status_parts: Array[String] = []
+	if run.is_trial_mode:
+		status_parts.append("试炼场")
+	if run.battle_wave_total > 1:
+		status_parts.append("%d/%d波" % [run.battle_wave_index, run.battle_wave_total])
+	if run.heat_level > 0:
+		status_parts.append(("热×%d" if narrow else "热度×%d") % run.heat_level)
+	if run.is_last_stand():
+		status_parts.append("绝境！" if not narrow else "绝境!")
+	_combat_top_lbl.text = " · ".join(status_parts)
 	_combat_top_lbl.add_theme_color_override("font_color", Hades.CRIMSON if run.is_last_stand() else (Hades.INK_IVORY if run.heat_level < 3 else Color("#f2a649")))
 	if _combat_gold_lbl != null:
 		_combat_gold_lbl.text = str(run.gold)
 	_combat_build_btn.text = "构筑 (%d)" % (run.active_skills.size() + run.weapons.size() + run.passives.size() + run.relics.size())
-	_xp_lbl.text = "Lv%d" % run.level
-	_xp_bar.max_value = float(maxi(1, run.xp_next))
-	_xp_bar.value = float(run.xp)
 
-	if run.frenzy_turns_left > 0:
-		_frenzy_lbl.text = "狂热 %d" % run.frenzy_turns_left
-		_frenzy_bar.max_value = 100.0
-		_frenzy_bar.value = 100.0
-	else:
-		_frenzy_lbl.text = "狂热 %d%%" % int(run.frenzy_gauge)
-		_frenzy_bar.max_value = 100.0
-		_frenzy_bar.value = run.frenzy_gauge
-
-	var primed := run.board.last_matched_color
-	for i in range(_totem_lamps.size()):
-		var g: Dictionary = Catalog.GEMS[i]
-		var is_primed := (i == primed)
-		var bg := Color(g.color).darkened(0.45) if is_primed else Color("#211b16")
-		var rim := Hades.GOLD if is_primed else Color("#4a3e31")
-		var box := Hades.pill_box(bg, rim, 4)
-		box.content_margin_left = 3
-		box.content_margin_right = 3
-		box.content_margin_top = 1
-		box.content_margin_bottom = 1
-		_totem_lamps[i].add_theme_stylebox_override("panel", box)
-		if i < _totem_lamp_icons.size():
-			_totem_lamp_icons[i].modulate = Color(1.18, 1.15, 1.08, 1.0) if is_primed else Color(0.55, 0.50, 0.45, 0.72)
-
-	# Refresh 3 Active Rune Skill Cards (charge progress + golden ready illumination!)
-	for s_i in range(_skill_btns.size()):
-		var sbtn: Button = _skill_btns[s_i]
-		var card_holder := sbtn.get_parent() as Control
-		if s_i >= run.active_skills.size():
-			if card_holder != null:
-				card_holder.hide()
-			continue
-		if card_holder != null:
-			card_holder.show()
-		var sk: Dictionary = run.active_skills[s_i]
-		var sdef := Catalog.skill_by_id(str(sk.id))
-		var chg := int(sk.charge)
-		var mchg := maxi(1, int(sk.max_charge))
-		var ready := run.can_cast_skill(s_i) and not _combat_finishing_lock and not _modal_root.visible
-		var scol: Color = Color(sdef.get("color", Hades.GOLD))
-		var key_prefix := "[%d] " % (s_i + 1)
-		sbtn.text = (key_prefix + "★ " + str(sdef.name)) if ready else (key_prefix + str(sdef.name))
-		sbtn.icon = _skill_icon_cache.get(str(sk.id), ICON_SWORD)
-		sbtn.disabled = not ready
-		Hades.style_button(sbtn, Hades.GOLD if ready else scol, ready, true)
-		sbtn.add_theme_font_size_override("font_size", 12)
-		var sbar: ProgressBar = _skill_bars[s_i]
-		sbar.max_value = float(mchg)
-		sbar.value = float(chg)
-		sbar.add_theme_stylebox_override("fill", Hades.pill_box(Hades.GOLD if ready else scol, Color("#fff2c2", 0.72) if ready else scol.lightened(0.25), 2))
-		var clbl: Label = _skill_charge_lbls[s_i]
-		clbl.text = "就绪" if ready else ("%d/%d" % [chg, mchg])
-		clbl.add_theme_color_override("font_color", Hades.GOLD if ready else Hades.INK_MUTED)
-
+	_board_view._compute_layout()
+	_arena_view.set_board_rect(_board_view._grid_rect)
 	_board_view.frenzy_active = run.frenzy_turns_left > 0
 	if _drawer_root.visible and _active_drawer == "build":
 		_render_drawer()
@@ -1429,7 +1326,7 @@ func _close_drawer(publish: bool = true) -> void:
 		return
 	_active_drawer = ""
 	_drawer_root.hide()
-	if _board_view != null and not _modal_root.visible and not _combat_finishing_lock:
+	if _board_view != null and not _modal_root.visible and (_draft_overlay == null or not _draft_overlay.visible) and not _combat_finishing_lock:
 		_board_view.input_enabled = true
 	if publish:
 		_publish_state()
@@ -1756,9 +1653,49 @@ func _size_modal_card(max_w: float) -> void:
 	sc.custom_minimum_size = Vector2(w - 24.0, minf(h - 24.0, 480.0))
 
 
+func _build_draft_overlay_ui() -> void:
+	_draft_overlay = DraftOverlay.new()
+	_draft_overlay.name = "SanctumDraftOverlay"
+	_draft_overlay.z_index = 55
+	_draft_overlay.hide()
+	_draft_overlay.card_hovered.connect(func(_idx: int) -> void: audio.play_select())
+	_draft_overlay.choice_picked.connect(_on_draft_choice_picked)
+	_draft_overlay.choice_banished.connect(func(cid: String) -> void:
+		audio.play_click()
+		if run.banish_draft_choice(cid):
+			_open_draft_modal())
+	_draft_overlay.reroll_requested.connect(func() -> void:
+		audio.play_click()
+		var rolled := run.try_reroll_draft()
+		if not rolled.is_empty():
+			_active_draft_choices = rolled
+			_render_draft_modal())
+	add_child(_draft_overlay)
+
+
+func _on_draft_choice_picked(ch: Dictionary) -> void:
+	audio.play_coin()
+	run.apply_draft_choice(ch)
+	if run.pending_level_ups > 0:
+		_open_draft_modal()
+	else:
+		_close_modal()
+		if _arena_view != null:
+			_arena_view._sync_visuals_to_truth()
+		_refresh_combat_ui()
+		if _pending_after_modal == "combat_victory":
+			_pending_after_modal = ""
+			_handle_combat_victory_flow()
+		elif _pending_after_modal == "map":
+			_pending_after_modal = ""
+			_show_screen("map")
+
+
 func _open_modal_shell(max_w: float = 540.0) -> void:
 	_hide_tooltip()
 	_close_drawer(false)
+	if _draft_overlay != null:
+		_draft_overlay.close_draft()
 	for c in _modal_vbox.get_children():
 		c.queue_free()
 	_size_modal_card(max_w)
@@ -1775,6 +1712,8 @@ func _open_modal_shell(max_w: float = 540.0) -> void:
 
 func _close_modal() -> void:
 	_modal_root.hide()
+	if _draft_overlay != null:
+		_draft_overlay.close_draft()
 	_board_view.input_enabled = true
 	_publish_state()
 
@@ -1802,135 +1741,13 @@ func _make_modal_header(title_text: String, icon_tex: Texture2D, color: Color) -
 	return box
 
 
-func _draft_icon_for(ch: Dictionary) -> Texture2D:
-	var kind_str := str(ch.get("kind", ""))
-	if kind_str == "weapon":
-		var w := Catalog.weapon_by_id(str(ch.get("id", "")))
-		var tg := int(w.get("trigger_gem", -1))
-		if tg >= 0 and tg < _gem_icon_cache.size():
-			return _gem_icon_cache[tg]
-		return ICON_SWORD
-	if kind_str == "passive":
-		return ICON_SHIELD
-	return ICON_HEART
-
-
 func _render_draft_modal() -> void:
-	var is_wide := size.x >= 720.0
-	_open_modal_shell(720.0 if is_wide else 500.0)
-	_modal_vbox.add_child(_make_modal_header("升至 Lv%d · 抉择神赐" % run.level, ICON_STAR, Hades.GOLD))
-
-	# Authentic Slay the Spire 2 3-Card Tarot Showcase on Desktop (vertical sculpted plaques on narrow Mobile)!
-	var cards_holder: BoxContainer = HBoxContainer.new() if is_wide else VBoxContainer.new()
-	cards_holder.add_theme_constant_override("separation", 10 if is_wide else 8)
-	_modal_vbox.add_child(cards_holder)
-
-	for idx in range(_active_draft_choices.size()):
-		var ch: Dictionary = _active_draft_choices[idx]
-		var col := Color(ch.color)
-		var badge := "新" if bool(ch.is_new) else ("Lv%d" % int(ch.next_level))
-
-		var card := PanelContainer.new()
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.add_theme_stylebox_override("panel", Hades.stone_panel(10.0, 10.0, Color.WHITE.lerp(col.lightened(0.45), 0.14)))
-		cards_holder.add_child(card)
-
-		var cv := VBoxContainer.new()
-		cv.add_theme_constant_override("separation", 5)
-		card.add_child(cv)
-
-		# Emblem Crest + Rarity/Level Seal
-		var top_r := HBoxContainer.new()
-		top_r.alignment = BoxContainer.ALIGNMENT_CENTER if is_wide else BoxContainer.ALIGNMENT_BEGIN
-		top_r.add_theme_constant_override("separation", 6)
-		cv.add_child(top_r)
-
-		var ico := TextureRect.new()
-		ico.texture = _draft_icon_for(ch)
-		ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ico.custom_minimum_size = Vector2(36, 36) if is_wide else Vector2(28, 28)
-		top_r.add_child(ico)
-
-		var title_col := VBoxContainer.new()
-		title_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL if not is_wide else Control.SIZE_SHRINK_CENTER
-		title_col.add_theme_constant_override("separation", 1)
-		top_r.add_child(title_col)
-		var nl := Hades.make_label(str(ch.name), 15, col.lightened(0.18), true)
-		title_col.add_child(nl)
-		var bl := Hades.make_label(badge, 11, Hades.GOLD)
-		title_col.add_child(bl)
-
-		if is_wide:
-			cv.add_child(Hades.make_divider())
-
-		var desc_l := Hades.make_label(str(ch.desc), 11, Hades.INK_IVORY)
-		desc_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		desc_l.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		cv.add_child(desc_l)
-
-		var syn_l := Hades.make_label(str(ch.synergy_hint), 11, Hades.INK_MUTED)
-		syn_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		cv.add_child(syn_l)
-
-		var btn_row := HBoxContainer.new()
-		btn_row.add_theme_constant_override("separation", 4)
-		cv.add_child(btn_row)
-
-		var pick_btn := Button.new()
-		pick_btn.name = "DraftChoice_%d" % idx
-		pick_btn.text = "契约"
-		pick_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pick_btn.custom_minimum_size = Vector2(0, 34)
-		Hades.style_button(pick_btn, col, true, true)
-		pick_btn.pressed.connect(func() -> void:
-			audio.play_coin()
-			run.apply_draft_choice(ch)
-			if run.pending_level_ups > 0:
-				_open_draft_modal()
-			else:
-				_close_modal()
-				if _arena_view != null:
-					_arena_view._sync_visuals_to_truth()
-				_refresh_combat_ui()
-				if _pending_after_modal == "combat_victory":
-					_pending_after_modal = ""
-					_handle_combat_victory_flow()
-				elif _pending_after_modal == "map":
-					_pending_after_modal = ""
-					_show_screen("map"))
-		btn_row.add_child(pick_btn)
-
-		if run.banishes_left > 0 and str(ch.kind) != "heal_gold":
-			var ban := Button.new()
-			ban.text = "禁用"
-			ban.custom_minimum_size = Vector2(46, 34)
-			Hades.style_button(ban, Hades.CRIMSON, false, true)
-			ban.pressed.connect(func() -> void:
-				audio.play_click()
-				if run.banish_draft_choice(str(ch.id)):
-					_open_draft_modal())
-			btn_row.add_child(ban)
-
-	if run.rerolls_left > 0:
-		var footer := HBoxContainer.new()
-		footer.alignment = BoxContainer.ALIGNMENT_CENTER
-		_modal_vbox.add_child(footer)
-		var reroll := Button.new()
-		reroll.name = "DraftRerollBtn"
-		reroll.text = "重随（%d）" % run.rerolls_left
-		reroll.icon = ICON_DICE
-		reroll.expand_icon = true
-		reroll.add_theme_constant_override("icon_max_width", 16)
-		reroll.custom_minimum_size = Vector2(140, 36)
-		Hades.style_button(reroll, Hades.GOLD, false, true)
-		reroll.pressed.connect(func() -> void:
-			audio.play_click()
-			var rolled := run.try_reroll_draft()
-			if not rolled.is_empty():
-				_active_draft_choices = rolled
-				_render_draft_modal())
-		footer.add_child(reroll)
+	_hide_tooltip()
+	_close_drawer(false)
+	_modal_root.hide()
+	_board_view.input_enabled = false
+	_draft_overlay.open_draft(run.level, _active_draft_choices, run.rerolls_left, run.banishes_left)
+	_publish_state()
 
 
 func _open_chest_modal(chest: Dictionary) -> void:

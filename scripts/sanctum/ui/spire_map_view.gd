@@ -39,9 +39,6 @@ var reduced_motion: bool = false
 
 var _world: Control
 var _hud_overlay: Control
-var _zoom_dock: PanelContainer
-var _zoom_reset_btn: Button
-var _hint_pill: PanelContainer
 
 var _node_buttons: Dictionary = {} # node_id -> Button
 var _node_centers: Dictionary = {} # node_id -> Vector2 (in _world local coordinates)
@@ -66,7 +63,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	mouse_default_cursor_shape = Control.CURSOR_MOVE
+	mouse_default_cursor_shape = Control.CURSOR_ARROW
 	for ntype in SpireMap.TYPE_ICONS.keys():
 		_legend_icons[ntype] = load(str(SpireMap.TYPE_ICONS[ntype]))
 
@@ -77,7 +74,7 @@ func _ready() -> void:
 	_world.draw.connect(_draw_parchment_and_edges)
 	add_child(_world)
 
-	# Unscaled screen-space HUD overlay (Cartographer's Legend + Zoom Controls + Hint)
+	# Unscaled screen-space HUD overlay (Cartographer's Legend)
 	_hud_overlay = Control.new()
 	_hud_overlay.name = "MapHudOverlay"
 	_hud_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -85,66 +82,7 @@ func _ready() -> void:
 	_hud_overlay.draw.connect(_draw_hud_legend)
 	add_child(_hud_overlay)
 
-	_build_zoom_controls()
 	resized.connect(_on_view_resized)
-
-
-func _build_zoom_controls() -> void:
-	# Subtle discoverability hint pill (bottom-left)
-	_hint_pill = PanelContainer.new()
-	_hint_pill.name = "MapHintPill"
-	_hint_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hint_pill.add_theme_stylebox_override("panel", Hades.pill_box(Color("#1a1410", 0.86), Color("#7d633d", 0.72), 6))
-	_hud_overlay.add_child(_hint_pill)
-	var hint_lbl := Hades.make_label("滚轮缩放 · 拖动移动", 11, Hades.INK_MUTED)
-	_hint_pill.add_child(hint_lbl)
-
-	# Sculpted Zoom Controls Pill (bottom-right: [ − ] [ 100% ] [ + ])
-	_zoom_dock = PanelContainer.new()
-	_zoom_dock.name = "MapZoomDock"
-	_zoom_dock.add_theme_stylebox_override("panel", Hades.pill_box(Color("#1a1410", 0.92), Color("#8a6d43", 0.84), 7))
-	_hud_overlay.add_child(_zoom_dock)
-
-	var zrow := HBoxContainer.new()
-	zrow.add_theme_constant_override("separation", 4)
-	_zoom_dock.add_child(zrow)
-
-	var z_out := Button.new()
-	z_out.name = "MapZoomOutBtn"
-	z_out.text = "−"
-	z_out.custom_minimum_size = Vector2(34, 34)
-	Hades.style_button(z_out, Hades.BORDER_BRONZE, false, true)
-	z_out.pressed.connect(func() -> void: zoom_by(1.0 / 1.18))
-	zrow.add_child(z_out)
-
-	_zoom_reset_btn = Button.new()
-	_zoom_reset_btn.name = "MapZoomResetBtn"
-	_zoom_reset_btn.text = "100%"
-	_zoom_reset_btn.custom_minimum_size = Vector2(56, 34)
-	Hades.style_button(_zoom_reset_btn, Hades.GOLD, false, true)
-	_zoom_reset_btn.add_theme_font_size_override("font_size", 12)
-	_zoom_reset_btn.pressed.connect(reset_view)
-	zrow.add_child(_zoom_reset_btn)
-
-	var z_in := Button.new()
-	z_in.name = "MapZoomInBtn"
-	z_in.text = "+"
-	z_in.custom_minimum_size = Vector2(34, 34)
-	Hades.style_button(z_in, Hades.BORDER_BRONZE, false, true)
-	z_in.pressed.connect(func() -> void: zoom_by(1.18))
-	zrow.add_child(z_in)
-
-
-func _position_hud_controls() -> void:
-	if _zoom_dock != null:
-		var zsz := _zoom_dock.get_combined_minimum_size()
-		_zoom_dock.size = zsz
-		_zoom_dock.position = Vector2(maxf(10.0, size.x - zsz.x - 14.0), maxf(10.0, size.y - zsz.y - 12.0))
-	if _hint_pill != null:
-		var hsz := _hint_pill.get_combined_minimum_size()
-		_hint_pill.size = hsz
-		_hint_pill.position = Vector2(14.0, maxf(10.0, size.y - hsz.y - 14.0))
-		_hint_pill.visible = size.x >= 460.0
 
 
 func _process(delta: float) -> void:
@@ -291,8 +229,6 @@ func _apply_transform() -> void:
 		return
 	_world.scale = Vector2(_zoom, _zoom)
 	_world.position = _pan
-	if _zoom_reset_btn != null:
-		_zoom_reset_btn.text = "%d%%" % int(round(_zoom * 100.0))
 	_world.queue_redraw()
 	_hud_overlay.queue_redraw()
 	queue_redraw()
@@ -318,7 +254,6 @@ func _handle_pan_zoom_input(event: InputEvent, local_pos: Vector2, from_node_btn
 				_drag_start_pos = local_pos
 				_drag_last_pos = local_pos
 				if from_node_btn == null:
-					mouse_default_cursor_shape = Control.CURSOR_DRAG
 					return true
 				# Do NOT consume press on an available node yet so normal clicks still fire!
 				return false
@@ -326,14 +261,14 @@ func _handle_pan_zoom_input(event: InputEvent, local_pos: Vector2, from_node_btn
 				var was_drag := _drag_moved
 				_dragging = false
 				_drag_moved = false
-				mouse_default_cursor_shape = Control.CURSOR_MOVE
+				mouse_default_cursor_shape = Control.CURSOR_ARROW
 				if was_drag:
 					_suppress_node_click = (from_node_btn != null)
 					layout_settled.emit()
 					return true
 				return from_node_btn == null
 
-	# 2. Mouse drag to pan
+	# 2. Mouse drag to pan (show hand cursor ONLY while actively dragging!)
 	if event is InputEventMouseMotion and _dragging:
 		var delta := local_pos - _drag_last_pos
 		_drag_last_pos = local_pos
@@ -341,7 +276,7 @@ func _handle_pan_zoom_input(event: InputEvent, local_pos: Vector2, from_node_btn
 			_drag_moved = true
 			if from_node_btn != null:
 				_suppress_node_click = true
-			mouse_default_cursor_shape = Control.CURSOR_DRAG
+			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		if _drag_moved:
 			pan_by(delta)
 			return true
@@ -442,7 +377,7 @@ func _style_map_node(btn: Button, ntype: int, is_avail: bool, is_visited: bool, 
 	btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 	btn.mouse_filter = Control.MOUSE_FILTER_STOP if is_avail else Control.MOUSE_FILTER_PASS
-	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if is_avail else Control.CURSOR_MOVE
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if is_avail else Control.CURSOR_ARROW
 	btn.add_theme_font_override("font", Hades.HEADING_FONT)
 	var is_boss := ntype == SpireMap.NodeType.BOSS
 	btn.add_theme_font_size_override("font_size", 13 if is_boss else 11)
@@ -514,7 +449,6 @@ func _rebuild_nodes() -> void:
 
 
 func _on_view_resized() -> void:
-	_position_hud_controls()
 	if map_data.is_empty() or size.x <= 10.0:
 		return
 	if not _has_framed_map:
@@ -526,7 +460,6 @@ func _on_view_resized() -> void:
 
 
 func _rebuild_layout() -> void:
-	_position_hud_controls()
 	if map_data.is_empty() or size.x <= 10.0:
 		return
 	var floors := int(map_data.get("floors", 11))

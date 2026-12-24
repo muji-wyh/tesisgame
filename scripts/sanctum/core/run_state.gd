@@ -20,6 +20,10 @@ var rng := RandomNumberGenerator.new()
 
 # Run state
 var run_active: bool = false
+var is_trial_mode: bool = false
+var trial_total_damage: int = 0
+var trial_last_attack_damage: int = 0
+var trial_recent_hits: Array[int] = []
 var hero_id: String = "nyx_ranger"
 var ascension: int = 0
 var act_index: int = 1
@@ -82,6 +86,10 @@ func start_run(meta_store: MetaStore, chosen_hero_id: String = "", chosen_ascens
 	rng.seed = seed_value if seed_value != 0 else int(Time.get_ticks_usec())
 	var h := Catalog.hero_by_id(hero_id)
 	run_active = true
+	is_trial_mode = false
+	trial_total_damage = 0
+	trial_last_attack_damage = 0
+	trial_recent_hits.clear()
 	run_defeated = false
 	run_victorious = false
 	in_combat = false
@@ -122,6 +130,79 @@ func start_run(meta_store: MetaStore, chosen_hero_id: String = "", chosen_ascens
 	meta.save_state()
 
 	map_state = SpireMap.generate_act(1, rng.randi())
+
+
+func start_trial(meta_store: MetaStore, chosen_hero_id: String = "", seed_value: int = 0) -> void:
+	## Endless Sandbox Trial ("试炼"): single immortal training colossus with no HP bar,
+	## never attacks and cannot be defeated, tracking every attack's damage and cumulative total!
+	meta = meta_store
+	hero_id = chosen_hero_id if not chosen_hero_id.is_empty() else meta.selected_hero
+	ascension = 0
+	rng.seed = seed_value if seed_value != 0 else int(Time.get_ticks_usec())
+	var h := Catalog.hero_by_id(hero_id)
+	run_active = true
+	is_trial_mode = true
+	trial_total_damage = 0
+	trial_last_attack_damage = 0
+	trial_recent_hits.clear()
+	run_defeated = false
+	run_victorious = false
+	in_combat = true
+	combat_won = false
+	act_index = 1
+	floors_cleared = 0
+	newly_unlocked_milestones.clear()
+	pending_chest_evolutions = 0
+	map_state = {}
+	current_node_type = SpireMap.NodeType.COMBAT
+
+	var hp_bonus: int = meta.upgrade_level("hall_vitality") * 8
+	max_hp = int(h.hp) + hp_bonus
+	hp = max_hp
+	ward = (16 if has_relic("mirror_bulwark") else 0)
+	gold = 35 + meta.upgrade_level("runic_foundry") * 15
+	shards_earned_run = 0
+	xp = 0
+	level = 1
+	xp_next = _calc_xp_next(1)
+	pending_level_ups = 0
+
+	weapons = {str(h.starting_weapon): 1}
+	passives = {}
+	banished_ids = []
+	relics = [str(h.starting_relic)]
+	phoenix_used = false
+	best_combo_in_run = 0
+
+	active_skills.clear()
+	for sid_v in h.get("starting_skills", ["blood_cleave", "frost_bastion", "void_overdrive"]):
+		add_rune_skill(str(sid_v))
+	for s_i in range(active_skills.size()):
+		active_skills[s_i]["charge"] = mini(int(active_skills[s_i].max_charge), 2)
+
+	var astrolabe: int = meta.upgrade_level("fate_astrolabe")
+	rerolls_left = 1 + astrolabe + (2 if has_relic("chronos_dice") else 0)
+	banishes_left = 1 + astrolabe
+
+	enemies.clear()
+	reserve_waves.clear()
+	battle_wave_index = 1
+	battle_wave_total = 1
+	target_enemy_idx = 0
+	frenzy_gauge = 35.0 if has_relic("frenzy_core") else 0.0
+	frenzy_turns_left = 0
+	heat_level = 0
+	total_matches_in_battle = 0
+	first_crimson_triggered = false
+	first_gold_triggered = false
+	last_victory_loot.clear()
+
+	board.double_prism_relic = has_relic("alchemist_prism")
+	board.setup(rng.randi(), h.gem_weights, 2 if has_relic("altar_sigil") else 0)
+	if has_relic("void_heart"):
+		board.last_matched_color = rng.randi_range(0, Board.COLOR_COUNT - 1)
+	_spawn_enemy("trial_dummy", 1.0, 0)
+	_apply_battle_start_relics()
 
 
 func has_relic(id: String) -> bool:
@@ -336,6 +417,18 @@ func cast_active_skill(idx: int) -> Dictionary:
 		else:
 			_finish_combat_victory(announcements)
 
+	if is_trial_mode and not hit_events.is_empty():
+		var sk_dmg := 0
+		for h_ev: Dictionary in hit_events:
+			var a := int(h_ev.get("amount", 0))
+			if a > 0:
+				sk_dmg += a
+		if sk_dmg > 0:
+			trial_last_attack_damage = sk_dmg
+			trial_recent_hits.append(sk_dmg)
+			if trial_recent_hits.size() > 6:
+				trial_recent_hits.pop_front()
+
 	var rep := _build_swap_report({"totems_triggered": []}, hit_events, announcements, entered_frenzy, [], boss_phase2_uid, boss_phase2_ward_after, wave_spawned, pre_enemies, pre_hero_hp, pre_hero_ward, hp, ward, enemies_stunned, 0, [])
 	rep["skill_cast_id"] = str(sk.id)
 	rep["board_changed"] = board_changed
@@ -548,6 +641,7 @@ func _spawn_enemy(def_id: String, hp_mult: float, step_offset: int = 0) -> void:
 		"portrait": str(def.portrait),
 		"tint": def.get("tint", Color.WHITE),
 		"tier": str(def.tier),
+		"immortal": bool(def.get("immortal", false)),
 		"trait": str(def.get("trait", "")),
 		"trait_name": str(def.get("trait_name", "")),
 		"trait_desc": str(def.get("trait_desc", "")),
@@ -642,6 +736,7 @@ func _deal_damage_to_enemy(enemy: Dictionary, raw_amount: int, hit_events: Array
 		dmg *= 1.35
 	if bool(enemy.get("stunned", false)):
 		dmg *= 1.25 # Broken/Stunned foes take +25% punish damage!
+	var is_immortal := bool(enemy.get("immortal", false))
 	var final_dmg := maxi(1, int(round(dmg)))
 	var prev_hp := int(enemy.hp)
 	var prev_ward := int(enemy.ward)
@@ -649,10 +744,15 @@ func _deal_damage_to_enemy(enemy: Dictionary, raw_amount: int, hit_events: Array
 	enemy.ward = prev_ward - absorbed
 	var ward_broken := prev_ward > 0 and int(enemy.ward) == 0
 	var hp_dmg := final_dmg - absorbed
-	enemy.hp = maxi(0, prev_hp - hp_dmg)
+	if is_immortal:
+		# Trial dummy can never be defeated: keep HP intact and record every hit's damage!
+		enemy.hp = int(enemy.max_hp)
+		trial_total_damage += final_dmg
+	else:
+		enemy.hp = maxi(0, prev_hp - hp_dmg)
 	# Interruptible Charge Break-Stun check!
 	var charge_broken := false
-	if int(enemy.hp) > 0 and bool(enemy.get("charging", false)):
+	if not is_immortal and int(enemy.hp) > 0 and bool(enemy.get("charging", false)):
 		var brk_dmg := final_dmg + (20 if (has_relic("obsidian_fang") and pierce_shell) else 0)
 		var brk_left := maxi(0, int(enemy.get("charge_break_left", 0)) - brk_dmg)
 		enemy["charge_break_left"] = brk_left
@@ -670,8 +770,8 @@ func _deal_damage_to_enemy(enemy: Dictionary, raw_amount: int, hit_events: Array
 			board.spawn_special_gems(Board.Special.BOMB, 1)
 	if is_crit_hit and passive_level("crit_oculus") > 0:
 		_charge_all_skills(1)
-	# Reaper Scythe execute
-	if int(enemy.hp) > 0 and has_relic("reaper_scythe") and str(enemy.tier) != "boss":
+	# Reaper Scythe execute (never executes immortal trial dummy!)
+	if not is_immortal and int(enemy.hp) > 0 and has_relic("reaper_scythe") and str(enemy.tier) != "boss":
 		if float(enemy.hp) / float(enemy.max_hp) <= 0.20:
 			hp_dmg += int(enemy.hp)
 			enemy.hp = 0
@@ -679,14 +779,14 @@ func _deal_damage_to_enemy(enemy: Dictionary, raw_amount: int, hit_events: Array
 			_charge_all_skills(2)
 	hit_events.append({
 		"enemy_uid": int(enemy.uid), "amount": final_dmg, "crit": is_crit_hit,
-		"source": source, "color": color, "killed": int(enemy.hp) <= 0,
+		"source": source, "color": color, "killed": (not is_immortal) and int(enemy.hp) <= 0,
 		"ward_absorbed": absorbed, "ward_broken": ward_broken, "charge_broken": charge_broken,
 		"hp_dmg": hp_dmg,
 		"hp_before": prev_hp, "hp_after": int(enemy.hp),
 		"ward_before": prev_ward, "ward_after": int(enemy.ward),
 		"charge_break_after": int(enemy.get("charge_break_left", 0))
 	})
-	if int(enemy.hp) <= 0:
+	if not is_immortal and int(enemy.hp) <= 0:
 		_on_enemy_killed(enemy, hit_events)
 	return final_dmg
 
@@ -1063,6 +1163,8 @@ func resolve_match_payload(swap_res: Dictionary, advance_enemy_step: bool = true
 			frenzy_turns_left = maxi(0, frenzy_turns_left - 1)
 		elif not entered_frenzy and not run_defeated:
 			for foe: Dictionary in living_enemies():
+				if bool(foe.get("immortal", false)):
+					continue
 				foe.steps_left = int(foe.steps_left) - 1
 				if int(foe.steps_left) <= 0:
 					if bool(foe.get("stunned", false)):
@@ -1091,6 +1193,18 @@ func resolve_match_payload(swap_res: Dictionary, advance_enemy_step: bool = true
 			wave_spawned = true
 		else:
 			_finish_combat_victory(announcements)
+
+	if is_trial_mode and not hit_events.is_empty():
+		var wave_dmg := 0
+		for h_ev: Dictionary in hit_events:
+			var a := int(h_ev.get("amount", 0))
+			if a > 0:
+				wave_dmg += a
+		if wave_dmg > 0:
+			trial_last_attack_damage = wave_dmg
+			trial_recent_hits.append(wave_dmg)
+			if trial_recent_hits.size() > 6:
+				trial_recent_hits.pop_front()
 
 	var final_rep := _build_swap_report(swap_res, hit_events, announcements, entered_frenzy, enemy_actions, boss_phase2_uid, boss_phase2_ward_after, wave_spawned, pre_enemies, pre_hero_hp, pre_hero_ward, hero_hp_before_enemy, hero_ward_before_enemy, enemies_stunned, doom_exploded, doom_exploded_positions)
 	final_rep["board_changed"] = board_mutated

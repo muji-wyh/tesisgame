@@ -202,6 +202,24 @@ func _test_run_combat_evolution_meta() -> void:
 		"beam_row obliterates the threatened row, strikes Hero, and clears threatened_row")
 	check(Catalog.EVENTS.size() >= 10, "Oracle event library expanded to >= 10 distinct dark-fantasy dilemmas")
 
+	# Verify Sandbox Trial Mode ("试炼"): single immortal enemy with no HP bar that cannot be killed,
+	# accumulates total damage & individual attack hit log cleanly without advancing enemy attacks!
+	var trial_run := RunState.new()
+	trial_run.start_trial(meta2, "nyx_ranger", 9999)
+	check(trial_run.is_trial_mode and trial_run.in_combat and trial_run.enemies.size() == 1,
+		"Trial mode starts combat immediately with 1 immortal trial colossus")
+	var dummy: Dictionary = trial_run.enemies[0]
+	check(bool(dummy.get("immortal", false)), "Trial enemy carries immortal flag")
+	var t_hits: Array = []
+	var dealt_1 := trial_run._deal_damage_to_enemy(dummy, 9999999, t_hits, "极限试炼斩", Color("#d9382e"), false, true)
+	check(dealt_1 >= 9999999 and int(dummy.hp) == int(dummy.max_hp) and not bool(t_hits[0].killed) and trial_run.trial_total_damage == dealt_1,
+		"Immortal trial enemy cannot be defeated even by massive damage and records cumulative total damage")
+	var thint := trial_run.board.find_hint_move()
+	if thint.size() == 2:
+		var trep := trial_run.perform_swap(thint[0], thint[1])
+		check(bool(trep.valid) and not trial_run.combat_won and not trial_run.run_defeated and trep.get("enemy_actions", []).is_empty(),
+			"Trial mode swap resolves cleanly with zero enemy retaliation and never terminates combat")
+
 	# Verify Act Boss spawns with guard + triggers Phase 2 Ward & Summon at <= 50% HP
 	var boss_run := RunState.new()
 	boss_run.start_run(meta2, "nyx_ranger", 0, 6262)
@@ -268,6 +286,27 @@ func _test_live_scene() -> void:
 		app._close_drawer()
 		await process_frame
 		check(not app._drawer_root.visible and app._active_drawer == "", "Hub drawer '%s' collapses cleanly" % dname)
+	# Verify StartTrialButton visible on Sanctum Hub and launches Trial Mode cleanly!
+	var trial_btn := app.find_child("StartTrialButton", true, false) as Button
+	check(trial_btn != null and trial_btn.is_visible_in_tree(), "StartTrialButton ('试炼') visible on Sanctum Hub")
+	if trial_btn != null:
+		trial_btn.pressed.emit()
+		await process_frame
+		await process_frame
+		check(app.current_screen == "combat" and app.run.is_trial_mode and app.run.enemies.size() == 1 and bool(app.run.enemies[0].get("immortal", false)),
+			"Clicking '试炼' enters Trial combat directly with immortal enemy")
+		# Trigger a simulated hit onto the trial enemy and verify ArenaView records hit log & total damage
+		app._arena_view._trigger_hit_impact({
+			"enemy_uid": int(app.run.enemies[0].uid), "amount": 42, "crit": false, "killed": false,
+			"ward_broken": false, "ward_absorbed": 0, "hp_dmg": 42,
+			"hp_before": 999999, "hp_after": 999999, "ward_before": 0, "ward_after": 0,
+			"color": Color("#d9382e"), "source": "赤焰"
+		}, 0)
+		check(app._arena_view._vis_trial_total_dmg == 42 and app._arena_view._vis_trial_hit_log.size() == 1,
+			"ArenaView records each attack hit & cumulative total damage beneath Trial enemy")
+		app._show_screen("hub")
+		await process_frame
+
 	# Trigger run launch -> Map -> Floor 0 Combat
 	var start_btn := app.find_child("StartRunButton", true, false) as Button
 	check(start_btn != null and start_btn.is_visible_in_tree(), "StartRunButton visible on Sanctum Hub")
@@ -276,7 +315,10 @@ func _test_live_scene() -> void:
 		await process_frame
 		await process_frame
 		check(app.current_screen == "map", "StartRunButton transitions directly to Act I Branching Map")
-		# Verify Spire Map scroll-wheel zoom (in/out around cursor) & left-drag pan (without accidental node clicks)!
+		check(app._map_view.mouse_default_cursor_shape == Control.CURSOR_ARROW, "Map uses standard default arrow cursor at rest (no crosshair/move cursor)")
+		check(app._map_view.find_child("MapZoomDock", true, false) == null and app._map_view.find_child("MapHintPill", true, false) == null,
+			"Map cleanly omits zoom-level and pan/zoom hint overlays")
+		# Verify Spire Map scroll-wheel zoom (in/out around cursor) & left-drag pan (hand cursor only while dragging)!
 		var z_init: float = app._map_view.get_zoom()
 		var p_init: Vector2 = app._map_view.get_pan()
 		var wheel_in := InputEventMouseButton.new()
@@ -303,11 +345,13 @@ func _test_live_scene() -> void:
 		var d_move := InputEventMouseMotion.new()
 		d_move.position = Vector2(260, 290)
 		app._map_view._gui_input(d_move)
+		check(app._map_view.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND, "Map switches to hand cursor while actively dragging")
 		var d_up := InputEventMouseButton.new()
 		d_up.button_index = MOUSE_BUTTON_LEFT
 		d_up.pressed = false
 		d_up.position = Vector2(260, 290)
 		app._map_view._gui_input(d_up)
+		check(app._map_view.mouse_default_cursor_shape == Control.CURSOR_ARROW, "Map restores default arrow cursor when drag ends")
 		check((app._map_view.get_pan() - p_before_drag).length() > 15.0, "Dragging map pans parchment view smoothly")
 		app._map_view.reset_view()
 		check(absf(app._map_view.get_zoom() - z_init) < 0.02 and (app._map_view.get_pan() - p_init).length() < 2.0,
@@ -321,11 +365,39 @@ func _test_live_scene() -> void:
 		await process_frame
 		await process_frame
 		check(app.current_screen == "combat" and app.run.in_combat, "Selecting a map node transitions into Match-3 + StS2 Combat")
+		# Verify Full-Screen Dungeon Backdrop spans the entire combat viewport (zero top-half-only cutoff!)
+		var cbg: TextureRect = app._combat_bg_art
+		check(cbg != null and cbg.visible and cbg.size.y >= app.size.y - 2.0 and cbg.size.x >= app.size.x - 2.0,
+			"Combat dungeon scene backdrop fills 100%% of full viewport (%s vs %s)" % [cbg.size, app.size])
+		# Verify StS2 Shoulder Formation & Ground-Line Alignment (Hero on left shoulder, Enemy squad on right shoulder!)
+		var av: Control = app._arena_view
+		var bv: Control = app._board_view
+		bv._compute_layout()
+		av.set_board_rect(bv._grid_rect)
+		var hero_ax: float = av._hero_anchor().x
+		var e2_0: float = av._enemy_anchor_by_index(0, 2).x
+		var e2_1: float = av._enemy_anchor_by_index(1, 2).x
+		check(hero_ax < av.size.x * 0.44, "Left team Hero anchors cleanly on left shoulder (x=%.1f / %.1f)" % [hero_ax, av.size.x])
+		check(e2_0 >= av.size.x * 0.50 and (e2_1 - e2_0) < (e2_0 - hero_ax),
+			"Right team 2-enemy squad clusters tighter together (gap=%.1f) than duel span from Hero (span=%.1f)" % [e2_1 - e2_0, e2_0 - hero_ax])
+		var e3_0: float = av._enemy_anchor_by_index(0, 3).x
+		var e3_1: float = av._enemy_anchor_by_index(1, 3).x
+		var e3_2: float = av._enemy_anchor_by_index(2, 3).x
+		check(e3_0 >= av.size.x * 0.48 and (e3_1 - e3_0) >= 68.0 and (e3_2 - e3_1) >= 68.0 and e3_2 <= av.size.x - 44.0,
+			"Right team 3-enemy squad clusters on right shoulder with clean non-overlapping spacing")
 		app._open_drawer("build")
 		await process_frame
 		check(app._drawer_root.visible and not app._board_view.input_enabled, "Combat Build drawer pauses board input while open")
 		app._close_drawer()
 		check(not app._drawer_root.visible and app._board_view.input_enabled, "Closing Combat Build drawer resumes board input")
+		# Verify opening-only Hint rule: shows once at 3.0s if untouched, never re-shows after any gem interaction!
+		app._board_view.reset_run_hint_state()
+		for _hf in range(28):
+			app._board_view._process(0.10) # 2.8s -> still before 3.0s threshold
+		check(app._board_view._hint_pair.is_empty(), "Opening hint does not appear before 3.0s")
+		for _hf in range(4):
+			app._board_view._process(0.10) # 3.2s -> shows once!
+		check(app._board_view._hint_pair.size() == 2 and app._board_view._run_hint_shown, "Opening hint appears cleanly after 3.0s of untouched board")
 		var hint: Array[Vector2i] = app.run.board.find_hint_move()
 		if hint.size() == 2:
 			# Test box-edge crossing input rule: moving INSIDE the token's cell box must NOT trigger swap,
@@ -384,6 +456,11 @@ func _test_live_scene() -> void:
 				if not app._board_view.is_animating():
 					break
 			check(not app._board_view.is_animating(), "Board concurrent pipeline settles cleanly back to IDLE")
+			# After player has interacted with a gem, waiting 5+ seconds MUST NEVER auto-show hint again in this run!
+			for _hf2 in range(55):
+				app._board_view._process(0.10)
+			check(app._board_view._hint_pair.is_empty() and app._board_view._run_has_gem_interaction,
+				"Once player operates any gem in the run, hint never auto-triggers again")
 			# Also verify arena impact feel (spring recoil, hitstop, slashes, stars, rings, stage dip) all return cleanly to rest!
 			for _f in range(90):
 				app._arena_view._process(0.016)
@@ -599,19 +676,44 @@ func _test_live_scene() -> void:
 				if not app._board_view.is_animating():
 					break
 			check(not app._board_view.is_animating(), "Board returns cleanly to IDLE after concurrent matches")
-		# Test live Active Rune Skill Button click & Aged-Parchment Tooltip display!
+		# Test live Active Rune Skill cast & Aged-Parchment Tooltip display (middle strip cleanly removed)!
 		if app.run.in_combat and not app._modal_root.visible:
+			check(app._combat_root.find_child("RuneSkillBtn_0", true, false) == null,
+				"Middle XP/Totem/Frenzy & Skill bars are cleanly removed from Combat UI")
 			app.run.active_skills[0]["charge"] = int(app.run.active_skills[0].max_charge)
 			app._refresh_combat_ui()
-			var sk_btn: Button = app._skill_btns[0]
-			check(sk_btn != null and not sk_btn.disabled, "Ready Active Rune Skill card button unlocks in live UI")
-			app._show_tooltip("测试提示", "圣痕牌说明", Vector2(200, 200))
-			check(app._tooltip_panel.visible, "Aged-parchment tooltip renders on hover request")
+			app._show_tooltip("吞石回血", "下一行动：吞石回血（2 步后）\n释放「吞石」时会吃掉棋盘数量最多的同色宝石并回复生命——先消光它想吃的颜色！", Vector2(200, 200))
+			await process_frame
+			check(app._tooltip_panel.visible and app._tooltip_panel.size.x <= 230.0 and app._tooltip_panel.size.y <= 150.0,
+				"Aged-parchment tooltip stays compact & tight to wrapped text (size=%s)" % app._tooltip_panel.size)
 			app._hide_tooltip()
 			check(not app._tooltip_panel.visible, "Aged-parchment tooltip hides cleanly on mouse exit")
-			sk_btn.pressed.emit()
+			app._on_skill_card_pressed(0)
 			await process_frame
-			check(int(app.run.active_skills[0].charge) == 0, "Clicking live Active Rune Skill card casts and resets its charge")
+			check(int(app.run.active_skills[0].charge) == 0, "Triggering Active Rune Skill casts and resets its charge")
+			# Test StS2-style Floating Card Draft Overlay (hover spring scale + lift + synergy callout + direct click!)
+			app.run.pending_level_ups = 1
+			app._open_draft_modal()
+			await process_frame
+			var dov: Control = app._draft_overlay
+			check(dov != null and dov.visible and dov._card_nodes.size() == 3,
+				"Level-up Draft opens StS2-style floating 3-card overlay without boxed popup")
+			dov._set_hovered(1)
+			for _df in range(28):
+				dov._process(0.016)
+			var mid_card: Control = dov._card_nodes[1]
+			var side_card: Control = dov._card_nodes[0]
+			check(mid_card.scale.x >= 1.20 and mid_card.position.y < dov._card_base_pos[1].y - 8.0 and side_card.scale.x <= 0.96,
+				"Hovering a draft card zooms boldly (~1.24x: %.2f), elevates, and recedes sibling cards (%.2f)" % [mid_card.scale.x, side_card.scale.x])
+			check(dov._syn_panel.visible, "Hovering a draft card surfaces floating Synergy/Evolution callout")
+			var pick_click := InputEventMouseButton.new()
+			pick_click.button_index = MOUSE_BUTTON_LEFT
+			pick_click.pressed = true
+			pick_click.position = Vector2(40, 40)
+			dov._on_card_gui_input(pick_click, 1)
+			await process_frame
+			check(not dov.visible and app.run.pending_level_ups == 0, "Clicking a floating draft card directly applies upgrade and closes overlay")
+
 			# Test Retreat Confirmation Modal guardrail (Nielsen H5) + Esc dismissal!
 			app._open_retreat_confirm_modal()
 			await process_frame
