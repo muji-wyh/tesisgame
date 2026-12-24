@@ -62,6 +62,11 @@ var _fade_tween: Tween
 var _tooltip_panel: PanelContainer
 var _tooltip_title_lbl: Label
 var _tooltip_body_lbl: Label
+var _toast_panel: PanelContainer
+var _toast_icon_rect: TextureRect
+var _toast_lbl: Label
+var _toast_tween: Tween
+var _toast_text: String = ""
 
 # Hub widgets (Distilled hero spotlight + on-demand drawers!)
 var _hub_shards_lbl: Label
@@ -145,6 +150,7 @@ func _ready() -> void:
 	_build_modal_ui()
 	_build_draft_overlay_ui()
 	_build_tooltip_ui()
+	_build_toast_ui()
 	_build_fade_overlay()
 	_board_view.reduced_motion = reduced_motion
 	_arena_view.reduced_motion = reduced_motion
@@ -202,14 +208,29 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if _modal_root != null and _modal_root.visible:
-			var cancel_btn := _modal_vbox.find_child("RetreatCancelBtn", true, false) as Button
-			if cancel_btn != null:
-				cancel_btn.pressed.emit()
-				get_viewport().set_input_as_handled()
-				return
 			var leave_btn := _modal_vbox.find_child("ShopLeaveBtn", true, false) as Button
 			if leave_btn != null:
 				leave_btn.pressed.emit()
+				get_viewport().set_input_as_handled()
+				return
+			var cont_btn := _modal_vbox.find_child("VictoryMapBtn", true, false) as Button
+			if cont_btn != null:
+				cont_btn.pressed.emit()
+				get_viewport().set_input_as_handled()
+				return
+			var chest_btn := _modal_vbox.find_child("ChestContinueBtn", true, false) as Button
+			if chest_btn != null:
+				chest_btn.pressed.emit()
+				get_viewport().set_input_as_handled()
+				return
+			var treas_btn := _modal_vbox.find_child("TreasureContinueBtn", true, false) as Button
+			if treas_btn != null:
+				treas_btn.pressed.emit()
+				get_viewport().set_input_as_handled()
+				return
+			var cancel_btn := _modal_vbox.find_child("RetreatCancelBtn", true, false) as Button
+			if cancel_btn != null:
+				cancel_btn.pressed.emit()
 				get_viewport().set_input_as_handled()
 				return
 		if _tooltip_panel != null and _tooltip_panel.visible:
@@ -222,9 +243,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			_toggle_sound()
 			get_viewport().set_input_as_handled()
 			return
-		if _modal_root != null and _modal_root.visible:
-			return
 		if _draft_overlay != null and _draft_overlay.visible:
+			if kev.keycode == KEY_1 or kev.keycode == KEY_KP_1:
+				if _active_draft_choices.size() >= 1:
+					_on_draft_choice_picked(_active_draft_choices[0])
+					get_viewport().set_input_as_handled()
+			elif kev.keycode == KEY_2 or kev.keycode == KEY_KP_2:
+				if _active_draft_choices.size() >= 2:
+					_on_draft_choice_picked(_active_draft_choices[1])
+					get_viewport().set_input_as_handled()
+			elif kev.keycode == KEY_3 or kev.keycode == KEY_KP_3:
+				if _active_draft_choices.size() >= 3:
+					_on_draft_choice_picked(_active_draft_choices[2])
+					get_viewport().set_input_as_handled()
+			return
+		if _modal_root != null and _modal_root.visible:
 			return
 		if _drawer_root != null and _drawer_root.visible:
 			return
@@ -310,6 +343,8 @@ func _publish_state() -> void:
 		"drawer_open": _active_drawer,
 		"modal_open": _modal_root.visible or (_draft_overlay != null and _draft_overlay.visible),
 		"draft_open": _draft_overlay != null and _draft_overlay.visible,
+		"toast_visible": _toast_panel.visible if _toast_panel != null else false,
+		"toast_text": _toast_text if (_toast_panel != null and _toast_panel.visible) else "",
 		"draft_card_rects": _draft_overlay.get_card_global_rects() if (_draft_overlay != null and _draft_overlay.visible) else [],
 		"tooltip_visible": _tooltip_panel.visible if _tooltip_panel != null else false,
 		"animating": _board_view.is_animating() if _board_view != null else false,
@@ -370,6 +405,7 @@ func _show_screen(screen_name: String) -> void:
 	_hub_root.visible = screen_name == "hub"
 	_map_root.visible = screen_name == "map"
 	_combat_root.visible = screen_name == "combat"
+	_sync_overlay_input_trap()
 	if audio != null:
 		if screen_name == "combat":
 			audio.set_bgm_mode("boss" if run.current_node_type == SpireMap.NodeType.BOSS else "combat")
@@ -479,6 +515,121 @@ func _position_tooltip(tw: float, anchor_global: Vector2) -> void:
 func _hide_tooltip() -> void:
 	if _tooltip_panel != null and _tooltip_panel.visible:
 		_tooltip_panel.hide()
+		_publish_state()
+
+
+func _build_toast_ui() -> void:
+	## Non-blocking antique-brass feedback banner for instant-resolved actions (Shrine, Event, Treasure, Auto-Loot).
+	## Eliminates forced "继续 / 返回地图" confirmation clicks while keeping every reward crystal clear!
+	_toast_panel = PanelContainer.new()
+	_toast_panel.name = "SanctumToast"
+	_toast_panel.z_index = 85
+	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_toast_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#1e1813", 0.96)
+	sb.border_color = Color("#d8a852", 0.92)
+	sb.set_border_width_all(2)
+	sb.border_width_bottom = 3
+	sb.set_corner_radius_all(6)
+	sb.shadow_color = Color("#050403", 0.70)
+	sb.shadow_size = 10
+	sb.shadow_offset = Vector2(0, 4)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 16
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	_toast_panel.add_theme_stylebox_override("panel", sb)
+	_toast_panel.hide()
+	add_child(_toast_panel)
+
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 8)
+	_toast_panel.add_child(row)
+
+	_toast_icon_rect = TextureRect.new()
+	_toast_icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast_icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_toast_icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_toast_icon_rect.custom_minimum_size = Vector2(18, 18)
+	_toast_icon_rect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_toast_icon_rect)
+
+	_toast_lbl = Hades.make_label("", 13, Hades.INK_IVORY, false)
+	_toast_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	row.add_child(_toast_lbl)
+
+
+func _show_toast(message: String, icon_tex: Texture2D = ICON_STAR, accent: Color = Hades.GOLD, duration: float = 2.8) -> void:
+	if _toast_panel == null or message.is_empty():
+		return
+	_toast_text = message
+	var sb := _toast_panel.get_theme_stylebox("panel") as StyleBoxFlat
+	if sb != null:
+		sb.border_color = Color(accent.r, accent.g, accent.b, 0.92)
+	if _toast_icon_rect != null:
+		_toast_icon_rect.texture = icon_tex
+		_toast_icon_rect.visible = icon_tex != null
+	var max_w := clampf(size.x - 36.0, 220.0, 520.0)
+	var text_w := maxf(140.0, max_w - (58.0 if icon_tex != null else 32.0))
+	_toast_lbl.custom_minimum_size = Vector2(0.0, 0.0)
+	_toast_lbl.add_theme_color_override("font_color", Hades.INK_IVORY)
+	_toast_lbl.text = message
+	var natural_w := Hades.BODY_FONT.get_string_size(message, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+	var lbl_w := minf(text_w, ceilf(natural_w) + 8.0)
+	_toast_lbl.custom_minimum_size = Vector2(lbl_w, 0.0)
+	_toast_lbl.size = Vector2(lbl_w, 0.0)
+	var box_w := minf(max_w, lbl_w + (58.0 if icon_tex != null else 34.0))
+	_toast_panel.custom_minimum_size = Vector2(box_w, 0.0)
+	_toast_panel.size = Vector2(box_w, 0.0)
+	_toast_panel.show()
+	var target_y := _toast_target_y()
+	_position_toast(box_w, true)
+	_position_toast.call_deferred(box_w, false)
+	if _toast_tween != null and _toast_tween.is_valid():
+		_toast_tween.kill()
+	if not is_inside_tree():
+		_toast_panel.position.y = target_y
+		_toast_panel.modulate.a = 1.0
+		_publish_state()
+		return
+	if reduced_motion:
+		_toast_panel.position.y = target_y
+		_toast_panel.modulate.a = 1.0
+		_toast_tween = create_tween()
+		_toast_tween.tween_interval(duration)
+		_toast_tween.tween_callback(_hide_toast)
+	else:
+		_toast_panel.position.y = target_y - 10.0
+		_toast_panel.modulate.a = 0.0
+		_toast_tween = create_tween()
+		_toast_tween.tween_property(_toast_panel, "modulate:a", 1.0, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		_toast_tween.parallel().tween_property(_toast_panel, "position:y", target_y, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_toast_tween.tween_interval(duration)
+		_toast_tween.tween_property(_toast_panel, "modulate:a", 0.0, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		_toast_tween.tween_callback(_hide_toast)
+	_publish_state()
+
+
+func _toast_target_y() -> float:
+	return 56.0 if current_screen != "hub" else 62.0
+
+
+func _position_toast(box_w: float, reset_y: bool = true) -> void:
+	if _toast_panel == null or not _toast_panel.visible:
+		return
+	var min_h := clampf(_toast_panel.get_combined_minimum_size().y, 34.0, 120.0)
+	_toast_panel.size = Vector2(box_w, min_h)
+	var py := _toast_target_y() if reset_y else _toast_panel.position.y
+	_toast_panel.position = Vector2(maxf(12.0, (size.x - box_w) * 0.5), py)
+
+
+func _hide_toast() -> void:
+	_toast_text = ""
+	if _toast_panel != null and _toast_panel.visible:
+		_toast_panel.hide()
 		_publish_state()
 
 
@@ -791,8 +942,12 @@ func _build_map_ui() -> void:
 	back_btn.custom_minimum_size = Vector2(72, 36)
 	Hades.style_button(back_btn, Hades.BORDER_BRONZE, false, true)
 	back_btn.pressed.connect(func() -> void:
-		audio.play_click()
-		_open_retreat_confirm_modal())
+		audio.play_parchment()
+		if run.floors_cleared == 0:
+			# Zero progress to lose on floor 0 — return immediately with zero confirmation dialog!
+			_show_screen("hub")
+		else:
+			_open_retreat_confirm_modal())
 	hrow.add_child(back_btn)
 
 	var title_box := VBoxContainer.new()
@@ -881,7 +1036,7 @@ func _on_map_node_selected(node_id: String) -> void:
 			_open_shop_modal()
 		"treasure":
 			audio.play_chest()
-			_open_treasure_modal(res)
+			_present_treasure_rewards(res)
 
 
 # ==============================================================================
@@ -954,7 +1109,8 @@ func _build_combat_ui() -> void:
 	retreat_btn.add_theme_font_size_override("font_size", 12)
 	retreat_btn.pressed.connect(func() -> void:
 		audio.play_click()
-		if run.is_trial_mode:
+		if run.is_trial_mode or (run.floors_cleared <= 1 and run.total_matches_in_battle == 0):
+			# Trial mode or untouched first fight has zero progress at risk — return immediately!
 			_show_screen("hub")
 		else:
 			_open_retreat_confirm_modal())
@@ -1057,6 +1213,8 @@ func _on_resized() -> void:
 		_size_drawer_card()
 	if _modal_root != null and _modal_root.visible:
 		_size_modal_card(660.0 if is_landscape else 520.0)
+	if _toast_panel != null and _toast_panel.visible:
+		_position_toast(_toast_panel.size.x, true)
 
 
 func _refresh_combat_ui() -> void:
@@ -1207,20 +1365,65 @@ func _on_board_match_wave_resolved(wave_payload: Dictionary, is_player_swap: boo
 
 
 func _handle_combat_victory_flow() -> void:
-	if run.pending_chest_evolutions > 0:
+	## Streamlined post-combat flow:
+	## - Only pop an Evolution modal when a Mythic Super-Weapon actually awakens; otherwise fold Elite/Boss chest
+	##   rewards straight into the victory flow without chaining an extra "秘宝宝箱 -> 继续" dialog!
+	## - Auto-collect guaranteed Gold, Shards & Relics immediately (no tedious "拾取/装备 -> 返回地图" double-click!).
+	## - Only open a modal when there is a REAL player choice (e.g. inscribing a new Active Rune Skill card).
+	var bonus_notes: Array[String] = []
+	var loot: Dictionary = run.last_victory_loot
+	var room_gold := int(loot.get("gold", 0))
+	var room_shards := int(loot.get("shards", 0))
+	var chest_gold_sum := 0
+	while run.pending_chest_evolutions > 0:
 		var chest := run.open_victory_chest()
-		if not chest.evolution.is_empty():
+		var evo_dict: Dictionary = chest.get("evolution", {})
+		var relic_dict: Dictionary = chest.get("relic", {})
+		if not evo_dict.is_empty():
 			audio.play_evolution()
-		else:
-			audio.play_chest()
-		_open_chest_modal(chest)
-		return
+			_open_chest_modal(chest)
+			return
+		audio.play_chest()
+		if not relic_dict.is_empty():
+			bonus_notes.append("获得遗物「%s」" % str(relic_dict.name))
+		chest_gold_sum += int(chest.get("gold", 0))
+	var total_gold := room_gold + chest_gold_sum
 	if run.run_victorious:
 		audio.play_victory()
 		_open_run_end_modal(true)
 		return
-	audio.play_milestone()
-	_open_victory_banner_modal()
+	loot["claimed_gold"] = true
+	var loot_relic: Dictionary = loot.get("relic", {})
+	if not loot_relic.is_empty() and not bool(loot.get("claimed_relic", false)):
+		run.add_relic(str(loot_relic.id))
+		loot["claimed_relic"] = true
+		bonus_notes.append("获得遗物「%s」" % str(loot_relic.name))
+	var loot_skill: Dictionary = loot.get("skill_offer", {})
+	# Only pause for a modal when there's a meaningful optional decision (new skill card offer).
+	if not loot_skill.is_empty() and not bool(loot.get("claimed_skill", false)):
+		audio.play_milestone()
+		if chest_gold_sum > 0:
+			bonus_notes.append("宝箱 +%d 金币" % chest_gold_sum)
+		_open_victory_banner_modal(bonus_notes)
+		return
+	# Zero decision needed -> auto-claim everything, celebrate with audio + non-blocking toast, and glide back to Map!
+	audio.play_coin()
+	var summary_parts: Array[String] = ["肃清此室"]
+	if total_gold > 0:
+		summary_parts.append("+%d 金币" % total_gold)
+	if room_shards > 0:
+		summary_parts.append("+%d 碎片" % room_shards)
+	for note: String in bonus_notes:
+		summary_parts.append(note)
+	var adv := run.advance_after_victory()
+	if int(adv.get("new_act", 0)) > 0:
+		summary_parts.append("进入第 %d 章" % int(adv.new_act))
+	if str(adv.screen) == "victory":
+		audio.play_victory()
+		_open_run_end_modal(true)
+	else:
+		_show_screen("map")
+		_show_toast(" · ".join(summary_parts), ICON_CROWN, Hades.GOLD, 3.2)
 
 
 # ==============================================================================
@@ -1308,6 +1511,7 @@ func _open_drawer(kind: String) -> void:
 		_board_view.input_enabled = false
 	_render_drawer()
 	_drawer_root.show()
+	_sync_overlay_input_trap()
 	if not reduced_motion and is_inside_tree():
 		_drawer_card.modulate.a = 0.0
 		var dt := create_tween()
@@ -1326,6 +1530,7 @@ func _close_drawer(publish: bool = true) -> void:
 		return
 	_active_drawer = ""
 	_drawer_root.hide()
+	_sync_overlay_input_trap()
 	if _board_view != null and not _modal_root.visible and (_draft_overlay == null or not _draft_overlay.visible) and not _combat_finishing_lock:
 		_board_view.input_enabled = true
 	if publish:
@@ -1412,7 +1617,8 @@ func _populate_drawer_heroes() -> void:
 			act_btn.pressed.connect(func() -> void:
 				audio.play_click()
 				meta.select_hero(hid)
-				_refresh_hub())
+				_refresh_hub()
+				_close_drawer())
 		else:
 			act_btn.text = "%d" % int(h.unlock_cost)
 			act_btn.icon = ICON_SHARD
@@ -1424,7 +1630,9 @@ func _populate_drawer_heroes() -> void:
 				if meta.unlock_hero(hid):
 					audio.play_level_up()
 					meta.select_hero(hid)
-					_refresh_hub())
+					_refresh_hub()
+					_close_drawer()
+					_show_toast("已解锁并出战「%s」" % str(h.name), ICON_CROWN, Hades.GOLD, 2.4))
 		row.add_child(act_btn)
 
 
@@ -1624,10 +1832,40 @@ func _build_modal_ui() -> void:
 
 	var shade := ColorRect.new()
 	shade.color = Color("#0b0806", 0.80)
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed:
+			# Clicking outside dismissible modals closes immediately without hunting for a button!
+			var cancel_b := _modal_vbox.find_child("RetreatCancelBtn", true, false) as Button
+			if cancel_b != null:
+				cancel_b.pressed.emit()
+				shade.accept_event()
+				return
+			var shop_leave := _modal_vbox.find_child("ShopLeaveBtn", true, false) as Button
+			if shop_leave != null:
+				shop_leave.pressed.emit()
+				shade.accept_event()
+				return
+			var vic_btn := _modal_vbox.find_child("VictoryMapBtn", true, false) as Button
+			if vic_btn != null:
+				vic_btn.pressed.emit()
+				shade.accept_event()
+				return
+			var chest_btn := _modal_vbox.find_child("ChestContinueBtn", true, false) as Button
+			if chest_btn != null:
+				chest_btn.pressed.emit()
+				shade.accept_event()
+				return
+			var treas_btn := _modal_vbox.find_child("TreasureContinueBtn", true, false) as Button
+			if treas_btn != null:
+				treas_btn.pressed.emit()
+				shade.accept_event()
+				return)
 	_modal_root.add_child(shade)
 
 	var center := CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_modal_root.add_child(center)
 
@@ -1686,9 +1924,28 @@ func _on_draft_choice_picked(ch: Dictionary) -> void:
 		if _pending_after_modal == "combat_victory":
 			_pending_after_modal = ""
 			_handle_combat_victory_flow()
+		elif _pending_after_modal == "shop":
+			_pending_after_modal = ""
+			_open_shop_modal()
 		elif _pending_after_modal == "map":
 			_pending_after_modal = ""
 			_show_screen("map")
+
+
+func _set_screen_interactive(root_ctrl: Control, enabled: bool) -> void:
+	if root_ctrl == null:
+		return
+	root_ctrl.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED if enabled else Control.FOCUS_BEHAVIOR_DISABLED
+	root_ctrl.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED if enabled else Control.MOUSE_BEHAVIOR_DISABLED
+
+
+func _sync_overlay_input_trap() -> void:
+	## Game UI/UX focus-trap guardrail: when any Drawer, Modal, or Draft overlay is open,
+	## prevent keyboard/gamepad focus & mouse events from leaking into the active screen behind it!
+	var covered := (_drawer_root != null and _drawer_root.visible) or (_modal_root != null and _modal_root.visible) or (_draft_overlay != null and _draft_overlay.visible)
+	_set_screen_interactive(_hub_root, current_screen == "hub" and not covered)
+	_set_screen_interactive(_map_root, current_screen == "map" and not covered)
+	_set_screen_interactive(_combat_root, current_screen == "combat" and not covered)
 
 
 func _open_modal_shell(max_w: float = 540.0) -> void:
@@ -1701,6 +1958,7 @@ func _open_modal_shell(max_w: float = 540.0) -> void:
 	_size_modal_card(max_w)
 	_board_view.input_enabled = false
 	_modal_root.show()
+	_sync_overlay_input_trap()
 	if not reduced_motion and is_inside_tree():
 		_modal_card.modulate.a = 0.0
 		var mt := create_tween()
@@ -1715,6 +1973,7 @@ func _close_modal() -> void:
 	if _draft_overlay != null:
 		_draft_overlay.close_draft()
 	_board_view.input_enabled = true
+	_sync_overlay_input_trap()
 	_publish_state()
 
 
@@ -1747,6 +2006,7 @@ func _render_draft_modal() -> void:
 	_modal_root.hide()
 	_board_view.input_enabled = false
 	_draft_overlay.open_draft(run.level, _active_draft_choices, run.rerolls_left, run.banishes_left)
+	_sync_overlay_input_trap()
 	_publish_state()
 
 
@@ -1786,6 +2046,7 @@ func _open_chest_modal(chest: Dictionary) -> void:
 		_close_modal()
 		_handle_combat_victory_flow())
 	_modal_vbox.add_child(cont)
+	cont.grab_focus.call_deferred()
 
 
 func _make_modal_action_card(icon_tex: Texture2D, title: String, desc: String, btn_name: String, btn_text: String, accent: Color, primary: bool, disabled_state: bool, on_press: Callable) -> PanelContainer:
@@ -1837,10 +2098,11 @@ func _make_modal_action_card(icon_tex: Texture2D, title: String, desc: String, b
 
 
 func _open_retreat_confirm_modal() -> void:
-	## Error-prevention guardrail (Nielsen H5): prevents accidental mid-battle click on "圣殿" from abandoning run!
+	## Error-prevention guardrail (Nielsen H5): only shown when abandoning real mid-run progress!
 	_open_modal_shell(440.0)
-	_modal_vbox.add_child(_make_modal_header("暂离当前战斗？", ICON_SANCTUM, Hades.GOLD))
-	var note := Hades.make_label("返回圣殿将中止本次尖塔征途的当前战斗，已获得的星辰碎片会永久保留。", 13, Hades.INK_IVORY)
+	var is_combat := current_screen == "combat"
+	_modal_vbox.add_child(_make_modal_header("返回圣殿？" if not is_combat else "暂离当前战斗？", ICON_SANCTUM, Hades.GOLD))
+	var note := Hades.make_label("返回圣殿将中止本次尖塔征途，已获得的星辰碎片会永久保留。", 13, Hades.INK_IVORY)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_modal_vbox.add_child(note)
@@ -1850,7 +2112,7 @@ func _open_retreat_confirm_modal() -> void:
 
 	var stay := Button.new()
 	stay.name = "RetreatCancelBtn"
-	stay.text = "继续战斗"
+	stay.text = "继续战斗" if is_combat else "留在尖塔"
 	stay.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stay.custom_minimum_size = Vector2(0, 44)
 	Hades.style_button(stay, Hades.JADE, true)
@@ -1873,87 +2135,68 @@ func _open_retreat_confirm_modal() -> void:
 	stay.grab_focus.call_deferred()
 
 
-func _open_victory_banner_modal() -> void:
-	## Authentic Slay the Spire 2 Interactive Loot Tray (wrapped action cards — zero horizontal overflow at any viewport!)
-	_open_modal_shell(540.0)
-	_modal_vbox.add_child(_make_modal_header("肃清此室 · 战利品", ICON_CROWN, Hades.GOLD))
+func _finish_victory_return(toast_msg: String = "") -> void:
+	_close_modal()
+	var adv := run.advance_after_victory()
+	if str(adv.screen) == "victory":
+		audio.play_victory()
+		_open_run_end_modal(true)
+	else:
+		_show_screen("map")
+		if not toast_msg.is_empty():
+			_show_toast(toast_msg, ICON_CROWN, Hades.GOLD, 2.8)
+
+
+func _open_victory_banner_modal(extra_notes: Array[String] = []) -> void:
+	## Distilled Victory Skill Offer: Gold, Shards & Relics are auto-claimed (zero chore clicking!),
+	## so this modal appears ONLY when a new Active Rune Skill card is offered — one click to inscribe OR skip right back to Map!
+	_open_modal_shell(520.0)
+	_modal_vbox.add_child(_make_modal_header("肃清此室 · 领悟圣痕", ICON_CROWN, Hades.GOLD))
 	var loot: Dictionary = run.last_victory_loot
 	var room_gold := int(loot.get("gold", 0))
 	var room_shards := int(loot.get("shards", 0))
 
-	var stats := Hades.make_label("生命 %d/%d · 当前金币 %d · 本室 +%d 碎片" % [run.hp, run.max_hp, run.gold, room_shards], 12, Hades.INK_MUTED)
+	var reward_parts: Array[String] = []
+	if room_gold > 0:
+		reward_parts.append("已收 +%d 金币" % room_gold)
+	if room_shards > 0:
+		reward_parts.append("+%d 碎片" % room_shards)
+	for n: String in extra_notes:
+		reward_parts.append(n)
+	var stats := Hades.make_label(" · ".join(reward_parts), 12, Hades.GOLD)
+	stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_modal_vbox.add_child(stats)
 
-	# 1. Interactive Gold Pouch loot card
-	if room_gold > 0:
-		var g_claimed := bool(loot.get("claimed_gold", false))
-		_modal_vbox.add_child(_make_modal_action_card(
-			ICON_GOLD,
-			"战利品钱袋 · +%d 金币" % room_gold,
-			"用于冥河商贩购置遗物、圣痕牌与补给。",
-			"LootGoldBtn",
-			"已收入" if g_claimed else "拾取",
-			Hades.GOLD, true, g_claimed,
-			func() -> void:
-				audio.play_coin()
-				loot["claimed_gold"] = true
-				_open_victory_banner_modal()
-		))
-
-	# 2. Interactive Relic Medallion card (Elite / Boss!)
-	var loot_relic: Dictionary = loot.get("relic", {})
-	if not loot_relic.is_empty():
-		var r_claimed := bool(loot.get("claimed_relic", false))
-		_modal_vbox.add_child(_make_modal_action_card(
-			ICON_SANCTUM,
-			"圣殿遗物 · %s" % str(loot_relic.name),
-			str(loot_relic.desc),
-			"LootRelicBtn",
-			"已装备" if r_claimed else "装备",
-			Hades.VIOLET, true, r_claimed,
-			func() -> void:
-				audio.play_chest()
-				run.add_relic(str(loot_relic.id))
-				loot["claimed_relic"] = true
-				_open_victory_banner_modal()
-		))
-
-	# 3. Optional New Active Rune Skill Card Offer
 	var loot_skill: Dictionary = loot.get("skill_offer", {})
-	if not loot_skill.is_empty():
-		var s_claimed := bool(loot.get("claimed_skill", false))
+	if not loot_skill.is_empty() and not bool(loot.get("claimed_skill", false)):
 		_modal_vbox.add_child(_make_modal_action_card(
 			_skill_icon_cache.get(str(loot_skill.id), ICON_BOLT),
 			"圣痕技能牌 · %s" % str(loot_skill.name),
 			str(loot_skill.desc),
 			"LootSkillBtn",
-			"已铭刻" if s_claimed else "铭刻",
-			Color(loot_skill.get("color", Hades.CRIMSON)), true, s_claimed,
+			"铭刻",
+			Color(loot_skill.get("color", Hades.CRIMSON)), true, false,
 			func() -> void:
 				audio.play_skill_cast()
 				run.add_rune_skill(str(loot_skill.id))
 				loot["claimed_skill"] = true
-				_open_victory_banner_modal()
+				_finish_victory_return("已铭刻圣痕「%s」" % str(loot_skill.name))
 		))
 
 	var next_btn := Button.new()
 	next_btn.name = "VictoryMapBtn"
-	next_btn.text = "返回尖塔地图"
+	next_btn.text = "跳过，返回地图"
 	next_btn.icon = ICON_SWORD
 	next_btn.expand_icon = true
 	next_btn.add_theme_constant_override("icon_max_width", 18)
-	next_btn.custom_minimum_size = Vector2(0, 44)
-	Hades.style_button(next_btn, Hades.JADE, true)
+	next_btn.custom_minimum_size = Vector2(0, 42)
+	Hades.style_button(next_btn, Hades.BORDER_BRONZE, false, true)
 	next_btn.pressed.connect(func() -> void:
 		audio.play_parchment()
-		_close_modal()
-		var adv := run.advance_after_victory()
-		if str(adv.screen) == "victory":
-			_open_run_end_modal(true)
-		else:
-			_show_screen("map"))
+		_finish_victory_return())
 	_modal_vbox.add_child(next_btn)
+	next_btn.grab_focus.call_deferred()
 
 
 func _open_event_modal() -> void:
@@ -1969,6 +2212,7 @@ func _open_event_modal() -> void:
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parchment.add_child(body)
 	var c_idx := 0
+	var first_enabled_btn: Button = null
 	for ch: Dictionary in _active_event.choices:
 		var choice_ref: Dictionary = ch
 		var raw_lbl := str(ch.label)
@@ -1978,7 +2222,7 @@ func _open_event_modal() -> void:
 		var needs_gold := str(ch.get("action", "")) in ["gold_for_upgrade", "gold_for_relic_shards", "gold_for_skill", "fountain_bless"]
 		var gold_cost := int(ch.get("cost", 0))
 		var cant_afford := needs_gold and run.gold < gold_cost
-		_modal_vbox.add_child(_make_modal_action_card(
+		var card := _make_modal_action_card(
 			ICON_ORACLE,
 			c_title,
 			("（金币不足，需 %d 金）" % gold_cost) if cant_afford else c_desc,
@@ -1992,10 +2236,19 @@ func _open_event_modal() -> void:
 				if run.pending_level_ups > 0:
 					_pending_after_modal = "map"
 					_open_draft_modal()
+					if not outcome.is_empty():
+						_show_toast(outcome, ICON_ORACLE, Hades.GOLD, 2.6)
 				else:
-					_open_simple_result_modal(str(_active_event.title), outcome)
-		))
+					_close_modal()
+					_show_screen("map")
+					_show_toast(outcome, ICON_ORACLE, Hades.GOLD, 3.0)
+		)
+		_modal_vbox.add_child(card)
+		if first_enabled_btn == null and not cant_afford:
+			first_enabled_btn = card.find_child("EventChoice_%d" % c_idx, true, false) as Button
 		c_idx += 1
+	if first_enabled_btn != null:
+		first_enabled_btn.grab_focus.call_deferred()
 
 
 func _open_shrine_modal() -> void:
@@ -2015,24 +2268,35 @@ func _open_shrine_modal() -> void:
 		["temper", "淬炼（随机神技 +1 级）", Hades.GOLD, ICON_SWORD],
 		["evolve", "锻造神话超武进化" if evo_ready else "冥想（升级三选一）", Hades.VIOLET, ICON_STAR]
 	]
+	var first_btn: Button = null
 	for opt in opts:
+		var opt_id := str(opt[0])
+		var opt_col: Color = opt[2]
+		var opt_ico: Texture2D = opt[3]
 		var b := Button.new()
+		b.name = "ShrineOpt_" + opt_id
 		b.text = str(opt[1])
-		b.icon = opt[3]
+		b.icon = opt_ico
 		b.expand_icon = true
 		b.add_theme_constant_override("icon_max_width", 18)
 		b.custom_minimum_size = Vector2(0, 46)
-		Hades.style_button(b, opt[2], evo_ready and str(opt[0]) == "evolve", false)
+		Hades.style_button(b, opt_col, evo_ready and opt_id == "evolve", false)
 		b.add_theme_font_size_override("font_size", 13)
 		b.pressed.connect(func() -> void:
 			audio.play_level_up()
-			var outcome := run.resolve_shrine(str(opt[0]))
+			var outcome := run.resolve_shrine(opt_id)
 			if run.pending_level_ups > 0:
 				_pending_after_modal = "map"
 				_open_draft_modal()
 			else:
-				_open_simple_result_modal("冥火营火", outcome))
+				_close_modal()
+				_show_screen("map")
+				_show_toast(outcome, opt_ico, opt_col, 2.8))
 		_modal_vbox.add_child(b)
+		if first_btn == null:
+			first_btn = b
+	if first_btn != null:
+		first_btn.grab_focus.call_deferred()
 
 
 func _open_shop_modal() -> void:
@@ -2060,12 +2324,20 @@ func _open_shop_modal() -> void:
 			accent, can_buy, bought or not can_buy,
 			func() -> void:
 				audio.play_coin()
-				run.buy_shop_item(it_ref)
+				var res_msg := run.buy_shop_item(it_ref)
 				if run.pending_level_ups > 0:
-					_pending_after_modal = "map"
+					# Return to Shop if player can still afford another item, otherwise return straight to Map!
+					var can_buy_more := false
+					for other_it: Dictionary in _active_shop_stock:
+						if not bool(other_it.get("bought", false)) and run.gold >= int(other_it.price):
+							can_buy_more = true
+							break
+					_pending_after_modal = "shop" if can_buy_more else "map"
 					_open_draft_modal()
 				else:
 					_open_shop_modal()
+					if not res_msg.is_empty():
+						_show_toast(res_msg, ico, accent, 2.2)
 		))
 		s_idx += 1
 	var leave := Button.new()
@@ -2078,21 +2350,44 @@ func _open_shop_modal() -> void:
 		_close_modal()
 		_show_screen("map"))
 	_modal_vbox.add_child(leave)
+	leave.grab_focus.call_deferred()
+
+
+func _present_treasure_rewards(res: Dictionary) -> void:
+	## Treasure rewards are already auto-granted on entry — skip the passive "返回地图" modal
+	## unless a Mythic Super-Weapon Evolution awakened!
+	var evo_dict: Dictionary = res.get("evolution", {})
+	if not evo_dict.is_empty():
+		audio.play_evolution()
+		_open_treasure_modal(res)
+		return
+	var parts: Array[String] = ["圣殿秘宝库"]
+	var relic_dict: Dictionary = res.get("relic", {})
+	if not relic_dict.is_empty():
+		parts.append("获得遗物「%s」" % str(relic_dict.name))
+	if int(res.get("shards", 0)) > 0:
+		parts.append("+%d 碎片" % int(res.shards))
+	_show_screen("map")
+	_show_toast(" · ".join(parts), ICON_SANCTUM, Hades.GOLD, 3.2)
 
 
 func _open_treasure_modal(res: Dictionary) -> void:
 	_open_modal_shell(460.0)
-	_modal_vbox.add_child(_make_modal_header("圣殿秘宝库", ICON_SANCTUM, Hades.GOLD))
+	_modal_vbox.add_child(_make_modal_header("圣殿秘宝库 · 超武觉醒", ICON_STAR, Hades.GOLD))
+	if not res.evolution.is_empty():
+		var w: Dictionary = res.evolution
+		_modal_vbox.add_child(Hades.make_label("超武进化：「%s」" % str(w.evo_name), 16, Hades.GOLD, true))
+		var ed := Hades.make_label(str(w.evo_desc), 13, Hades.INK_IVORY)
+		ed.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_modal_vbox.add_child(ed)
 	if not res.relic.is_empty():
 		var r: Dictionary = res.relic
 		var rl := Hades.make_label("%s — %s" % [str(r.name), str(r.desc)], 13, Hades.VIOLET)
 		rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_modal_vbox.add_child(rl)
-	if not res.evolution.is_empty():
-		var w: Dictionary = res.evolution
-		_modal_vbox.add_child(Hades.make_label("超武进化：「%s」" % str(w.evo_name), 15, Hades.GOLD, true))
 	_modal_vbox.add_child(Hades.make_label("+%d 星辰碎片" % int(res.shards), 13, Hades.JADE))
 	var ok := Button.new()
+	ok.name = "TreasureContinueBtn"
 	ok.text = "返回地图"
 	ok.custom_minimum_size = Vector2(0, 44)
 	Hades.style_button(ok, Hades.GOLD, true)
@@ -2101,23 +2396,7 @@ func _open_treasure_modal(res: Dictionary) -> void:
 		_close_modal()
 		_show_screen("map"))
 	_modal_vbox.add_child(ok)
-
-
-func _open_simple_result_modal(heading: String, text: String) -> void:
-	_open_modal_shell(420.0)
-	_modal_vbox.add_child(Hades.make_label(heading, 17, Hades.GOLD, true))
-	var msg := Hades.make_label(text, 13, Hades.INK_IVORY)
-	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_modal_vbox.add_child(msg)
-	var ok := Button.new()
-	ok.text = "继续"
-	ok.custom_minimum_size = Vector2(0, 42)
-	Hades.style_button(ok, Hades.JADE, true)
-	ok.pressed.connect(func() -> void:
-		audio.play_click()
-		_close_modal()
-		_show_screen("map"))
-	_modal_vbox.add_child(ok)
+	ok.grab_focus.call_deferred()
 
 
 func _open_run_end_modal(victorious: bool) -> void:
@@ -2134,16 +2413,40 @@ func _open_run_end_modal(victorious: bool) -> void:
 	if not run.newly_unlocked_milestones.is_empty():
 		for m: Dictionary in run.newly_unlocked_milestones:
 			_modal_vbox.add_child(Hades.make_label("• %s（+%d 碎片 · %s）" % [str(m.name), int(m.reward_shards), str(m.unlocks)], 12, Hades.JADE))
+	var btn_row := HBoxContainer.new()
+	btn_row.add_theme_constant_override("separation", 10)
+	_modal_vbox.add_child(btn_row)
+
+	var retry_btn := Button.new()
+	retry_btn.name = "RunAgainBtn"
+	retry_btn.text = "再来一局"
+	retry_btn.icon = ICON_SWORD
+	retry_btn.expand_icon = true
+	retry_btn.add_theme_constant_override("icon_max_width", 18)
+	retry_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	retry_btn.custom_minimum_size = Vector2(0, 46)
+	Hades.style_button(retry_btn, Hades.CRIMSON, true)
+	retry_btn.pressed.connect(func() -> void:
+		audio.play_level_up()
+		_close_modal()
+		run.start_run(meta, meta.selected_hero, meta.selected_ascension)
+		if _board_view != null:
+			_board_view.reset_run_hint_state()
+		_show_screen("map"))
+	btn_row.add_child(retry_btn)
+
 	var hub_btn := Button.new()
 	hub_btn.name = "ReturnToSanctumBtn"
 	hub_btn.text = "返回圣殿"
 	hub_btn.icon = ICON_SANCTUM
 	hub_btn.expand_icon = true
 	hub_btn.add_theme_constant_override("icon_max_width", 18)
+	hub_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hub_btn.custom_minimum_size = Vector2(0, 46)
-	Hades.style_button(hub_btn, Hades.GOLD, true)
+	Hades.style_button(hub_btn, Hades.BORDER_BRONZE, false)
 	hub_btn.pressed.connect(func() -> void:
 		audio.play_click()
 		_close_modal()
 		_show_screen("hub"))
-	_modal_vbox.add_child(hub_btn)
+	btn_row.add_child(hub_btn)
+	retry_btn.grab_focus.call_deferred()

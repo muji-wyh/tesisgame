@@ -140,6 +140,9 @@ func open_draft(lv: int, choices: Array[Dictionary], rerolls: int, banishes: int
 	show()
 	_layout_all()
 	_banner_ctrl.queue_redraw()
+	if not _card_nodes.is_empty():
+		var focus_idx := 1 if _card_nodes.size() >= 3 else 0
+		_card_nodes[focus_idx].grab_focus.call_deferred()
 
 
 func close_draft() -> void:

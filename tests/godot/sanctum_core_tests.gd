@@ -272,6 +272,12 @@ func _test_live_scene() -> void:
 		return
 	var app := scene.instantiate()
 	root.add_child(app)
+	# Isolate live UI test from persistent user:// save state so tests are 100% deterministic across runs!
+	var live_dir := "user://sanctum-live-test-%d" % Time.get_ticks_usec()
+	DirAccess.make_dir_recursive_absolute(live_dir)
+	var live_save := live_dir + "/meta.json"
+	app.meta.configure(live_save)
+	app._refresh_hub()
 	app.audio.set_muted(true)
 	for sz: Vector2i in [Vector2i(1280, 800), Vector2i(390, 844)]:
 		root.size = sz
@@ -634,6 +640,10 @@ func _test_live_scene() -> void:
 		# Test TRUE CONCURRENT FREE-SWAP: start Match A (in FX glow), then immediately execute
 		# an independent Match B elsewhere on the board while Match A is STILL playing FX!
 		if app.run.in_combat and not app._modal_root.visible:
+			# Ensure enemy has plenty of HP so Match A doesn't accidentally kill the last enemy and lock board!
+			for foe_c: Dictionary in app.run.enemies:
+				foe_c.hp = maxi(int(foe_c.hp), 500)
+				foe_c.max_hp = maxi(int(foe_c.max_hp), 500)
 			# Deterministic setup: two disjoint valid swaps on row 0 and row 6
 			var b: Board = app.run.board
 			for r in range(Board.ROWS):
@@ -718,15 +728,118 @@ func _test_live_scene() -> void:
 			app._open_retreat_confirm_modal()
 			await process_frame
 			var cancel_b := app._modal_vbox.find_child("RetreatCancelBtn", true, false) as Button
-			check(app._modal_root.visible and cancel_b != null, "Retreat button opens confirmation guardrail modal instead of silently dropping run")
+			check(app._modal_root.visible and cancel_b != null, "Retreat button opens confirmation guardrail modal when mid-run progress exists")
 			if cancel_b != null:
 				cancel_b.pressed.emit()
 				await process_frame
 			check(not app._modal_root.visible and app.current_screen == "combat", "Canceling retreat keeps player safely inside active combat")
+
+			# Test Friction-Free Confirmation Removal (Distill + Game UI/UX):
+			# 1. Victory without skill offer auto-claims gold/relic and returns directly to Map with Toast (0 extra clicks!)
+			app.run.last_victory_loot = {
+				"gold": 32, "shards": 8,
+				"relic": Catalog.RELICS[2], "skill_offer": {},
+				"claimed_gold": false, "claimed_relic": false, "claimed_skill": false, "is_boss": false
+			}
+			app.run.pending_chest_evolutions = 0
+			app.run.run_victorious = false
+			app._handle_combat_victory_flow()
+			await process_frame
+			check(app.current_screen == "map" and not app._modal_root.visible and bool(app.run.last_victory_loot.claimed_relic) and app._toast_panel.visible,
+				"Victory without optional skill offer auto-claims loot/relic and returns directly to Map with Toast")
+			# Verify Toast Tween stays visible during its hold window (not dismissed early after entrance!)
+			if app._toast_tween != null and app._toast_tween.is_valid():
+				app._toast_tween.custom_step(0.60)
+			check(app._toast_panel.visible and app._toast_panel.modulate.a >= 0.95,
+				"Toast remains fully visible during its hold duration (modulate.a=%.2f)" % app._toast_panel.modulate.a)
+
+			# 2. Victory WITH skill offer opens streamlined 1-click skill modal -> clicking 铭刻 returns directly to Map!
+			app._show_screen("combat")
+			app.run.last_victory_loot = {
+				"gold": 25, "shards": 6,
+				"relic": {}, "skill_offer": Catalog.RUNE_SKILLS[3],
+				"claimed_gold": false, "claimed_relic": false, "claimed_skill": false, "is_boss": false
+			}
+			app._handle_combat_victory_flow()
+			await process_frame
+			var sk_btn := app._modal_vbox.find_child("LootSkillBtn", true, false) as Button
+			check(app._modal_root.visible and sk_btn != null and app._modal_vbox.find_child("LootGoldBtn", true, false) == null,
+				"Victory modal omits redundant Gold/Relic claim buttons and only prompts when a skill card choice exists")
+			if sk_btn != null:
+				sk_btn.pressed.emit()
+				await process_frame
+			check(app.current_screen == "map" and not app._modal_root.visible,
+				"Inscribing offered victory skill returns straight to Map in 1 click (no extra confirm button)")
+
+			# 3. Shrine choice resolves straight back to Map + Toast (no passive result modal!)
+			app._open_shrine_modal()
+			await process_frame
+			var rest_btn := app._modal_vbox.find_child("ShrineOpt_rest", true, false) as Button
+			check(app._modal_root.visible and rest_btn != null, "Shrine modal exposes direct option buttons")
+			if rest_btn != null:
+				rest_btn.pressed.emit()
+				await process_frame
+			check(app.current_screen == "map" and not app._modal_root.visible and app._toast_panel.visible,
+				"Choosing Shrine ritual returns directly to Map with non-blocking Toast (zero '继续' popup)")
+
+			# 4. Event choice resolves straight back to Map + Toast (no passive result modal!)
+			app._active_event = Catalog.EVENTS[0]
+			app._open_event_modal()
+			await process_frame
+			var ev_btn := app._modal_vbox.find_child("EventChoice_0", true, false) as Button
+			if ev_btn != null and not ev_btn.disabled:
+				ev_btn.pressed.emit()
+				await process_frame
+				check(app.current_screen == "map" and not app._modal_root.visible and app._toast_panel.visible,
+					"Choosing Event option returns directly to Map with Toast (zero '继续' popup)")
+
+			# 5. Treasure node without evolution skips passive modal and shows Toast directly on Map!
+			app._present_treasure_rewards({"relic": Catalog.RELICS[3], "shards": 18, "evolution": {}})
+			await process_frame
+			check(app.current_screen == "map" and not app._modal_root.visible and app._toast_panel.visible,
+				"Treasure node without evolution auto-grants rewards with Toast instead of forcing '返回地图' modal")
+
+			# 6. Floor-0 Map Retreat returns immediately to Hub without confirmation modal!
+			app.run.floors_cleared = 0
+			var map_back := app._map_root.find_child("MapRetreatBtn", true, false) as Button
+			check(map_back != null, "MapRetreatBtn exists")
+			if map_back != null:
+				map_back.pressed.emit()
+				await process_frame
+			check(app.current_screen == "hub" and not app._modal_root.visible,
+				"Leaving Map on Floor 0 (zero progress) returns immediately to Hub without confirmation modal")
+
+			# 7. Selecting an owned Hero in Hub drawer auto-closes the drawer!
+			if not app.meta.unlocked_heroes.has("pyre_witch"):
+				app.meta.unlocked_heroes.append("pyre_witch")
+			app.meta.select_hero("nyx_ranger")
+			app._open_drawer("heroes")
+			await process_frame
+			var hero_sel := app._drawer_vbox.find_child("HeroBtn_pyre_witch", true, false) as Button
+			check(hero_sel != null and not hero_sel.disabled, "Owned alternate hero button is selectable in Heroes drawer")
+			if hero_sel != null:
+				hero_sel.pressed.emit()
+				await process_frame
+			check(not app._drawer_root.visible and app.meta.selected_hero == "pyre_witch",
+				"Selecting a Hero in the Hub drawer applies selection and auto-closes drawer in 1 click")
+			app.meta.select_hero("nyx_ranger")
+
+			# 8. Run-end modal offers direct 1-click '再来一局' button!
+			app._open_run_end_modal(false)
+			await process_frame
+			var again_btn := app._modal_vbox.find_child("RunAgainBtn", true, false) as Button
+			check(again_btn != null, "Run-end modal provides 1-click '再来一局' restart button")
+			if again_btn != null:
+				again_btn.pressed.emit()
+				await process_frame
+			check(app.current_screen == "map" and not app._modal_root.visible,
+				"Clicking '再来一局' starts a fresh run straight onto Act I Map without hub detour")
 	app.audio.halt()
 	app.queue_free()
 	await process_frame
 	await process_frame
+	DirAccess.remove_absolute(live_save)
+	DirAccess.remove_absolute(live_dir)
 
 
 func _test_font_glyph_coverage() -> void:
