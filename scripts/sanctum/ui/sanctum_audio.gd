@@ -336,5 +336,17 @@ func play_score_tick() -> void:
 	_play(SFX_SCORE_TICK, randf_range(0.98, 1.06), -12.0)
 
 
+func play_map_reveal_cue(cue: String, step_idx: int = 0) -> void:
+	match cue:
+		"stamp":
+			_play(SFX_PARCHMENT, 1.04, -8.5)
+			_play(SFX_SELECT, 0.92, -10.0)
+		"dash":
+			_play(SFX_CLICK, clampf(1.06 + float(step_idx) * 0.055, 1.0, 1.55), -16.0)
+		"unlock":
+			_play(SFX_SELECT, 1.24, -8.5)
+			_play(SFX_SPECIAL_FORGE, 1.08, -11.5)
+
+
 func play_defeat() -> void:
 	_play(SFX_DEFEAT, 1.0, -11.0)

@@ -61,6 +61,10 @@ var frenzy_gauge: float = 0.0 # 0..100
 var frenzy_turns_left: int = 0
 var heat_level: int = 0 # 0..5 tactical streak multiplier (+5% dmg & +2% crit per tier; rises on cascades/totems/4+ clears, resets on unblocked hit!)
 var total_matches_in_battle: int = 0
+var battle_damage_dealt: int = 0
+var battle_gems_cleared: int = 0
+var battle_best_combo: int = 1
+var battle_enemies_slain: int = 0
 var first_crimson_triggered: bool = false
 var best_combo_in_run: int = 0
 
@@ -193,6 +197,10 @@ func start_trial(meta_store: MetaStore, chosen_hero_id: String = "", seed_value:
 	frenzy_turns_left = 0
 	heat_level = 0
 	total_matches_in_battle = 0
+	battle_damage_dealt = 0
+	battle_gems_cleared = 0
+	battle_best_combo = 1
+	battle_enemies_slain = 0
 	first_crimson_triggered = false
 	first_gold_triggered = false
 	last_victory_loot.clear()
@@ -534,6 +542,10 @@ func _start_battle(node_type: int) -> void:
 	frenzy_turns_left = 0
 	heat_level = 0
 	total_matches_in_battle = 0
+	battle_damage_dealt = 0
+	battle_gems_cleared = 0
+	battle_best_combo = 1
+	battle_enemies_slain = 0
 	first_crimson_triggered = false
 	first_gold_triggered = false
 	pending_chest_evolutions = 0
@@ -750,6 +762,7 @@ func _deal_damage_to_enemy(enemy: Dictionary, raw_amount: int, hit_events: Array
 		trial_total_damage += final_dmg
 	else:
 		enemy.hp = maxi(0, prev_hp - hp_dmg)
+	battle_damage_dealt += final_dmg
 	# Interruptible Charge Break-Stun check!
 	var charge_broken := false
 	if not is_immortal and int(enemy.hp) > 0 and bool(enemy.get("charging", false)):
@@ -792,6 +805,7 @@ func _deal_damage_to_enemy(enemy: Dictionary, raw_amount: int, hit_events: Array
 
 
 func _on_enemy_killed(enemy: Dictionary, hit_events: Array) -> void:
+	battle_enemies_slain += 1
 	grant_xp(int(enemy.xp))
 	grant_gold(int(enemy.gold))
 	var sh := int(enemy.shards)
@@ -859,7 +873,10 @@ func resolve_match_payload(swap_res: Dictionary, advance_enemy_step: bool = true
 	var pre_hero_ward := ward
 	if advance_enemy_step:
 		total_matches_in_battle += 1
+	battle_gems_cleared += int(swap_res.get("total_cleared", 0))
 	var cascades := maxi(1, int(swap_res.get("cascades", 1)))
+	if cascades > battle_best_combo:
+		battle_best_combo = cascades
 	if cascades > best_combo_in_run:
 		best_combo_in_run = cascades
 	if cascades > int(meta.stats.get("best_combo", 0)):
@@ -1423,7 +1440,13 @@ func _finish_combat_victory(announcements: Array[String]) -> void:
 		"claimed_gold": false,
 		"claimed_relic": false,
 		"claimed_skill": false,
-		"is_boss": current_node_type == SpireMap.NodeType.BOSS
+		"is_boss": current_node_type == SpireMap.NodeType.BOSS,
+		"node_type": current_node_type,
+		"damage_dealt": battle_damage_dealt,
+		"gems_cleared": battle_gems_cleared,
+		"best_combo": battle_best_combo,
+		"enemies_slain": battle_enemies_slain,
+		"swaps": total_matches_in_battle
 	}
 	announcements.append("战斗胜利！")
 	if current_node_type == SpireMap.NodeType.BOSS:

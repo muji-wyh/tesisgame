@@ -9,6 +9,8 @@ extends Control
 signal node_selected(node_id: String)
 signal layout_settled
 signal view_transformed(zoom_val: float, pan_val: Vector2)
+signal reveal_step_cue(cue: String, step_idx: int)
+signal reveal_finished
 
 const SpireMap = preload("res://scripts/sanctum/core/spire_map.gd")
 const Catalog = preload("res://scripts/sanctum/core/sanctum_catalog.gd")
@@ -20,6 +22,18 @@ const INK_VISITED := Color("#245946", 0.92)
 const INK_ACTIVE := Color("#a8241d", 0.96)
 const WAX_GOLD := Color("#c68624")
 const ICON_CHECK := preload("res://assets/sanctum/art/icons/icon_check.webp")
+const VFX_GLOW := preload("res://assets/sanctum/art/vfx/vfx_glow.webp")
+const VFX_STAR := preload("res://assets/sanctum/art/vfx/vfx_star.webp")
+
+# 3-Beat Post-Clear Map Progression Reveal Choreography:
+#   Beat 1 (Stamp):  Cleared node draws moss-ink ring + elastic green check stamp.
+#   Beat 2 (Trail):  Outgoing crimson dashed trails illuminate dash-by-dash upward.
+#   Beat 3 (Unlock): Newly reachable nodes break lock seal -> golden burst -> elastic pop-in!
+const REVEAL_PRE_DELAY := 0.16
+const REVEAL_STAMP_DUR := 0.36
+const REVEAL_TRAIL_DUR := 0.62
+const REVEAL_UNLOCK_DUR := 0.44
+const REVEAL_TOTAL_DUR := REVEAL_PRE_DELAY + REVEAL_STAMP_DUR + REVEAL_TRAIL_DUR + REVEAL_UNLOCK_DUR
 
 const WORLD_SCROLL_X := 24.0
 const WORLD_SCROLL_W := 500.0
@@ -58,6 +72,15 @@ var _touch_points: Dictionary = {} # touch_idx -> Vector2
 var _pinch_prev_dist: float = 0.0
 var _has_framed_map: bool = false
 
+# Post-clear 3-beat progression reveal state (pan/zoom stays live, node selection locked until done!)
+var _reveal_active: bool = false
+var _reveal_t: float = 0.0
+var _reveal_from_id: String = ""
+var _reveal_targets: Array[String] = []
+var _reveal_stamp_cued: bool = false
+var _reveal_last_dash_step: int = -1
+var _reveal_unlock_cued: bool = false
+
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -88,10 +111,137 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not visible or map_data.is_empty():
 		return
+	var dt := minf(delta, 0.08)
+	if _reveal_active:
+		_advance_reveal(dt)
+		_world.queue_redraw()
+		return
 	if reduced_motion:
 		return
-	_elapsed += minf(delta, 0.08)
+	_elapsed += dt
 	_world.queue_redraw()
+
+
+func is_revealing() -> bool:
+	return _reveal_active
+
+
+func get_reveal_phase() -> String:
+	if not _reveal_active:
+		return "idle"
+	if _reveal_t < REVEAL_PRE_DELAY:
+		return "pre"
+	if _reveal_t < REVEAL_PRE_DELAY + REVEAL_STAMP_DUR:
+		return "stamp"
+	if _reveal_t < REVEAL_PRE_DELAY + REVEAL_STAMP_DUR + REVEAL_TRAIL_DUR:
+		return "trail"
+	return "unlock"
+
+
+func _ease_out_cubic(t: float) -> float:
+	var u := 1.0 - clampf(t, 0.0, 1.0)
+	return 1.0 - u * u * u
+
+
+func _ease_out_back(t: float) -> float:
+	var x := clampf(t, 0.0, 1.0) - 1.0
+	return 1.0 + 2.70158 * x * x * x + 1.70158 * x * x
+
+
+func _stamp_progress() -> float:
+	if not _reveal_active:
+		return 1.0
+	return clampf((_reveal_t - REVEAL_PRE_DELAY) / REVEAL_STAMP_DUR, 0.0, 1.0)
+
+
+func _trail_progress() -> float:
+	if not _reveal_active:
+		return 1.0
+	return clampf((_reveal_t - (REVEAL_PRE_DELAY + REVEAL_STAMP_DUR)) / REVEAL_TRAIL_DUR, 0.0, 1.0)
+
+
+func _unlock_progress() -> float:
+	if not _reveal_active:
+		return 1.0
+	return clampf((_reveal_t - (REVEAL_PRE_DELAY + REVEAL_STAMP_DUR + REVEAL_TRAIL_DUR)) / REVEAL_UNLOCK_DUR, 0.0, 1.0)
+
+
+func _advance_reveal(dt: float) -> void:
+	_elapsed += dt
+	_reveal_t += dt
+
+	# Beat 1: Cleared node stamp audio cue + moss tint transition
+	var p1 := _stamp_progress()
+	if p1 > 0.0 and not _reveal_stamp_cued:
+		_reveal_stamp_cued = true
+		reveal_step_cue.emit("stamp", 0)
+	if not _reveal_from_id.is_empty() and _node_buttons.has(_reveal_from_id):
+		var from_btn: Button = _node_buttons[_reveal_from_id]
+		if is_instance_valid(from_btn):
+			var stamp_pop := 1.0 + 0.14 * sin(clampf(p1, 0.0, 1.0) * PI)
+			from_btn.pivot_offset = from_btn.size * 0.5
+			from_btn.scale = Vector2(stamp_pop, stamp_pop)
+			from_btn.modulate = Color.WHITE.lerp(Color(0.86, 0.92, 0.84, 0.88), _ease_out_cubic(p1))
+
+	# Beat 2: Step-by-step crimson dashed trail ticks
+	var p2 := _trail_progress()
+	if p2 > 0.0 and p2 < 1.0:
+		var step_idx := int(floor(p2 * 7.0))
+		if step_idx > _reveal_last_dash_step:
+			_reveal_last_dash_step = step_idx
+			reveal_step_cue.emit("dash", step_idx)
+
+	# Beat 3: Newly unlocked target nodes break lock -> pop & brighten!
+	var p3 := _unlock_progress()
+	if p3 > 0.0:
+		if not _reveal_unlock_cued:
+			_reveal_unlock_cued = true
+			reveal_step_cue.emit("unlock", 0)
+		var locked_col := Color(0.66, 0.60, 0.52, 0.76)
+		var pop_sc := lerpf(0.86, 1.0, _ease_out_back(p3)) + 0.14 * sin(clampf(p3, 0.0, 1.0) * PI)
+		var col_now := locked_col.lerp(Color.WHITE, _ease_out_cubic(p3))
+		for tid: String in _reveal_targets:
+			if _node_buttons.has(tid):
+				var tbtn: Button = _node_buttons[tid]
+				if is_instance_valid(tbtn):
+					tbtn.pivot_offset = tbtn.size * 0.5
+					tbtn.scale = Vector2(pop_sc, pop_sc)
+					tbtn.modulate = col_now
+
+	if _reveal_t >= REVEAL_TOTAL_DUR:
+		_finish_reveal()
+
+
+func _finish_reveal() -> void:
+	_reveal_active = false
+	_reveal_t = REVEAL_TOTAL_DUR
+	var nodes: Dictionary = map_data.get("nodes", {})
+	var avail: Array = map_data.get("available_ids", [])
+	var cur_id: String = str(map_data.get("current_node_id", ""))
+	if not _reveal_from_id.is_empty() and _node_buttons.has(_reveal_from_id):
+		var fb: Button = _node_buttons[_reveal_from_id]
+		if is_instance_valid(fb):
+			fb.scale = Vector2.ONE
+			if nodes.has(_reveal_from_id):
+				_style_map_node(fb, int(nodes[_reveal_from_id].type), false, true, _reveal_from_id == cur_id)
+	for nid: String in avail:
+		if not _node_buttons.has(nid) or not nodes.has(nid):
+			continue
+		var btn: Button = _node_buttons[nid]
+		if not is_instance_valid(btn):
+			continue
+		btn.scale = Vector2.ONE
+		btn.disabled = false
+		_style_map_node(btn, int(nodes[nid].type), true, bool(nodes[nid].visited), nid == cur_id)
+		if not btn.has_meta("pan_zoom_wired"):
+			var btn_ref: Button = btn
+			btn.gui_input.connect(func(ev: InputEvent) -> void: _on_node_gui_input(ev, btn_ref))
+			btn.set_meta("pan_zoom_wired", true)
+	_reveal_from_id = ""
+	_reveal_targets.clear()
+	_world.queue_redraw()
+	reveal_finished.emit()
+	layout_settled.emit()
 
 
 func _draw() -> void:
@@ -100,7 +250,7 @@ func _draw() -> void:
 	draw_circle(size * 0.5, maxf(size.x, size.y) * 0.58, Color("#6b4a22", 0.14))
 
 
-func set_map(data: Dictionary, act_idx: int) -> void:
+func set_map(data: Dictionary, act_idx: int, reveal_cleared_node_id: String = "") -> void:
 	map_data = data
 	act_index = act_idx
 	_has_framed_map = false
@@ -108,6 +258,24 @@ func set_map(data: Dictionary, act_idx: int) -> void:
 	_drag_moved = false
 	_suppress_node_click = false
 	_touch_points.clear()
+
+	# Arm 3-beat progression reveal when returning from a just-cleared node in the same Act!
+	_reveal_active = false
+	_reveal_t = 0.0
+	_reveal_from_id = ""
+	_reveal_targets.clear()
+	_reveal_stamp_cued = false
+	_reveal_last_dash_step = -1
+	_reveal_unlock_cued = false
+	var nodes: Dictionary = map_data.get("nodes", {})
+	var avail: Array = map_data.get("available_ids", [])
+	var cur_id: String = str(map_data.get("current_node_id", ""))
+	if not reduced_motion and not reveal_cleared_node_id.is_empty() and reveal_cleared_node_id == cur_id and nodes.has(cur_id):
+		_reveal_active = true
+		_reveal_from_id = cur_id
+		for aid_v in avail:
+			_reveal_targets.append(str(aid_v))
+
 	_rebuild_nodes()
 	_rebuild_layout.call_deferred()
 
@@ -189,7 +357,13 @@ func reset_view() -> void:
 	var usable_w := _usable_width()
 	_zoom = clampf(minf((usable_w - 28.0) / WORLD_W, 1.08), 0.72, 1.08)
 	var target_y := _available_target_world_y()
-	_pan = Vector2((usable_w - WORLD_W * _zoom) * 0.5, size.y * 0.65 - target_y * _zoom)
+	if _reveal_active and _node_centers.has(_reveal_from_id):
+		# Frame BOTH the just-cleared node and the newly unlocking next-floor targets squarely in view!
+		var from_y := float(_node_centers[_reveal_from_id].y)
+		var mid_y := (from_y + target_y) * 0.5
+		_pan = Vector2((usable_w - WORLD_W * _zoom) * 0.5, size.y * 0.56 - mid_y * _zoom)
+	else:
+		_pan = Vector2((usable_w - WORLD_W * _zoom) * 0.5, size.y * 0.65 - target_y * _zoom)
 	_clamp_pan()
 	_has_framed_map = true
 	_apply_transform()
@@ -412,6 +586,7 @@ func _style_map_node(btn: Button, ntype: int, is_avail: bool, is_visited: bool, 
 
 func _rebuild_nodes() -> void:
 	for child in _world.get_children():
+		_world.remove_child(child)
 		child.queue_free()
 	_node_buttons.clear()
 	if map_data.is_empty():
@@ -433,13 +608,24 @@ func _rebuild_nodes() -> void:
 		var is_avail := avail.has(nid)
 		var is_visited := bool(nd.visited)
 		var is_current := nid == cur_id
-		btn.disabled = not is_avail
-		_style_map_node(btn, ntype, is_avail, is_visited, is_current)
-		if is_avail:
+		# While post-clear reveal animation is playing:
+		# - Lock ALL node selection (disabled + MOUSE_FILTER_PASS so pan/zoom works seamlessly everywhere!)
+		# - Render newly unlocking target nodes in locked state until Beat 3 bursts them open!
+		var interactive_avail := is_avail and not _reveal_active
+		var visual_visited := is_visited and not (_reveal_active and nid == _reveal_from_id)
+		btn.disabled = not interactive_avail
+		_style_map_node(btn, ntype, interactive_avail, visual_visited, is_current)
+		if _reveal_active and _reveal_targets.has(nid):
+			btn.modulate = Color(0.66, 0.60, 0.52, 0.76)
+			btn.scale = Vector2(0.88, 0.88)
+		if interactive_avail:
 			var btn_ref: Button = btn
 			btn.gui_input.connect(func(ev: InputEvent) -> void: _on_node_gui_input(ev, btn_ref))
+			btn.set_meta("pan_zoom_wired", true)
 		var node_id: String = nid
 		btn.pressed.connect(func() -> void:
+			if _reveal_active:
+				return
 			if _suppress_node_click:
 				_suppress_node_click = false
 				return
@@ -488,29 +674,63 @@ func _rebuild_layout() -> void:
 		var bsz := Vector2(104, 62) if is_boss else Vector2(68, 52)
 		cx = clampf(cx, scroll_left + bsz.x * 0.5 + 16.0, scroll_left + scroll_w - bsz.x * 0.5 - 16.0)
 		btn.size = bsz
+		btn.pivot_offset = bsz * 0.5
 		btn.position = Vector2(cx - bsz.x * 0.5, cy - bsz.y * 0.5)
 		_node_centers[nid] = Vector2(cx, cy)
 
 	reset_view()
 
 
-func _draw_ink_dashed_curve(a: Vector2, b: Vector2, col: Color, width: float, seed_id: int) -> void:
+func _draw_ink_dashed_curve(a: Vector2, b: Vector2, col: Color, width: float, seed_id: int, max_progress: float = 1.0, show_lead_ember: bool = false) -> void:
 	var mid := (a + b) * 0.5
 	var dir := b - a
 	var dist := dir.length()
-	if dist < 4.0:
+	if dist < 4.0 or max_progress <= 0.001:
 		return
 	var perp := Vector2(-dir.y, dir.x) / dist
 	var bow := (1.0 if (seed_id % 2 == 0) else -1.0) * minf(16.0, dist * 0.14)
 	var ctrl := mid + perp * bow
 	var step_px := 13.0
 	var count := maxi(4, int(floor(dist / step_px)))
+	var lit_cursor := max_progress * float(count)
+	var lead_pt := a
+	var drew_any := false
 	for i in range(count):
+		var dash_t := clampf((lit_cursor - float(i)) * 1.45, 0.0, 1.0) if max_progress < 0.999 else 1.0
+		if dash_t <= 0.001:
+			break
 		var u0 := (float(i) + 0.18) / float(count)
 		var u1 := minf(1.0, (float(i) + 0.70) / float(count))
 		var p0 := (1.0 - u0) * (1.0 - u0) * a + 2.0 * (1.0 - u0) * u0 * ctrl + u0 * u0 * b
 		var p1 := (1.0 - u1) * (1.0 - u1) * a + 2.0 * (1.0 - u1) * u1 * ctrl + u1 * u1 * b
-		_world.draw_line(p0, p1, col, width, true)
+		var p_end := p0.lerp(p1, dash_t)
+		if show_lead_ember and dash_t < 0.99:
+			# Warm glowing ink aura under the freshly stepping dash!
+			_world.draw_line(p0, p_end, Color("#f2b44b", 0.52), width + 3.2, true)
+		_world.draw_line(p0, p_end, col, width, true)
+		lead_pt = p_end
+		drew_any = true
+	if show_lead_ember and drew_any and max_progress > 0.02 and max_progress < 0.995:
+		_world.draw_circle(lead_pt, 7.5, Color("#e59d36", 0.34))
+		_world.draw_circle(lead_pt, 3.8, Color("#ff5b45", 0.88))
+		_world.draw_circle(lead_pt, 1.8, Color("#fff6d6", 0.95))
+
+
+func _draw_lock_seal(pos: Vector2, break_t: float) -> void:
+	## Minimal antique forged-iron lock seal drawn on locked nodes before Beat 3 bursts them open!
+	var a := clampf(1.0 - break_t * 1.45, 0.0, 1.0)
+	if a <= 0.02:
+		return
+	var lift := break_t * 8.0
+	var iron := Color("#4e3b28", 0.90 * a)
+	var rim := Color("#c69c56", 0.85 * a)
+	var body := Rect2(pos + Vector2(-5.5, -2.5 - lift * 0.35), Vector2(11.0, 8.5))
+	# Shackle lifts & opens as lock breaks!
+	var shackle_ctr := pos + Vector2(break_t * 2.5, -2.5 - lift)
+	_world.draw_arc(shackle_ctr, 3.8, PI, TAU, 12, iron, 2.0, true)
+	_world.draw_rect(body, iron, true)
+	_world.draw_rect(body, rim, false, 1.1)
+	_world.draw_circle(body.get_center(), 1.4, Color("#efe2c3", 0.85 * a))
 
 
 func _draw_scroll_roller(y: float, scroll_x: float, scroll_w: float) -> void:
@@ -558,6 +778,9 @@ func _draw_parchment_and_edges() -> void:
 	var cur_id: String = str(map_data.get("current_node_id", ""))
 
 	# Hand-inked dotted cartography trails connecting nodes upward
+	var p1 := _stamp_progress()
+	var p2 := _trail_progress()
+	var p3 := _unlock_progress()
 	for nid: String in nodes.keys():
 		if not _node_centers.has(nid):
 			continue
@@ -569,11 +792,18 @@ func _draw_parchment_and_edges() -> void:
 			var to_pt: Vector2 = _node_centers[next_id]
 			var active_edge := (nid == cur_id and avail.has(next_id))
 			var visited_edge := bool(nd.visited) and bool(nodes[next_id].visited)
-			var col := INK_ACTIVE if active_edge else (INK_VISITED if visited_edge else INK_TRAIL)
-			var width := 3.4 if active_edge else (2.8 if visited_edge else 2.2)
-			_draw_ink_dashed_curve(from_pt, to_pt, col, width, absi(hash(nid + next_id)))
+			var seed_h := absi(hash(nid + next_id))
+			if _reveal_active and active_edge and nid == _reveal_from_id:
+				# Draw dormant sepia trail first, then step the crimson active dashes upward during Beat 2!
+				_draw_ink_dashed_curve(from_pt, to_pt, INK_TRAIL, 2.2, seed_h, 1.0, false)
+				if p2 > 0.001:
+					_draw_ink_dashed_curve(from_pt, to_pt, INK_ACTIVE, 3.5, seed_h, p2, true)
+			else:
+				var col := INK_ACTIVE if active_edge else (INK_VISITED if visited_edge else INK_TRAIL)
+				var width := 3.4 if active_edge else (2.8 if visited_edge else 2.2)
+				_draw_ink_dashed_curve(from_pt, to_pt, col, width, seed_h, 1.0, false)
 
-	# Boss Summit Seal & Visited Moss-Ink Stamps
+	# Boss Summit Seal & Visited Moss-Ink Stamps (Beat 1 animates the newly cleared node's stamp!)
 	for nid: String in nodes.keys():
 		if not _node_centers.has(nid):
 			continue
@@ -585,16 +815,53 @@ func _draw_parchment_and_edges() -> void:
 			_world.draw_arc(ctr, 36.0, 0.0, TAU, 36, Color("#7d2219", 0.68), 2.2, true)
 			_world.draw_arc(ctr, 40.0, 0.0, TAU, 36, Color("#966927", 0.48), 1.2, true)
 		elif bool(nd.visited):
-			_world.draw_arc(ctr, 22.0, 0.2, TAU - 0.15, 24, Color("#245946", 0.72), 2.2, true)
-			_world.draw_texture_rect(ICON_CHECK, Rect2(ctr + Vector2(10, -22), Vector2(14, 14)), false, Color(0.95, 1.0, 0.95, 0.92))
+			if _reveal_active and nid == _reveal_from_id:
+				if p1 > 0.001:
+					var sweep_e := _ease_out_cubic(p1)
+					# Brush-ink circle sweeps clockwise around the just-cleared node
+					_world.draw_circle(ctr, 22.0, Color("#245946", 0.14 * (1.0 - p1)))
+					_world.draw_arc(ctr, 22.0, 0.2, 0.2 + (TAU - 0.35) * sweep_e, 28, Color("#245946", 0.85), 2.6, true)
+					# Expanding stamp confirmation ripple
+					if p1 < 0.85:
+						var rip_r := lerpf(16.0, 38.0, _ease_out_cubic(p1 / 0.85))
+						_world.draw_arc(ctr, rip_r, 0.0, TAU, 28, Color("#3ea97f", (1.0 - p1 / 0.85) * 0.55), 2.0, true)
+					# Elastic checkmark stamps cleanly into the top-right corner!
+					if p1 >= 0.28:
+						var ck_u := clampf((p1 - 0.28) / 0.62, 0.0, 1.0)
+						var ck_sc := lerpf(1.75, 1.0, _ease_out_back(ck_u))
+						var ck_sz := 14.0 * ck_sc
+						var ck_ctr := ctr + Vector2(17.0, -15.0)
+						_world.draw_texture_rect(ICON_CHECK, Rect2(ck_ctr - Vector2.ONE * (ck_sz * 0.5), Vector2.ONE * ck_sz), false, Color(0.95, 1.0, 0.95, clampf(ck_u * 2.2, 0.0, 0.96)))
+			else:
+				_world.draw_arc(ctr, 22.0, 0.2, TAU - 0.15, 24, Color("#245946", 0.72), 2.2, true)
+				_world.draw_texture_rect(ICON_CHECK, Rect2(ctr + Vector2(10, -22), Vector2(14, 14)), false, Color(0.95, 1.0, 0.95, 0.92))
 
-	# Hand-drawn crimson-ink circling brush ring pulsing gently around selectable nodes!
+	# Hand-drawn crimson-ink circling brush ring around selectable nodes (Beat 3 unlocks target nodes!)
 	var pulse := 0.0 if reduced_motion else sin(_elapsed * 3.8)
 	for nid: String in avail:
 		if not _node_centers.has(nid) or not _node_buttons.has(nid):
 			continue
 		var btn: Button = _node_buttons[nid]
 		var ctr: Vector2 = _node_centers[nid]
+		if _reveal_active and _reveal_targets.has(nid):
+			# Show antique lock seal before Beat 3, then break it open with a golden unlock burst!
+			_draw_lock_seal(ctr + Vector2(17.0, -15.0), p3)
+			if p3 > 0.001:
+				var u3 := _ease_out_cubic(p3)
+				var base_rad := maxf(btn.size.x, btn.size.y) * 0.44
+				# Golden unlock glow + starburst flash
+				var flash_a := sin(clampf(p3, 0.0, 1.0) * PI)
+				var glow_r := base_rad * (1.25 + 0.55 * u3)
+				_world.draw_texture_rect(VFX_GLOW, Rect2(ctr - Vector2.ONE * glow_r, Vector2.ONE * (glow_r * 2.0)), false, Color(WAX_GOLD.r, WAX_GOLD.g, WAX_GOLD.b, flash_a * 0.65))
+				_world.draw_texture_rect(VFX_STAR, Rect2(ctr - Vector2.ONE * (base_rad * 0.95), Vector2.ONE * (base_rad * 1.90)), false, Color(1.0, 0.95, 0.80, flash_a * 0.55))
+				# Expanding shockwave ring
+				var wave_r := lerpf(base_rad * 0.65, base_rad * 1.65, u3)
+				_world.draw_arc(ctr, wave_r, 0.0, TAU, 32, Color(WAX_GOLD.r, WAX_GOLD.g, WAX_GOLD.b, (1.0 - u3) * 0.82), 2.4, true)
+				# Crimson + gold circling brush ring sweeps closed around the newly unlocked node!
+				_world.draw_circle(ctr, base_rad * u3, Color("#c68624", 0.14 * u3))
+				_world.draw_arc(ctr, base_rad, -PI * 0.5, -PI * 0.5 + TAU * u3, 32, Color(INK_ACTIVE.r, INK_ACTIVE.g, INK_ACTIVE.b, 0.86 * u3), 2.8, true)
+				_world.draw_arc(ctr + Vector2(1.4, -1.0), base_rad + 2.4, -PI * 0.35, -PI * 0.35 + (TAU - 0.6) * u3, 28, Color(WAX_GOLD.r, WAX_GOLD.g, WAX_GOLD.b, 0.62 * u3), 1.3, true)
+			continue
 		var rad := maxf(btn.size.x, btn.size.y) * 0.44 + pulse * 2.2
 		_world.draw_circle(ctr, rad, Color("#c68624", 0.13 + 0.05 * pulse))
 		_world.draw_arc(ctr, rad, 0.0, TAU, 32, Color(INK_ACTIVE.r, INK_ACTIVE.g, INK_ACTIVE.b, 0.78 + 0.20 * pulse), 2.8, true)

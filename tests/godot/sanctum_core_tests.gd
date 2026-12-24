@@ -443,9 +443,16 @@ func _test_live_scene() -> void:
 			check(app.run.total_matches_in_battle == 1, "Match glow resolves Match-3 -> Combat damage pipeline")
 			check(app._board_view._falling_tiles.is_empty(), "No refill fall starts during match FX glow")
 
+			# Verify generous Montezuma FX glow duration (~0.72s): at +0.50s (31 frames), tokens are STILL shimmering in FX!
+			for _f in range(31):
+				app._board_view._process(0.016)
+				app._arena_view._process(0.016)
+			check(app._board_view._active_matches.size() >= 1 and str(app._board_view._active_matches[0].stage) == "fx" and app._board_view._falling_tiles.is_empty(),
+				"Match FX glow persists deliberately past 0.50s (~0.72s Montezuma cadence) before shattering")
+
 			# Advance into Step 2b (disappear -> visible empty well hold BEFORE refill!)
 			var saw_empty_well := false
-			for _f in range(45):
+			for _f in range(40):
 				app._board_view._process(0.016)
 				app._arena_view._process(0.016)
 				for mg: Dictionary in app._board_view._active_matches:
@@ -456,7 +463,7 @@ func _test_live_scene() -> void:
 			check(saw_empty_well, "Matched tokens vanish into visible empty wells before gravity refill begins")
 
 			# Step remaining gravity refill & bounce cleanly back to exact IDLE rest
-			for _f in range(240):
+			for _f in range(420):
 				app._board_view._process(0.016)
 				app._arena_view._process(0.016)
 				if not app._board_view.is_animating():
@@ -679,8 +686,28 @@ func _test_live_scene() -> void:
 				"Two independent match groups coexist concurrently on the board!")
 			check(app.run.total_matches_in_battle >= matches_before_conc + 2,
 				"Both concurrent matches cleanly trigger combat resolution")
-			# Let both concurrent matches finish FX -> empty -> independent column refill -> IDLE
-			for _f in range(260):
+			# MONTEZUMA REFILL GATE ("填补时机.mp4"):
+			# Advance until Match A has vanished into empty wells WHILE Match B is STILL in fx/shatter ->
+			# Match A's empty wells MUST hold steady with ZERO falling tiles until Match B finishes FX!
+			var saw_gated_empty_hold := false
+			for _f in range(55):
+				app._board_view._process(0.016)
+				app._arena_view._process(0.016)
+				var has_emp := false
+				var has_fx := false
+				for mg: Dictionary in app._board_view._active_matches:
+					if str(mg.stage) == "empty":
+						has_emp = true
+					elif str(mg.stage) in ["fx", "shatter"]:
+						has_fx = true
+				if has_emp and has_fx:
+					check(app._board_view._falling_tiles.is_empty(),
+						"Refill Gate: Cleared empty wells hold steady without dropping while concurrent Match B is still playing FX")
+					saw_gated_empty_hold = true
+					break
+			check(saw_gated_empty_hold, "Verified concurrent Match A enters empty-well hold while Match B is still glowing")
+			# Let both concurrent matches finish FX -> empty -> unified column refill -> IDLE
+			for _f in range(420):
 				app._board_view._process(0.016)
 				app._arena_view._process(0.016)
 				if not app._board_view.is_animating():
@@ -712,9 +739,35 @@ func _test_live_scene() -> void:
 			for _df in range(28):
 				dov._process(0.016)
 			var mid_card: Control = dov._card_nodes[1]
-			var side_card: Control = dov._card_nodes[0]
-			check(mid_card.scale.x >= 1.20 and mid_card.position.y < dov._card_base_pos[1].y - 8.0 and side_card.scale.x <= 0.96,
-				"Hovering a draft card zooms boldly (~1.24x: %.2f), elevates, and recedes sibling cards (%.2f)" % [mid_card.scale.x, side_card.scale.x])
+			var left_card: Control = dov._card_nodes[0]
+			var right_card: Control = dov._card_nodes[2]
+			check(mid_card.scale.x >= 1.20 and mid_card.position.y < dov._card_base_pos[1].y - 8.0 and left_card.scale.x <= 0.96,
+				"Hovering a draft card zooms boldly (~1.24x: %.2f), elevates, and recedes sibling cards (%.2f)" % [mid_card.scale.x, left_card.scale.x])
+			check(left_card.rotation < -0.02 and absf(mid_card.rotation) < 0.005 and right_card.rotation > 0.02,
+				"Fan-out hover rotation: left tilts left (%.3f), center upright (%.3f), right tilts right (%.3f)" % [left_card.rotation, mid_card.rotation, right_card.rotation])
+			dov._set_hovered(0)
+			for _df in range(28):
+				dov._process(0.016)
+			check(left_card.rotation < -0.02 and right_card.rotation > 0.02,
+				"Hovering left card keeps left tilting left (%.3f) and right tilting right (%.3f)" % [left_card.rotation, right_card.rotation])
+			dov._set_hovered(2)
+			for _df in range(28):
+				dov._process(0.016)
+			check(right_card.rotation > 0.02 and left_card.rotation < -0.02,
+				"Hovering right card tilts right outward (%.3f) and left outward (%.3f)" % [right_card.rotation, left_card.rotation])
+			dov._set_hovered(1)
+			for _df in range(18):
+				dov._process(0.016)
+			# Verify StS2-proportioned card size, compact reroll button, tighter gap & generous bottom margin!
+			var reroll_b := dov._footer_row.find_child("DraftRerollBtn", true, false) as Button
+			check(dov._card_base_size.y <= dov.size.y * 0.37 and dov._card_base_size.x <= 160.0,
+				"Draft card matches compact StS2 proportions (%s in %s)" % [dov._card_base_size, dov.size])
+			if reroll_b != null:
+				var cards_bot: float = dov._card_base_pos[0].y + dov._card_base_size.y
+				var btn_top: float = dov._footer_row.position.y
+				var bot_margin: float = dov.size.y - (btn_top + reroll_b.custom_minimum_size.y)
+				check(reroll_b.custom_minimum_size.x <= 130.0 and reroll_b.custom_minimum_size.y <= 38.0 and (btn_top - cards_bot) <= 70.0 and bot_margin >= dov.size.y * 0.10,
+					"Reroll button is compact (%s), close to cards (gap=%.1f), with generous bottom margin (%.1f)" % [reroll_b.custom_minimum_size, btn_top - cards_bot, bot_margin])
 			check(dov._syn_panel.visible, "Hovering a draft card surfaces floating Synergy/Evolution callout")
 			var pick_click := InputEventMouseButton.new()
 			pick_click.button_index = MOUSE_BUTTON_LEFT
@@ -734,42 +787,96 @@ func _test_live_scene() -> void:
 				await process_frame
 			check(not app._modal_root.visible and app.current_screen == "combat", "Canceling retreat keeps player safely inside active combat")
 
-			# Test Friction-Free Confirmation Removal (Distill + Game UI/UX):
-			# 1. Victory without skill offer auto-claims gold/relic and returns directly to Map with Toast (0 extra clicks!)
+			# Test Stage-Clear Settlement Panel & Friction-Free Flows:
+			# 1. Clearing a combat room ALWAYS pops the Stage-Clear Settlement Panel (auto-claiming Gold/Shards/Relics with 1-click "继续")!
 			app.run.last_victory_loot = {
 				"gold": 32, "shards": 8,
 				"relic": Catalog.RELICS[2], "skill_offer": {},
-				"claimed_gold": false, "claimed_relic": false, "claimed_skill": false, "is_boss": false
+				"claimed_gold": false, "claimed_relic": false, "claimed_skill": false, "is_boss": false,
+				"damage_dealt": 248, "gems_cleared": 36, "best_combo": 3, "enemies_slain": 2, "swaps": 6
 			}
 			app.run.pending_chest_evolutions = 0
 			app.run.run_victorious = false
 			app._handle_combat_victory_flow()
 			await process_frame
-			check(app.current_screen == "map" and not app._modal_root.visible and bool(app.run.last_victory_loot.claimed_relic) and app._toast_panel.visible,
-				"Victory without optional skill offer auto-claims loot/relic and returns directly to Map with Toast")
+			var settle_card := app._modal_vbox.find_child("VictorySettlementCard", true, false) as PanelContainer
+			var settle_cont := app._modal_vbox.find_child("VictoryMapBtn", true, false) as Button
+			check(app._modal_root.visible and settle_card != null and settle_cont != null and bool(app.run.last_victory_loot.claimed_relic) and app._modal_vbox.find_child("LootGoldBtn", true, false) == null,
+				"Stage-clear victory pops parchment Settlement Panel with auto-claimed gold/relic and single Continue CTA")
+			if settle_cont != null:
+				settle_cont.pressed.emit()
+				await process_frame
+				await process_frame
+			check(app.current_screen == "map" and not app._modal_root.visible,
+				"Clicking Continue on Stage-Clear Settlement Panel transitions cleanly to Spire Map")
+			# Verify 3-Beat Post-Clear Map Progression Reveal (Stamp -> Crimson Dashed Trail -> Unlock):
+			# During animation: pan & zoom MUST work, while selecting any map node MUST be locked!
+			var mv: Control = app._map_view
+			check(mv.is_revealing(), "Returning to Map after clearing a node starts 3-beat progression reveal animation")
+			var avail_after: Array = app.run.map_state.get("available_ids", [])
+			if not avail_after.is_empty():
+				var locked_nid: String = str(avail_after[0])
+				var locked_btn := mv._node_buttons.get(locked_nid, null) as Button
+				check(locked_btn != null and locked_btn.disabled,
+					"Newly unlocking map nodes remain disabled/locked until reveal animation completes")
+				# Attempting to select a node mid-reveal MUST be blocked
+				app._on_map_node_selected(locked_nid)
+				check(app.current_screen == "map", "Node selection is blocked while map progression reveal is active")
+				# Zooming & panning MUST remain fully interactive during the reveal animation!
+				var z_rev_before: float = mv.get_zoom()
+				var p_rev_before: Vector2 = mv.get_pan()
+				var rev_wheel := InputEventMouseButton.new()
+				rev_wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+				rev_wheel.pressed = true
+				rev_wheel.position = mv.size * 0.5
+				mv._gui_input(rev_wheel)
+				mv.pan_by(Vector2(28.0, 22.0))
+				check(mv.get_zoom() > z_rev_before + 0.04 and (mv.get_pan() - p_rev_before).length() > 10.0,
+					"Map zoom and pan stay fully usable while progression reveal animation plays")
+				# Advance through all 3 beats: stamp -> trail -> unlock -> idle!
+				var saw_stamp := false
+				var saw_trail := false
+				var saw_unlock := false
+				for _rf in range(130):
+					mv._process(0.016)
+					var ph: String = mv.get_reveal_phase()
+					if ph == "stamp":
+						saw_stamp = true
+					elif ph == "trail":
+						saw_trail = true
+					elif ph == "unlock":
+						saw_unlock = true
+					if not mv.is_revealing():
+						break
+				check(saw_stamp and saw_trail and saw_unlock and not mv.is_revealing(),
+					"Map progression animation steps cleanly through stamp -> trail -> unlock -> idle")
+				var unlocked_btn := mv._node_buttons.get(locked_nid, null) as Button
+				check(unlocked_btn != null and not unlocked_btn.disabled,
+					"Next-floor map nodes unlock and become clickable immediately when reveal animation finishes")
+
+			# 2. Victory WITH skill offer embeds 1-click Skill Inscribe inside Settlement Panel -> returns directly to Map!
+			app._show_screen("combat")
+			app.run.last_victory_loot = {
+				"gold": 25, "shards": 6,
+				"relic": {}, "skill_offer": Catalog.RUNE_SKILLS[3],
+				"claimed_gold": false, "claimed_relic": false, "claimed_skill": false, "is_boss": false,
+				"damage_dealt": 190, "gems_cleared": 24, "best_combo": 2, "enemies_slain": 2, "swaps": 4
+			}
+			app._handle_combat_victory_flow()
+			await process_frame
+			var sk_btn := app._modal_vbox.find_child("LootSkillBtn", true, false) as Button
+			check(app._modal_root.visible and sk_btn != null and app._modal_vbox.find_child("VictorySettlementCard", true, false) != null,
+				"Settlement Panel embeds optional Skill offer alongside battle summary without extra claim clicks")
+			if sk_btn != null:
+				sk_btn.pressed.emit()
+				await process_frame
+			check(app.current_screen == "map" and not app._modal_root.visible and app._toast_panel.visible,
+				"Inscribing offered victory skill returns straight to Map with Toast in 1 click")
 			# Verify Toast Tween stays visible during its hold window (not dismissed early after entrance!)
 			if app._toast_tween != null and app._toast_tween.is_valid():
 				app._toast_tween.custom_step(0.60)
 			check(app._toast_panel.visible and app._toast_panel.modulate.a >= 0.95,
 				"Toast remains fully visible during its hold duration (modulate.a=%.2f)" % app._toast_panel.modulate.a)
-
-			# 2. Victory WITH skill offer opens streamlined 1-click skill modal -> clicking 铭刻 returns directly to Map!
-			app._show_screen("combat")
-			app.run.last_victory_loot = {
-				"gold": 25, "shards": 6,
-				"relic": {}, "skill_offer": Catalog.RUNE_SKILLS[3],
-				"claimed_gold": false, "claimed_relic": false, "claimed_skill": false, "is_boss": false
-			}
-			app._handle_combat_victory_flow()
-			await process_frame
-			var sk_btn := app._modal_vbox.find_child("LootSkillBtn", true, false) as Button
-			check(app._modal_root.visible and sk_btn != null and app._modal_vbox.find_child("LootGoldBtn", true, false) == null,
-				"Victory modal omits redundant Gold/Relic claim buttons and only prompts when a skill card choice exists")
-			if sk_btn != null:
-				sk_btn.pressed.emit()
-				await process_frame
-			check(app.current_screen == "map" and not app._modal_root.visible,
-				"Inscribing offered victory skill returns straight to Map in 1 click (no extra confirm button)")
 
 			# 3. Shrine choice resolves straight back to Map + Toast (no passive result modal!)
 			app._open_shrine_modal()

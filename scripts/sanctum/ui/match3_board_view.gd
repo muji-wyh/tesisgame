@@ -41,16 +41,24 @@ const VFX_GLOW := preload("res://assets/sanctum/art/vfx/vfx_glow.webp")
 const VFX_STAR := preload("res://assets/sanctum/art/vfx/vfx_star.webp")
 const VFX_BURST := preload("res://assets/sanctum/art/vfx/vfx_burst.webp")
 
-# Calibrated Montezuma Kinematics (measured from 手感.mp4)
-const SWAP_DURATION := 0.235           # ~7 frames @30fps — readable, weighty slide (not too fast!)
+# Calibrated Montezuma Kinematics (measured frame-by-frame from 手感.mp4 & 填补时机.mp4 @ 30fps):
+# - Match FX glow: ~0.72s (21-22 frames) of rhythmic 4-beat white-hot shimmer before shatter!
+# - Shatter dissolve: ~0.18s crisp collapse into faceted shards & empty stone wells.
+# - Global Refill Gate ("填补时机"): while ANY match group is still glowing/shattering OR any
+#   valid player swap is in-flight, already-erased empty wells HOLD STEADY without dropping —
+#   giving players an uninterrupted stable board to chain 2x/3x/4x manual combos!
+#   Only once ALL active FX & swaps settle + EMPTY_HOLD_DURATION (~0.18s) do empty columns
+#   drop & refill together at a readable, weighty speed (~8.8 tiles/s).
+const SWAP_DURATION := 0.235           # ~7 frames @30fps — readable, weighty slide
 const INVALID_OUT_DURATION := 0.215    # ~6.5 frames out
 const INVALID_BACK_DURATION := 0.225   # ~6.8 frames elastic return
-const MATCH_FX_DURATION := 0.460       # Step 1: multi-pulse white-hot match glow FX
-const MATCH_SHATTER_DURATION := 0.110  # Step 2a: crisp shatter collapse
-const EMPTY_HOLD_DURATION := 0.140     # Step 2b: visible empty stone wells before refill!
-const FALL_SPEED_TILES_PER_SEC := 10.6 # Step 3: weighty waterfall gravity
-const FALL_ACCEL_TILES_PER_SEC2 := 26.0
-const BOUNCE_DURATION := 0.130
+const MATCH_FX_DURATION := 0.720       # Step 1: ~22 frames @30fps — full rhythmic Montezuma shimmer!
+const MATCH_SHATTER_DURATION := 0.180  # Step 2a: ~5.5 frames — readable shatter fade into empty well
+const EMPTY_HOLD_DURATION := 0.180     # Step 2b: ~5.5 frames — crisp beat after last active FX ends before refill
+const FALL_SPEED_TILES_PER_SEC := 8.8  # Step 3: deliberate, easy-to-read waterfall gravity (measured ~7.5-9.5 t/s)
+const FALL_ACCEL_TILES_PER_SEC2 := 21.0
+const FALL_MAX_SPEED_TILES_PER_SEC := 16.5
+const BOUNCE_DURATION := 0.135
 
 enum AnimPhase { IDLE, SWAPPING, INVALID_SWAP, POPPING, FALLING }
 
@@ -85,6 +93,7 @@ var _falling_targets: Dictionary = {} # Vector2i(to_row, col) -> true
 var _combo_chain_level: int = 0
 var _combo_reset_timer: float = 0.0
 var _had_activity: bool = false
+var _refill_gate_timer: float = 0.0 # Global Montezuma refill cadence timer after all active FX/swaps settle!
 
 # Tactile Micro-Juice Pools
 var _pop_particles: Array[Dictionary] = []
@@ -135,6 +144,7 @@ func bind(b: Board) -> void:
 	_combo_chain_level = 0
 	_combo_reset_timer = 0.0
 	_had_activity = false
+	_refill_gate_timer = 0.0
 	_land_squashes.clear()
 	_neighbor_nudges.clear()
 	_pop_particles.clear()
@@ -384,7 +394,9 @@ func _enqueue_match_group(wave: Dictionary, is_player_swap: bool) -> void:
 		_combo_chain_level = 1
 	else:
 		_combo_chain_level += 1
-	_combo_reset_timer = 1.15
+	# Generous combo window (1.85s) so chaining manual swaps while wells hold steady feels rewarding!
+	_combo_reset_timer = 1.85
+	_refill_gate_timer = 0.0
 	wave["cascades"] = _combo_chain_level
 	wave["wave_index"] = _combo_chain_level
 
@@ -598,7 +610,7 @@ func _spawn_column_falls(col: int) -> void:
 			"from_row": from_r,
 			"to_row": to_r,
 			"cur_row": from_r,
-			"vel": FALL_SPEED_TILES_PER_SEC * 0.62,
+			"vel": FALL_SPEED_TILES_PER_SEC * 0.65,
 			"delay": stagger,
 			"color": int(item.color),
 			"special": int(item.special),
@@ -643,7 +655,12 @@ func _process(delta: float) -> void:
 	for sw: Dictionary in finished_valid_swaps:
 		_finish_valid_swap(sw)
 
-	# 2. Advance all concurrent Match Groups: FX Glow -> Shatter & Erase -> Empty Well Hold -> Refill!
+	# 2. Advance all concurrent Match Groups: FX Glow (0.72s) -> Shatter & Erase (0.18s) -> Empty Well Hold!
+	#    MONTEZUMA REFILL GATE ("填补时机.mp4"):
+	#    While ANY match group is still in "fx"/"shatter" OR any valid player swap is sliding,
+	#    already-cleared empty wells HOLD STEADY without dropping! Once every active FX & valid swap
+	#    finishes and the short post-clear beat (EMPTY_HOLD_DURATION) elapses, ALL empty columns
+	#    drop & refill together cleanly!
 	var columns_ready_to_refill: Dictionary = {}
 	for i in range(_active_matches.size() - 1, -1, -1):
 		var mg: Dictionary = _active_matches[i]
@@ -662,14 +679,38 @@ func _process(delta: float) -> void:
 					board_ref.commit_erase_cells(payload.cleared, payload.unlock_positions, payload.spawned_specials)
 				mg.stage = "empty"
 				mg.t = 0.0
-		elif stg == "empty":
-			if float(mg.t) >= EMPTY_HOLD_DURATION:
-				for c_key in mg.cols.keys():
-					columns_ready_to_refill[int(c_key)] = true
-				_active_matches.remove_at(i)
+				_refill_gate_timer = 0.0
 
-	# Also check any column that still has orphaned empty cells once no match/swap blocks it
-	if board_ref != null and not board_ref.grid.is_empty():
+	# Check whether any match is still playing glow/shatter FX OR any valid player swap is in-flight
+	var any_active_fx_or_valid_swap := false
+	for sw: Dictionary in _active_swaps:
+		if bool(sw.valid):
+			any_active_fx_or_valid_swap = true
+			break
+	var has_empty_groups := false
+	for mg: Dictionary in _active_matches:
+		var stg := str(mg.stage)
+		if stg == "fx" or stg == "shatter":
+			any_active_fx_or_valid_swap = true
+		elif stg == "empty":
+			has_empty_groups = true
+
+	if any_active_fx_or_valid_swap:
+		# Reset the post-FX quiet beat whenever the player chains another swap or FX is still shimmering!
+		_refill_gate_timer = 0.0
+	elif has_empty_groups:
+		_refill_gate_timer += dt
+		if _refill_gate_timer >= EMPTY_HOLD_DURATION:
+			_refill_gate_timer = 0.0
+			for i in range(_active_matches.size() - 1, -1, -1):
+				var mg: Dictionary = _active_matches[i]
+				if str(mg.stage) == "empty":
+					for c_key in mg.cols.keys():
+						columns_ready_to_refill[int(c_key)] = true
+					_active_matches.remove_at(i)
+
+	# Safety catch for any orphaned empty cells ONLY when no active FX or valid swap is gating refill
+	if not any_active_fx_or_valid_swap and not has_empty_groups and board_ref != null and not board_ref.grid.is_empty():
 		var block_busy := _collect_swap_or_match_busy_cells()
 		for col in range(Board.COLS):
 			var has_empty := false
@@ -699,7 +740,7 @@ func _process(delta: float) -> void:
 				ft.delay = maxf(0.0, float(ft.delay) - dt)
 				col_active[col] = true
 				continue
-			var vel := minf(21.0, float(ft.vel) + FALL_ACCEL_TILES_PER_SEC2 * dt)
+			var vel := minf(FALL_MAX_SPEED_TILES_PER_SEC, float(ft.vel) + FALL_ACCEL_TILES_PER_SEC2 * dt)
 			ft.vel = vel
 			var nr := float(ft.cur_row) + vel * dt
 			if nr >= float(ft.to_row):
@@ -1138,16 +1179,18 @@ func _draw() -> void:
 		var center := _cell_center(float(pos.x), float(pos.y)) + dip
 		if stg == "fx":
 			var u := clampf(float(mg.t) / MATCH_FX_DURATION, 0.0, 1.0)
-			# Montezuma's signature 3-beat rhythmic white-hot luminous shimmer before disappearing!
-			var beat := 0.50 + 0.50 * sin(u * PI * 5.0)
-			var white_flash := clampf(0.32 + u * 0.52 + beat * 0.34, 0.0, 1.0)
-			var glow_ring := clampf(0.45 + 0.55 * beat, 0.0, 1.0)
-			var inflate := 1.0 + 0.11 * sin(u * PI * 2.0) + 0.07 * u
+			# Montezuma's signature 4-beat rhythmic white-hot luminous shimmer (0.72s) with star glint before shattering!
+			var beat := 0.50 + 0.50 * sin(u * PI * 7.0)
+			var white_flash := clampf(0.36 + u * 0.44 + beat * 0.36, 0.0, 1.0)
+			var glow_ring := clampf(0.50 + 0.50 * beat, 0.0, 1.0)
+			var inflate := 1.0 + 0.11 * sin(u * PI * 3.0) + 0.08 * u
 			_draw_single_gem(center, cell, Vector2(inflate, inflate), white_flash, 1.0, glow_ring)
+			var star_r := _cell_size * (0.36 + 0.18 * beat)
+			draw_texture_rect(VFX_STAR, Rect2(center - Vector2.ONE * star_r, Vector2.ONE * (star_r * 2.0)), false, Color(1.0, 0.98, 0.88, 0.35 + 0.45 * beat))
 		elif stg == "shatter":
 			var u := clampf(float(mg.t) / MATCH_SHATTER_DURATION, 0.0, 1.0)
-			var pop_s := lerpf(1.18, 0.12, u * u)
-			_draw_single_gem(center, cell, Vector2(pop_s, pop_s), 1.0 - u * 0.4, 1.0 - u, 1.0 - u)
+			var pop_s := lerpf(1.16, 0.08, u * u)
+			_draw_single_gem(center, cell, Vector2(pop_s, pop_s), 1.0 - u * 0.35, 1.0 - u, 1.0 - u)
 
 	# 3b. Draw all concurrent Swapping & Invalid-Swap pairs (deliberate 0.235s glide!)
 	for sw: Dictionary in _active_swaps:

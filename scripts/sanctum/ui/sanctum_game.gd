@@ -111,6 +111,7 @@ var _active_event: Dictionary = {}
 var _pending_after_modal: String = "" # "" | "combat_victory" | "map"
 var _pending_swap_report: Dictionary = {}
 var _combat_finishing_lock: bool = false
+var _pending_map_reveal_node_id: String = ""
 
 
 func _ready() -> void:
@@ -384,6 +385,8 @@ func _publish_state() -> void:
 		"node_rects": node_rects,
 		"map_zoom": _map_view.get_zoom() if (_map_view != null and current_screen == "map") else 1.0,
 		"map_pan": [_map_view.get_pan().x, _map_view.get_pan().y] if (_map_view != null and current_screen == "map") else [0.0, 0.0],
+		"map_revealing": _map_view.is_revealing() if (_map_view != null and current_screen == "map") else false,
+		"map_reveal_phase": _map_view.get_reveal_phase() if (_map_view != null and current_screen == "map") else "idle",
 		"board_grid_rect": board_grid_rect,
 		"board_rows": run.board.ROWS,
 		"board_cols": run.board.COLS,
@@ -805,6 +808,7 @@ func _build_hub_ui() -> void:
 	_hub_start_btn.add_theme_font_size_override("font_size", 18)
 	_hub_start_btn.pressed.connect(func() -> void:
 		audio.play_level_up()
+		_pending_map_reveal_node_id = ""
 		run.start_run(meta, meta.selected_hero, meta.selected_ascension)
 		if _board_view != null:
 			_board_view.reset_run_hint_state()
@@ -984,8 +988,12 @@ func _build_map_ui() -> void:
 	map_holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(map_holder)
 	_map_view = MapView.new()
+	_map_view.reduced_motion = reduced_motion
 	_map_view.node_selected.connect(_on_map_node_selected)
 	_map_view.layout_settled.connect(_publish_state)
+	_map_view.reveal_step_cue.connect(func(cue: String, step_idx: int) -> void:
+		audio.play_map_reveal_cue(cue, step_idx))
+	_map_view.reveal_finished.connect(_publish_state)
 	map_holder.add_child(_map_view)
 
 
@@ -996,11 +1004,14 @@ func _refresh_map() -> void:
 	_map_header_lbl.text = str(act_def.name) + asc_sfx
 	_map_stats_lbl.text = "生命 %d/%d · %d 金 · Lv%d" % [run.hp, run.max_hp, run.gold, run.level]
 	_map_build_btn.text = "构筑 (%d)" % (run.active_skills.size() + run.weapons.size() + run.passives.size() + run.relics.size())
-	_map_view.set_map(run.map_state, run.act_index)
+	var reveal_id := _pending_map_reveal_node_id
+	_pending_map_reveal_node_id = ""
+	_map_view.set_map(run.map_state, run.act_index, reveal_id)
 	_publish_state.call_deferred()
 
 
 func _start_trial_combat() -> void:
+	_pending_map_reveal_node_id = ""
 	run.start_trial(meta, meta.selected_hero)
 	_pending_swap_report.clear()
 	_combat_finishing_lock = false
@@ -1013,10 +1024,13 @@ func _start_trial_combat() -> void:
 
 
 func _on_map_node_selected(node_id: String) -> void:
+	if _map_view != null and _map_view.is_revealing():
+		return
 	audio.play_parchment()
 	var res := run.enter_map_node(node_id)
 	if not bool(res.get("ok", false)):
 		return
+	_pending_map_reveal_node_id = node_id
 	match str(res.screen):
 		"combat":
 			_pending_swap_report.clear()
@@ -1365,15 +1379,14 @@ func _on_board_match_wave_resolved(wave_payload: Dictionary, is_player_swap: boo
 
 
 func _handle_combat_victory_flow() -> void:
-	## Streamlined post-combat flow:
-	## - Only pop an Evolution modal when a Mythic Super-Weapon actually awakens; otherwise fold Elite/Boss chest
-	##   rewards straight into the victory flow without chaining an extra "秘宝宝箱 -> 继续" dialog!
-	## - Auto-collect guaranteed Gold, Shards & Relics immediately (no tedious "拾取/装备 -> 返回地图" double-click!).
-	## - Only open a modal when there is a REAL player choice (e.g. inscribing a new Active Rune Skill card).
-	var bonus_notes: Array[String] = []
-	var loot: Dictionary = run.last_victory_loot
-	var room_gold := int(loot.get("gold", 0))
-	var room_shards := int(loot.get("shards", 0))
+	## Celebratory Stage-Clear Settlement Panel (inspired by Montezuma's LEVEL COMPLETED scroll,
+	## rendered in Sanctum of Runes' antique parchment & brass craft!):
+	## - Auto-collects guaranteed Gold, Shards, Elite/Boss Relics, and Chest rewards (zero chore clicking!).
+	## - If a Mythic Super-Weapon awakened, shows the Evolution spotlight first, then presents the unified Settlement Panel.
+	## - Every cleared combat room ALWAYS pops a crisp, gratifying Stage-Clear Settlement Panel summarizing
+	##   battle performance (Damage, Gems Cleared, Best Combo, Act Progress) + received rewards + optional Skill offer
+	##   + a single primary "继续" CTA (also dismissible via Enter / Esc / outside click!).
+	var extra_relics: Array[Dictionary] = []
 	var chest_gold_sum := 0
 	while run.pending_chest_evolutions > 0:
 		var chest := run.open_victory_chest()
@@ -1385,45 +1398,27 @@ func _handle_combat_victory_flow() -> void:
 			return
 		audio.play_chest()
 		if not relic_dict.is_empty():
-			bonus_notes.append("获得遗物「%s」" % str(relic_dict.name))
+			extra_relics.append(relic_dict)
 		chest_gold_sum += int(chest.get("gold", 0))
-	var total_gold := room_gold + chest_gold_sum
 	if run.run_victorious:
 		audio.play_victory()
 		_open_run_end_modal(true)
 		return
+	var loot: Dictionary = run.last_victory_loot
 	loot["claimed_gold"] = true
+	loot["chest_gold_bonus"] = chest_gold_sum
+	var claimed_relics: Array[Dictionary] = []
+	for er: Dictionary in extra_relics:
+		claimed_relics.append(er)
 	var loot_relic: Dictionary = loot.get("relic", {})
 	if not loot_relic.is_empty() and not bool(loot.get("claimed_relic", false)):
 		run.add_relic(str(loot_relic.id))
 		loot["claimed_relic"] = true
-		bonus_notes.append("获得遗物「%s」" % str(loot_relic.name))
-	var loot_skill: Dictionary = loot.get("skill_offer", {})
-	# Only pause for a modal when there's a meaningful optional decision (new skill card offer).
-	if not loot_skill.is_empty() and not bool(loot.get("claimed_skill", false)):
-		audio.play_milestone()
-		if chest_gold_sum > 0:
-			bonus_notes.append("宝箱 +%d 金币" % chest_gold_sum)
-		_open_victory_banner_modal(bonus_notes)
-		return
-	# Zero decision needed -> auto-claim everything, celebrate with audio + non-blocking toast, and glide back to Map!
-	audio.play_coin()
-	var summary_parts: Array[String] = ["肃清此室"]
-	if total_gold > 0:
-		summary_parts.append("+%d 金币" % total_gold)
-	if room_shards > 0:
-		summary_parts.append("+%d 碎片" % room_shards)
-	for note: String in bonus_notes:
-		summary_parts.append(note)
-	var adv := run.advance_after_victory()
-	if int(adv.get("new_act", 0)) > 0:
-		summary_parts.append("进入第 %d 章" % int(adv.new_act))
-	if str(adv.screen) == "victory":
-		audio.play_victory()
-		_open_run_end_modal(true)
-	else:
-		_show_screen("map")
-		_show_toast(" · ".join(summary_parts), ICON_CROWN, Hades.GOLD, 3.2)
+		claimed_relics.append(loot_relic)
+	elif not loot_relic.is_empty():
+		claimed_relics.append(loot_relic)
+	audio.play_milestone()
+	_open_victory_banner_modal(claimed_relics, chest_gold_sum)
 
 
 # ==============================================================================
@@ -1554,6 +1549,7 @@ func _add_accordion_header(title: String, open_dict: Dictionary, key: String, ac
 
 func _render_drawer() -> void:
 	for c in _drawer_vbox.get_children():
+		_drawer_vbox.remove_child(c)
 		c.queue_free()
 	match _active_drawer:
 		"heroes":
@@ -1954,6 +1950,7 @@ func _open_modal_shell(max_w: float = 540.0) -> void:
 	if _draft_overlay != null:
 		_draft_overlay.close_draft()
 	for c in _modal_vbox.get_children():
+		_modal_vbox.remove_child(c)
 		c.queue_free()
 	_size_modal_card(max_w)
 	_board_view.input_enabled = false
@@ -2143,39 +2140,183 @@ func _finish_victory_return(toast_msg: String = "") -> void:
 		_open_run_end_modal(true)
 	else:
 		_show_screen("map")
-		if not toast_msg.is_empty():
-			_show_toast(toast_msg, ICON_CROWN, Hades.GOLD, 2.8)
+		var final_toast := toast_msg
+		if int(adv.get("new_act", 0)) > 0:
+			var act_msg := "进入第 %d 章 · 生命恢复 30%%" % int(adv.new_act)
+			final_toast = (final_toast + " · " + act_msg) if not final_toast.is_empty() else act_msg
+		if not final_toast.is_empty():
+			_show_toast(final_toast, ICON_CROWN, Hades.GOLD, 2.8)
 
 
-func _open_victory_banner_modal(extra_notes: Array[String] = []) -> void:
-	## Distilled Victory Skill Offer: Gold, Shards & Relics are auto-claimed (zero chore clicking!),
-	## so this modal appears ONLY when a new Active Rune Skill card is offered — one click to inscribe OR skip right back to Map!
-	_open_modal_shell(520.0)
-	_modal_vbox.add_child(_make_modal_header("肃清此室 · 领悟圣痕", ICON_CROWN, Hades.GOLD))
+func _make_settlement_stat_row(label_text: String, value_text: String, icon_tex: Texture2D, value_col: Color) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
+	var lbl := Hades.make_label(label_text, 13, Color("#5a4126"), false)
+	lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	lbl.custom_minimum_size = Vector2(78, 0)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(lbl)
+	var val := Hades.make_label(value_text, 16, value_col, true)
+	val.add_theme_color_override("font_shadow_color", Color("#f2e4c4", 0.55))
+	val.custom_minimum_size = Vector2(82, 0)
+	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	row.add_child(val)
+	if icon_tex != null:
+		var ico := TextureRect.new()
+		ico.texture = icon_tex
+		ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ico.custom_minimum_size = Vector2(18, 18)
+		ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(ico)
+	return row
+
+
+func _open_victory_banner_modal(claimed_relics: Array[Dictionary] = [], chest_gold_bonus: int = 0) -> void:
+	## Stage-Clear Settlement Panel (Montezuma "LEVEL COMPLETED" parchment scroll rhythm + Sanctum dark-fantasy craft):
+	## Shows clear completion stamp, battle stats (Damage / Gems / Best Combo), auto-collected rewards (Gold / Shards / Relics),
+	## Spire Act progress bar, optional 1-click Skill card offer, and a single crisp "继续" CTA!
+	_open_modal_shell(460.0)
 	var loot: Dictionary = run.last_victory_loot
-	var room_gold := int(loot.get("gold", 0))
+	var room_gold := int(loot.get("gold", 0)) + chest_gold_bonus
 	var room_shards := int(loot.get("shards", 0))
+	var dmg_dealt := int(loot.get("damage_dealt", run.battle_damage_dealt))
+	var gems_cleared := int(loot.get("gems_cleared", run.battle_gems_cleared))
+	var best_combo := maxi(1, int(loot.get("best_combo", run.battle_best_combo)))
+	var slain := maxi(1, int(loot.get("enemies_slain", run.battle_enemies_slain)))
+	var is_boss := bool(loot.get("is_boss", false))
+	var is_elite := int(loot.get("node_type", run.current_node_type)) == SpireMap.NodeType.ELITE
 
-	var reward_parts: Array[String] = []
-	if room_gold > 0:
-		reward_parts.append("已收 +%d 金币" % room_gold)
-	if room_shards > 0:
-		reward_parts.append("+%d 碎片" % room_shards)
-	for n: String in extra_notes:
-		reward_parts.append(n)
-	var stats := Hades.make_label(" · ".join(reward_parts), 12, Hades.GOLD)
-	stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_modal_vbox.add_child(stats)
+	# 1. Celebratory Title Banner
+	var heading := "章首讨伐 · 过关结算" if is_boss else ("精英肃清 · 过关结算" if is_elite else "关卡完成 · 过关结算")
+	_modal_vbox.add_child(_make_modal_header(heading, ICON_CROWN, Hades.GOLD))
 
+	# 2. Antique Vellum Settlement Scroll (inspired by Montezuma LEVEL COMPLETED parchment card!)
+	var scroll_card := PanelContainer.new()
+	scroll_card.name = "VictorySettlementCard"
+	scroll_card.add_theme_stylebox_override("panel", Hades.parchment_panel(18.0, 14.0))
+	_modal_vbox.add_child(scroll_card)
+
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 8)
+	scroll_card.add_child(sv)
+
+	# Completion stamp row (check icon + enemies cleared / act floor)
+	var stamp_row := HBoxContainer.new()
+	stamp_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	stamp_row.add_theme_constant_override("separation", 6)
+	sv.add_child(stamp_row)
+	var chk := TextureRect.new()
+	chk.texture = ICON_CHECK
+	chk.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	chk.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	chk.custom_minimum_size = Vector2(20, 20)
+	chk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	stamp_row.add_child(chk)
+	var floor_in_act := clampi(((run.floors_cleared - 1) % 11) + 1, 1, 11)
+	var stamp_lbl := Hades.make_label("第 %d 章 · %d/11 层  ·  击败 %d 敌" % [run.act_index, floor_in_act, slain], 13, Color("#245946"), true)
+	stamp_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	stamp_row.add_child(stamp_lbl)
+
+	# Subtle etched sepia divider
+	var sep1 := ColorRect.new()
+	sep1.color = Color("#7a5c36", 0.42)
+	sep1.custom_minimum_size = Vector2(0, 1.5)
+	sep1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sv.add_child(sep1)
+
+	# Battle performance rows (Damage, Gems Cleared, Best Combo)
+	sv.add_child(_make_settlement_stat_row("本战总伤", str(dmg_dealt), ICON_SWORD, Color("#8f1e1a")))
+	sv.add_child(_make_settlement_stat_row("消除符石", "%d 颗" % gems_cleared, _gem_icon_cache[0] if not _gem_icon_cache.is_empty() else ICON_STAR, Color("#3a2614")))
+	sv.add_child(_make_settlement_stat_row("最高连消", "%d 连" % best_combo, ICON_FLAME, Color("#9a5812")))
+
+	# Auto-collected rewards strip (sunken warm-stone tray inside parchment, like Montezuma's key/chest bar!)
+	var reward_tray := PanelContainer.new()
+	var rt_sb := StyleBoxFlat.new()
+	rt_sb.bg_color = Color("#4a3822", 0.18)
+	rt_sb.border_color = Color("#7d5e38", 0.45)
+	rt_sb.set_border_width_all(1)
+	rt_sb.set_corner_radius_all(6)
+	rt_sb.content_margin_left = 12
+	rt_sb.content_margin_right = 12
+	rt_sb.content_margin_top = 8
+	rt_sb.content_margin_bottom = 8
+	reward_tray.add_theme_stylebox_override("panel", rt_sb)
+	sv.add_child(reward_tray)
+
+	var rv := VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 6)
+	reward_tray.add_child(rv)
+
+	var loot_row := HBoxContainer.new()
+	loot_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	loot_row.add_theme_constant_override("separation", 18)
+	rv.add_child(loot_row)
+
+	# Gold earned (auto-claimed)
+	var g_box := HBoxContainer.new()
+	g_box.add_theme_constant_override("separation", 5)
+	var g_ico := TextureRect.new()
+	g_ico.texture = ICON_GOLD
+	g_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	g_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	g_ico.custom_minimum_size = Vector2(18, 18)
+	g_ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	g_box.add_child(g_ico)
+	var g_lbl := Hades.make_label("+%d 金币" % room_gold, 14, Color("#6e4408"), true)
+	g_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	g_box.add_child(g_lbl)
+	loot_row.add_child(g_box)
+
+	# Shards earned (auto-claimed)
+	var s_box := HBoxContainer.new()
+	s_box.add_theme_constant_override("separation", 5)
+	var s_ico := TextureRect.new()
+	s_ico.texture = ICON_SHARD
+	s_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	s_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	s_ico.custom_minimum_size = Vector2(18, 18)
+	s_ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	s_box.add_child(s_ico)
+	var s_lbl := Hades.make_label("+%d 碎片" % room_shards, 14, Color("#245946"), true)
+	s_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	s_box.add_child(s_lbl)
+	loot_row.add_child(s_box)
+
+	# Remaining HP snapshot
+	var hp_box := HBoxContainer.new()
+	hp_box.add_theme_constant_override("separation", 5)
+	var hp_ico := TextureRect.new()
+	hp_ico.texture = ICON_HEART
+	hp_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	hp_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hp_ico.custom_minimum_size = Vector2(17, 17)
+	hp_ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hp_box.add_child(hp_ico)
+	var hp_lbl := Hades.make_label("%d/%d" % [run.hp, run.max_hp], 13, Color("#7a1f1c"), true)
+	hp_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	hp_box.add_child(hp_lbl)
+	loot_row.add_child(hp_box)
+
+	# Auto-equipped Elite / Boss Relics inside the reward tray
+	for rel: Dictionary in claimed_relics:
+		var rel_lbl := Hades.make_label("★ 已获遗物「%s」— %s" % [str(rel.name), str(rel.desc)], 11, Color("#4b2569"), false)
+		rel_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+		rel_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rel_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rv.add_child(rel_lbl)
+
+	# 3. Optional Active Rune Skill Card Offer (1-click inscribe returns straight to Map!)
 	var loot_skill: Dictionary = loot.get("skill_offer", {})
-	if not loot_skill.is_empty() and not bool(loot.get("claimed_skill", false)):
+	var has_skill_offer := not loot_skill.is_empty() and not bool(loot.get("claimed_skill", false))
+	if has_skill_offer:
 		_modal_vbox.add_child(_make_modal_action_card(
 			_skill_icon_cache.get(str(loot_skill.id), ICON_BOLT),
-			"圣痕技能牌 · %s" % str(loot_skill.name),
+			"额外战利品 · 圣痕「%s」" % str(loot_skill.name),
 			str(loot_skill.desc),
 			"LootSkillBtn",
-			"铭刻",
+			"铭刻并继续",
 			Color(loot_skill.get("color", Hades.CRIMSON)), true, false,
 			func() -> void:
 				audio.play_skill_cast()
@@ -2184,14 +2325,15 @@ func _open_victory_banner_modal(extra_notes: Array[String] = []) -> void:
 				_finish_victory_return("已铭刻圣痕「%s」" % str(loot_skill.name))
 		))
 
+	# 4. Crisp Primary Continue Button (single click -> Spire Map, zero extra chore!)
 	var next_btn := Button.new()
 	next_btn.name = "VictoryMapBtn"
-	next_btn.text = "跳过，返回地图"
+	next_btn.text = "跳过圣痕 · 继续" if has_skill_offer else "继续"
 	next_btn.icon = ICON_SWORD
 	next_btn.expand_icon = true
 	next_btn.add_theme_constant_override("icon_max_width", 18)
-	next_btn.custom_minimum_size = Vector2(0, 42)
-	Hades.style_button(next_btn, Hades.BORDER_BRONZE, false, true)
+	next_btn.custom_minimum_size = Vector2(0, 44)
+	Hades.style_button(next_btn, Hades.GOLD if not has_skill_offer else Hades.BORDER_BRONZE, not has_skill_offer, false)
 	next_btn.pressed.connect(func() -> void:
 		audio.play_parchment()
 		_finish_victory_return())
@@ -2429,6 +2571,7 @@ func _open_run_end_modal(victorious: bool) -> void:
 	retry_btn.pressed.connect(func() -> void:
 		audio.play_level_up()
 		_close_modal()
+		_pending_map_reveal_node_id = ""
 		run.start_run(meta, meta.selected_hero, meta.selected_ascension)
 		if _board_view != null:
 			_board_view.reset_run_hint_state()
