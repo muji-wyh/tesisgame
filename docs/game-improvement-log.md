@@ -164,3 +164,82 @@ proposing changes.
 - **Comfort & Repetition Check**: Pass; CSS diorama bob respects `html[data-reduced-motion="true"]`, zero horizontal/vertical overflow across `1473×1175`, `1280×800`, `390×844`, `320×568`, `568×320`, `320×320`.
 - **Needs Human Verification**: Visual taste review of the 6 Before/After comparison strips (`entry_compare_01..06`) — note that image tool previews are omitted in this model's tool channel, so human visual inspection of the rendered PNGs is explicitly flagged.
 - **Decision**: KEEP — Solves all four root causes of the poor Loading → Stage Selection flow cleanly with zero regressions.
+
+
+### Iteration 8 — Sanctum of Runes Depth & Balance Overhaul (2026-12-24)
+- **Area**: Core Gameplay / Progression & Difficulty
+- **North-Star Pillar**: Both (**爽感** via longer, richer 8×8 chain-building fights & dramatic Boss Phase 2 moments; **成就感** via earned XP leveling and clear tactical gap between mindless clicking and intentional play)
+- **Problem**: Human playtest feedback highlighted two P0 balance flaws on the rebooted *Sanctum of Runes* (`reboot/match3-roguelite`):
+  1. Enemies died too quickly before the player could enjoy Match-3 chain setups or read StS2 telegraphed intents (`SKILLED` killed Act 1 normals in `1.96` swaps, Elites in `1.76`, Bosses in `2.31` with `0.02–0.04` enemy actions; even `NOVICE` had `100.0%` 3-Act win rate at meta Lv0).
+  2. Level-ups arrived too effortlessly (`avg_lv_after_f1 = 2.21` after a single floor, `avg_lv_after_act1 = 6.58`), removing build tension and roguelite challenge.
+- **Hypothesis**: Expanding encounter depth (2–3 enemy squads from Floor 1, 2-wave reinforcements on deeper normal floors, Elite/Boss escorts + starting Ward, Boss 50% HP Phase 2 barrier + summon), recalibrating enemy HP/damage and player scaling (`Frenzy` 1.75×→1.50×, `combo_mult` 0.28→0.22, capped Azure delay to prevent infinite stunlock), and tightening the XP curve (`xp_next` 42→195 base, reduced passive/Gold XP flood) will extend combat into satisfying 6–12 swap tactical duels and create a decisive `Skilled vs. Novice` mastery gap.
+- **Minimal Change**: `scripts/sanctum/core/sanctum_catalog.gd`, `scripts/sanctum/core/run_state.gd`, `scripts/sanctum/ui/battle_arena_view.gd`, `scripts/sanctum/ui/sanctum_game.gd`, `tests/godot/sanctum_core_tests.gd`.
+- **Before vs. After Evidence** (Dual-Persona Headless Monte Carlo Bot, full 3-Act runs):
+  - `NOVICE (meta Lv0)`: Win rate **`100.0% → 0.0%`** (Act 1 clear `100% → 12.5%`, avg floors `33.0 → 8.8`); Act 1 normal swaps `3.70 → 12.10`; Boss swaps `4.56 → 24.50`; Level after Floor 1 **`2.21 → 1.13`**.
+  - `SKILLED (meta Lv0)`: Win rate **`100.0%`** (earned via 1-ply board scanning, ward timing, totem chaining & evo drafting); Act 1 normal swaps **`1.96 → 6.80`**, Act 2 **`2.70 → 10.26`**, Act 3 **`2.03 → 6.95`**, Elite **`1.76 → 7.60`** (enemy actions `0.02 → 1.90`), Boss **`2.31 → 9.21`** (enemy actions `0.04 → 1.92`); Level after Floor 1 **`2.29 → 1.06`**, after Act 1 **`6.21 → 4.63`**, final Lv **`12.1 → 9.7`** with `1.25` Mythic Evolutions.
+  - `NOVICE (meta Lv2)`: Win rate **`100.0% → 31.3%`** (Act 1 `81.3%`, Act 2 `43.8%`, avg floors `21.6`) — visible meta-progression payoff without trivializing Act 2–3.
+- **Comfort & Repetition Check**: Pass; 3-enemy mobile stage scales portraits (`0.80×`) and staggers middle intent pill `-18px` to prevent overlap on `390×844`.
+- **Needs Human Verification**: Live playtest pacing feel across Act 1 Floor 1–3, Wave 2 reinforcement arrival, and Act 1 Boss Phase 2 tension.
+- **Decision**: KEEP — Solves both reported P0 issues decisively while opening a massive `Skilled (+100% / +68.7%) vs. Novice` mastery gap.
+
+
+### Iteration 9 — Sanctum of Runes `/goal` Visceral Impact Overhaul (Iter 1–5 + Director Review) (2026-12-24)
+- **Area**: Game Feel / Combat Impact / Audio-Visual Sync
+- **North-Star Pillar**: Both (**爽感** via true 0ms causal impact lock, tapered Hades II crescent slashes, priority local hit-stop, and `<10ms`-peak layered impact audio; **成就感** via unmistakable contrast between light pokes, heavy crits, crystalline Ward Shatters, Boss Phase 2 awakenings, and explosive Kill Finishers)
+- **Problem**: Phase 1 baseline analysis + Independent Adversarial Impact Director Review uncovered 5 concrete blockers to adult-grade 打击感:
+  1. **Premature state spoilers**: Enemy HP bars, Ward halos, Intent pills, Wave-2 spawns, and Hero HP drops mutated at `t = 0.00s` (200–480ms before volleys/strikes even landed).
+  2. **Flat straight-line slashes & weak dark-sprite flash**: `draw_line` lacked blade taper/mass; `Color(2.6, 2.6, 2.6)` left dark obsidian monsters muddy grey; no anticipation pullback before Hero strikes or Enemy counter-attacks.
+  3. **Hit-stop cooldown bug & un-frozen timeline**: A routine `32ms` medium hit-stop set a `152ms` cooldown that silently swallowed `105ms` killing-blow freezes; `_pending_impacts` and `_impact_rings` kept ticking during freezes.
+  4. **False-impact noise & text alignment bug**: Volleys triggered weak `6px` twitches even on 0-damage Gold matches; `draw_string` with `width = -1` ignored centering so big crit callouts drifted off-screen on 390px mobile.
+  5. **Audio mud & 55ms throttle collision**: Slow-peak 1.5–2.3s tails lacked a frame-0 crack; `55ms` throttle collided with `55ms` hit stagger, randomly dropping half of multi-hit dagger/lightning flurries.
+- **Minimal Change**:
+  - `scripts/sanctum/core/run_state.gd`: Added `hp_before/hp_after/ward_before/ward_after/ward_broken/ward_absorbed`, `pre_enemies`, `hero_hp_after/hero_ward_after`, `boss_phase2_uid/ward_after`, and `wave_spawned` to swap reports.
+  - `scripts/sanctum/ui/battle_arena_view.gd`: Implemented Presentation Shadow State (`_vis_enemy_hp/_ward`, `_vis_hero_hp/_ward`, `_wave_snapshot_enemies`) with 115ms Hades II damage-chunk ghost hold + bar impact flash; 2-phase anticipation pullback → explosive lunge + tilt on both Hero & Enemies; 4-tier impact hierarchy (`light/medium/heavy/ward_break/boss_phase2/finisher`) with priority local hit-stop (`30–110ms`, freezing combat timeline cleanly while Match-3 board stays 100% live); tapered crescent slashes, 4-point impact stars, localized radial backlights, jagged sky lightning bolts, diagonal fiery meteors, crystalline ward-shatter shards, over-driven `5.5×` white silhouette flash, crisp death cleave collapse, and properly centered `width=220` floating numbers.
+  - `scripts/sanctum/ui/match3_board_view.gd` & `scripts/sanctum/core/match3_board.gd`: Added radial neighbor stone cushion-nudges on match shatter + busy-aware `find_hint_move(busy_cells)`.
+  - `scripts/sanctum/ui/sanctum_audio.gd` & `assets/sanctum/audio/sfx_dark/{terminator0,slot_machine_stop,lizard_stage_3,totem_red1}.ogg`: Wired 0ms impact-locked layered SFX (`<1ms` onset, frame-0 `9.6ms`-peak crack + tiered body), lowered flurry throttle `55ms → 35ms` with ascending per-hit pitch ramp (`+0.055/hit`), and removed noisy swap-slide overlap.
+  - `scripts/sanctum/ui/sanctum_game.gd` & `tests/godot/sanctum_core_tests.gd`: Wired `impact_landed` & `combat_fx_settled` (eliminating dead wait after killing blows before victory modal) + added Causal Impact Lock, Priority Hit-Stop, and Non-Damaging Gold routing assertions.
+- **Before vs. After Evidence**:
+  - Godot core & impact suite: **`237 assertions, 0 failures`**, `0` missing CJK glyphs, `0` ObjectDB leaks.
+  - Live Chromium Desktop (`1280×800`) + Mobile (`390×844`) + 10-swap concurrent stress + `reduced_motion`: `0` console/page errors, WebAudio Master Bus 0 `running` (`maxPeak = 0.241–0.377`, zero clipping), `top_border_max <= 0.01` (zero dizzying camera shake), before/after contact sheets saved to `sanctum_impact_before_after_{desktop,mobile}.png`.
+- **Comfort & Repetition Check**: Pass; outer backdrop stays strictly anchored, vertical micro-dip capped at `<= 2.8px` on finishers only, `reduced_motion` cleanly disables flashes/hitstop/lunge/slashes and commits stats instantly.
+- **Needs Human Verification**: `[Needs Human Listening & Playtest]` Subjective acoustic punch balance across rapid concurrent multi-swaps and tactile contrast between normal hits, Ward Shatters, and Kill Finishers.
+- **Decision**: KEEP — Resolves every single Director Review P0/P1 finding with verified causal lock, zero regressions, and crisp high-contrast adult combat weight.
+
+### Iteration 10 — Director #2 Sign-Off Fixes (`SHIP`) (2026-12-24)
+- **Area**: Game Feel / Combat Impact / Causal Edge Cases
+- **North-Star Pillar**: Both (**爽感** & **成就感**)
+- **Problem**: Independent Final Adversarial Director #2 issued `FIX_FIRST` citing 5 line-level causal/edge-case bugs:
+  1. Thorns (`反伤！`) appended into player `hit_events` played ~240ms *before* the enemy attack that triggered it.
+  2. Boss Phase 2 guard summon/replacement was not protected by `_wave_snapshot_enemies`, spoiling at `t = 0.00s`.
+  3. Attacking enemies' Intent pills (`steps_left` / `intent_idx`) and `ward_attack` self-ward spoiled at `t = 0.00s`, and concurrent swaps could clobber pending enemy hits via `hero_sync`.
+  4. Azure (`lunar_aegis`) & Pearl (`blood_chalice`) volleys routed 100% to Hero instead of splitting attacking orbs to enemies; `match3_board_view.gd` `_combo_popups` still used `width = -1`.
+  5. Mid-combat Level-Up Draft HP gains (`vital_heart` / `ambrosia_boon`) did not resync `_vis_hero_hp`, and `_hero_flash` / `_enemy_flash` / `_dying_enemies` lacked `not reduced_motion` guards.
+- **Minimal Change**: Fixed all 5 items across `run_state.gd`, `battle_arena_view.gd`, `match3_board_view.gd`, `sanctum_game.gd`, and added 4 targeted regression assertions in `sanctum_core_tests.gd`.
+- **Before vs. After Evidence**:
+  - Director #2 Re-Audit Verdict: **`SHIP`**.
+  - Godot suite: **`241 assertions, 0 failures`**, `0` leaks, `0` missing CJK glyphs.
+  - Web build verified (`game-67ce10209f772638.pck.br`, `10.59 MB` Brotli, `12852` inputs / `17` outputs unchanged).
+  - Live Chromium Baseline → Shipped Iter 6: Desktop `arena_peak_diff` **`4.08 → 12.79` (+213%)**, `peak_hot` **`1020 → 2753` (+170%)**; Mobile `arena_peak_diff` **`3.14 → 9.85` (+214%)**, `peak_hot` **`94 → 371` (+295%)**, `top_border_max = 0.00` (Mobile); 10-swap concurrent stress (Normal + `reduced_motion`) both reached `combat_won: true, modal_open: true, animating: false, errors: []`, WebAudio `running` (`maxPeak = 0.321–0.403`).
+- **Decision**: KEEP & SHIP — Milestone exit criteria achieved.
+
+### Iteration 11 — Sanctum of Runes `/goal` Tension, Excitement & Adult Challenge Overhaul (2026-12-24)
+- **Area**: Core Gameplay / Tension, Pacing & Challenge
+- **North-Star Pillar**: Both (**爽感** via real-time Threat Pulse urgency, Combo Heat momentum ×1..×5, and explosive Charge Break-Stuns; **成就感** via high-stakes Doom Bomb defusal, Boss/Elite interrupt decisions, Last-Stand HP≤35% comeback adrenaline, and earned 58.3%→91.7% Skilled win curve)
+- **Problem**: Baseline Dual-Persona Monte Carlo (`sanctum_tension_sim.gd`) showed that even after earlier HP balancing, `SKILLED (meta Lv0)` still cleared `95.0%` of 3-Act runs with only `50%` clutch runs (`avg_min_hp_pct = 35.2%`), no real-time pressure while pondering moves, passive curse tiles, and no interruptible Boss/Elite climax attacks.
+- **Minimal Change** (Iter 1–5 + Adversarial Tension Director Review `FIX_FIRST` → **`SHIP`**):
+  - `scripts/sanctum/core/sanctum_catalog.gd`, `scripts/sanctum/core/match3_board.gd`, `scripts/sanctum/core/run_state.gd`:
+    1. **Interruptible Charge Attacks + Break-Stun**: Elites & Act Bosses telegraph lethal `charge_attack` intents (`40–84 dmg`) with a break threshold (`135–620`); breaking it mid-charge interrupts the nuke, stuns the foe (`+25%` punish damage + `+1` Vulnerable + `+12%` Frenzy), and triggers a `105ms` priority hit-stop + gold shockwave + `super_goal_comleted.ogg` chime on contact.
+    2. **Timed Doom-Curse Bombs**: Enemy curses plant ticking `3→2→1` countdown bombs; matching them defuses & grants `+6%` Frenzy (immediately disarmed on grid in concurrent live play so 1-step clutch defusals never falsely explode), while ignoring them detonates on the board (`play_doom_detonation_fx`) for `12 + act*4` damage.
+    3. **Real-Time Threat Pulse (`7.5s → 6.0s`) + Combo Heat Momentum (`×1..×5`, `+5% dmg / +2% crit` per tier)**: 5px amber→pulsing-crimson pressure wire advances enemy steps if the player hesitates (pauses cleanly during Frenzy, modals, drawers, animations, and active drags); rapid play sustains Heat up to `+25% dmg / +10% crit`.
+    4. **Last-Stand Adrenaline (`HP <= 35%`) + Escalating Battle Fury (`+6%` enemy dmg/swap after swap 6)**: Low-HP heartbeat vignette + `+25% dmg / +18% crit` comeback window; prolonged fights steadily escalate enemy lethality.
+  - `scripts/sanctum/ui/battle_arena_view.gd`, `scripts/sanctum/ui/match3_board_view.gd`, `scripts/sanctum/ui/sanctum_audio.gd`, `scripts/sanctum/ui/sanctum_game.gd`, `tests/godot/sanctum_core_tests.gd`: Wired full Causal Lock for Charge/Stun/Doom (`_vis_enemy_break_max`, `next_charge_break_*`, `charge_attack` & `doom_bomb` in `is_strike`, `doom_steps` preserved during falls), compact narrow-mobile top bar (`clip_text + ellipsis`), and imported `time_warning.ogg`, `super_goal_comleted.ogg`, `double_score_frenzy.ogg`.
+- **Before vs. After Evidence**:
+  - Monte Carlo (48 full 3-Act runs):
+    - `SKILLED (meta Lv0)`: Win rate **`95.0% → 58.3%`**, **Clutch Runs (HP≤35%) `50.0% → 83.3%`**, Avg Min HP **`35.2% → 13.8%`**, `57` Break-Stuns, `71` Doom threats.
+    - `SKILLED (meta Lv2)`: Win rate **`91.7%`** (clear mastery + meta growth payoff).
+    - `NOVICE (meta Lv0 / Lv2)`: Win rate **`0.0%` (4.5 floors) → `8.3%` (13.3 floors, Act 1 `50%`)**.
+  - Independent Adversarial Tension Director Re-Audit: **`SHIP`** (all 8 P0/P1 defects resolved and regression-tested).
+  - Godot suite: **`254 assertions, 0 failures`**, `846` CJK chars 100% covered, `0` ObjectDB leaks.
+  - Live Chromium E2E (`game-74f8fcd40b9f998b.pck.br`, `10.73 MB` Brotli): Desktop (`peakHeat: 5`, `hp: 64`, `combat_won: true`, `maxPeak: 0.400`), Mobile (`peakHeat: 5`, `hp: 41`, `maxPeak: 0.602`), `reduced_motion` (`peakHeat: 5`, `maxPeak: 0.334`) — **`0` console/page errors**, WebAudio `running`.
+- **Needs Human Verification**: `[Needs Human Playtest & Listening]` Subjective Threat Pulse duration (`7.5s` Act 1 / `6.75s` Act 2 / `6.0s` Act 3) and Doom Bomb / Charge Break excitement under real human hands.
+- **Decision**: KEEP & SHIP — Milestone exit criteria achieved.

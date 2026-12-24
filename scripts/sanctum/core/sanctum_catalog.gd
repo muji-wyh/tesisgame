@@ -152,14 +152,14 @@ const WEAPONS: Array[Dictionary] = [
 
 # 8 个被动圣物（Lv1..Lv5），与 8 主动神技一一配对进化
 const PASSIVES: Array[Dictionary] = [
-	{"id": "prism_split", "name": "棱镜折光", "desc": "每级斩击伤害 +18%，并增加飞刃数量。", "stat": "strike_mult", "per_level": 0.18, "pairs_with": "crimson_daggers", "color": Color("#ff6b6b")},
+	{"id": "prism_split", "name": "棱镜折光", "desc": "每级斩击伤害 +16%，并增加飞刃数量。", "stat": "strike_mult", "per_level": 0.16, "pairs_with": "crimson_daggers", "color": Color("#ff6b6b")},
 	{"id": "iron_thorns", "name": "黑曜荆棘", "desc": "每级护盾获取 +20%，受击时反弹 +4 点伤害。", "stat": "ward_mult", "per_level": 0.20, "pairs_with": "lunar_aegis", "color": Color("#38bdf8")},
-	{"id": "blight_vial", "name": "疫毒双耳瓶", "desc": "每级剧毒威力 +25%，并额外附加 +1 层剧毒。", "stat": "venom_mult", "per_level": 0.25, "pairs_with": "serpent_hex", "color": Color("#2dd4bf")},
-	{"id": "storm_capacitor", "name": "以太雷圈", "desc": "每级秘法与六色图腾威力 +22%。", "stat": "totem_mult", "per_level": 0.22, "pairs_with": "void_lightning", "color": Color("#c084fc")},
+	{"id": "blight_vial", "name": "疫毒双耳瓶", "desc": "每级剧毒威力 +22%，并额外附加 +1 层剧毒。", "stat": "venom_mult", "per_level": 0.22, "pairs_with": "serpent_hex", "color": Color("#2dd4bf")},
+	{"id": "storm_capacitor", "name": "以太雷圈", "desc": "每级秘法与六色图腾威力 +20%。", "stat": "totem_mult", "per_level": 0.20, "pairs_with": "void_lightning", "color": Color("#c084fc")},
 	{"id": "gilded_greed", "name": "贪婪金印", "desc": "每级经验宝石与金币收益 +25%。", "stat": "xp_gold_mult", "per_level": 0.25, "pairs_with": "solar_cleaver", "color": Color("#fbbf24")},
 	{"id": "vital_heart", "name": "神酒之心", "desc": "每级最大生命 +15，且治疗效果 +25%。", "stat": "max_hp_bonus", "per_level": 15.0, "pairs_with": "blood_chalice", "color": Color("#fb7185")},
-	{"id": "frenzy_furnace", "name": "狂热熔炉", "desc": "每级狂热充能速度 +25%，狂热免费回合 +1。", "stat": "frenzy_mult", "per_level": 0.25, "pairs_with": "chain_meteor", "color": Color("#fb923c")},
-	{"id": "crit_oculus", "name": "命运魔瞳", "desc": "每级暴击率 +10%，暴击伤害 +20%。", "stat": "crit_chance", "per_level": 0.10, "pairs_with": "rune_bomb_mortar", "color": Color("#f43f5e")},
+	{"id": "frenzy_furnace", "name": "狂热熔炉", "desc": "每级狂热充能速度 +22%，狂热免费回合 +1（最多 +2）。", "stat": "frenzy_mult", "per_level": 0.22, "pairs_with": "chain_meteor", "color": Color("#fb923c")},
+	{"id": "crit_oculus", "name": "命运魔瞳", "desc": "每级暴击率 +10%，暴击伤害 +18%。", "stat": "crit_chance", "per_level": 0.10, "pairs_with": "rune_bomb_mortar", "color": Color("#f43f5e")},
 ]
 
 # 20 件杀戮尖塔 2 式规则改写遗物
@@ -216,138 +216,147 @@ const ACTS: Array[Dictionary] = [
 
 const ENEMIES: Dictionary = {
 	"ash_shade": {
-		"id": "ash_shade", "name": "灰烬幽魂", "hp": 44, "tier": "normal",
+		"id": "ash_shade", "name": "灰烬幽魂", "hp": 112, "tier": "normal",
 		"portrait": "res://assets/sanctum/art/enemies/enemy_ash_shade.webp",
-		"xp": 28, "gold": 18,
+		"xp": 24, "gold": 16,
 		"pattern": [
-			{"type": "attack", "value": 9, "steps": 3, "label": "斩击 9"},
-			{"type": "curse_board", "value": 2, "steps": 3, "label": "诅咒 2 块"},
-			{"type": "attack", "value": 12, "steps": 3, "label": "收割 12"}
+			{"type": "attack", "value": 12, "steps": 2, "label": "斩击 12"},
+			{"type": "curse_board", "value": 2, "steps": 2, "label": "厄运咒 2"},
+			{"type": "attack", "value": 16, "steps": 2, "label": "收割 16"}
 		]
 	},
 	"ember_hound": {
-		"id": "ember_hound", "name": "余烬怨灵", "hp": 38, "tier": "normal",
+		"id": "ember_hound", "name": "余烬怨灵", "hp": 100, "tier": "normal",
 		"portrait": "res://assets/sanctum/art/enemies/enemy_ash_shade.webp",
 		"tint": Color("#ff9f68"),
-		"xp": 26, "gold": 16,
+		"xp": 22, "gold": 15,
 		"pattern": [
-			{"type": "multi_attack", "value": 5, "hits": 2, "steps": 2, "label": "撕咬 5×2"},
-			{"type": "attack", "value": 11, "steps": 3, "label": "扑击 11"}
+			{"type": "multi_attack", "value": 7, "hits": 2, "steps": 2, "label": "撕咬 7×2"},
+			{"type": "attack", "value": 16, "steps": 2, "label": "扑击 16"}
 		]
 	},
 	"obsidian_acolyte": {
-		"id": "obsidian_acolyte", "name": "符文侍僧", "hp": 52, "tier": "normal",
+		"id": "obsidian_acolyte", "name": "符文侍僧", "hp": 132, "tier": "normal",
 		"portrait": "res://assets/sanctum/art/enemies/enemy_obsidian_golem.webp",
 		"tint": Color("#9ec5fe"),
-		"xp": 30, "gold": 20,
+		"xp": 26, "gold": 18,
 		"pattern": [
-			{"type": "ward_attack", "value": 8, "ward": 10, "steps": 3, "label": "盾击 8"},
-			{"type": "lock_board", "value": 2, "steps": 3, "label": "石锁 2 块"}
+			{"type": "ward_attack", "value": 12, "ward": 26, "steps": 2, "label": "盾击 12"},
+			{"type": "lock_board", "value": 3, "steps": 2, "label": "石锁 3 块"},
+			{"type": "attack", "value": 17, "steps": 2, "label": "黑曜重击 17"}
 		]
 	},
 	"iron_sentinel": {
-		"id": "iron_sentinel", "name": "青铜处刑官", "hp": 96, "tier": "elite",
+		"id": "iron_sentinel", "name": "青铜处刑官", "hp": 490, "start_ward": 54, "tier": "elite",
 		"portrait": "res://assets/sanctum/art/enemies/enemy_obsidian_golem.webp",
 		"tint": Color("#f5b971"),
-		"xp": 65, "gold": 48,
+		"xp": 74, "gold": 48,
 		"pattern": [
-			{"type": "lock_board", "value": 3, "steps": 3, "label": "石锁 3 块"},
-			{"type": "attack", "value": 18, "steps": 3, "label": "断头斩 18"},
-			{"type": "ward_attack", "value": 12, "ward": 16, "steps": 3, "label": "壁垒重击 12"}
+			{"type": "charge_attack", "value": 40, "break_hp": 135, "steps": 3, "label": "蓄力断头 40"},
+			{"type": "lock_board", "value": 3, "steps": 2, "label": "石锁 3 块"},
+			{"type": "ward_attack", "value": 21, "ward": 52, "steps": 2, "label": "壁垒重击 21"}
 		]
 	},
 	"boss_bone_warden": {
-		"id": "boss_bone_warden", "name": "卡洛斯 · 骸骨守门人", "hp": 175, "tier": "boss",
+		"id": "boss_bone_warden", "name": "卡洛斯 · 骸骨守门人", "hp": 960, "start_ward": 75, "tier": "boss",
 		"portrait": "res://assets/sanctum/art/enemies/boss_bone_warden.webp",
-		"xp": 110, "gold": 95, "shards": 28,
+		"xp": 135, "gold": 95, "shards": 28,
 		"pattern": [
-			{"type": "attack", "value": 15, "steps": 3, "label": "战戟重劈 15"},
-			{"type": "lock_board", "value": 4, "steps": 3, "label": "地穴封印 4"},
-			{"type": "multi_attack", "value": 9, "hits": 2, "steps": 3, "label": "魂火连斩 9×2"},
-			{"type": "ward_attack", "value": 16, "ward": 22, "steps": 4, "label": "骸骨牢笼 16"}
+			{"type": "attack", "value": 25, "steps": 2, "label": "战戟重劈 25"},
+			{"type": "charge_attack", "value": 46, "break_hp": 185, "steps": 3, "label": "蓄力灭斩 46"},
+			{"type": "curse_board", "value": 3, "steps": 2, "label": "厄运诅咒 3"},
+			{"type": "multi_attack", "value": 16, "hits": 2, "steps": 2, "label": "魂火连斩 16×2"},
+			{"type": "ward_attack", "value": 28, "ward": 78, "steps": 2, "label": "骸骨牢笼 28"}
 		]
 	},
 	"venom_serpent": {
-		"id": "venom_serpent", "name": "九头毒蛇", "hp": 74, "tier": "normal",
+		"id": "venom_serpent", "name": "九头毒蛇", "hp": 300, "tier": "normal",
 		"portrait": "res://assets/sanctum/art/enemies/enemy_venom_serpent.webp",
-		"xp": 42, "gold": 26,
+		"xp": 42, "gold": 25,
 		"pattern": [
-			{"type": "curse_board", "value": 3, "steps": 3, "label": "毒咒 3 块"},
-			{"type": "multi_attack", "value": 7, "hits": 2, "steps": 3, "label": "毒牙 7×2"}
+			{"type": "curse_board", "value": 2, "steps": 2, "label": "毒爆咒 2"},
+			{"type": "multi_attack", "value": 15, "hits": 2, "steps": 2, "label": "毒牙 15×2"},
+			{"type": "attack", "value": 28, "steps": 2, "label": "绞杀 28"}
 		]
 	},
 	"obsidian_golem": {
-		"id": "obsidian_golem", "name": "黑曜魔像", "hp": 92, "tier": "normal",
+		"id": "obsidian_golem", "name": "黑曜魔像", "hp": 365, "start_ward": 44, "tier": "normal",
 		"portrait": "res://assets/sanctum/art/enemies/enemy_obsidian_golem.webp",
-		"xp": 45, "gold": 28,
+		"xp": 46, "gold": 28,
 		"pattern": [
-			{"type": "ward_attack", "value": 14, "ward": 18, "steps": 4, "label": "粉碎 14"},
-			{"type": "lock_board", "value": 3, "steps": 3, "label": "石化 3 块"}
+			{"type": "ward_attack", "value": 24, "ward": 65, "steps": 2, "label": "粉碎 24"},
+			{"type": "lock_board", "value": 4, "steps": 2, "label": "石化 4 块"},
+			{"type": "attack", "value": 31, "steps": 2, "label": "地裂 31"}
 		]
 	},
 	"hex_cantor": {
-		"id": "hex_cantor", "name": "日蚀吟咒师", "hp": 68, "tier": "normal",
+		"id": "hex_cantor", "name": "日蚀吟咒师", "hp": 280, "tier": "normal",
 		"portrait": "res://assets/sanctum/art/enemies/enemy_ash_shade.webp",
 		"tint": Color("#c084fc"),
-		"xp": 44, "gold": 28,
+		"xp": 44, "gold": 26,
 		"pattern": [
-			{"type": "attack", "value": 15, "steps": 3, "label": "咒矢 15"},
-			{"type": "curse_board", "value": 3, "steps": 2, "label": "凋零 3 块"}
+			{"type": "curse_board", "value": 3, "steps": 2, "label": "厄运印 3"},
+			{"type": "attack", "value": 26, "steps": 2, "label": "咒矢 26"},
+			{"type": "multi_attack", "value": 14, "hits": 2, "steps": 2, "label": "蚀魂 14×2"}
 		]
 	},
 	"ziggurat_colossus": {
-		"id": "ziggurat_colossus", "name": "神庙巨像", "hp": 148, "tier": "elite",
+		"id": "ziggurat_colossus", "name": "神庙巨像", "hp": 1060, "start_ward": 105, "tier": "elite",
 		"portrait": "res://assets/sanctum/art/enemies/enemy_obsidian_golem.webp",
 		"tint": Color("#2dd4bf"),
-		"xp": 88, "gold": 62,
+		"xp": 105, "gold": 65,
 		"pattern": [
-			{"type": "lock_board", "value": 4, "steps": 3, "label": "石碑封印 4"},
-			{"type": "attack", "value": 24, "steps": 4, "label": "震地 24"},
-			{"type": "multi_attack", "value": 10, "hits": 2, "steps": 3, "label": "重拳 10×2"}
+			{"type": "charge_attack", "value": 58, "break_hp": 265, "steps": 3, "label": "蓄力震地 58"},
+			{"type": "lock_board", "value": 4, "steps": 2, "label": "石碑封印 4"},
+			{"type": "multi_attack", "value": 20, "hits": 2, "steps": 2, "label": "重拳 20×2"},
+			{"type": "ward_attack", "value": 30, "ward": 90, "steps": 2, "label": "巨岩护壁 30"}
 		]
 	},
 	"boss_eclipse_priest": {
-		"id": "boss_eclipse_priest", "name": "索林 · 日蚀大祭司", "hp": 260, "tier": "boss",
+		"id": "boss_eclipse_priest", "name": "索林 · 日蚀大祭司", "hp": 2050, "start_ward": 140, "tier": "boss",
 		"portrait": "res://assets/sanctum/art/enemies/enemy_venom_serpent.webp",
 		"tint": Color("#fcd34d"),
-		"xp": 145, "gold": 120, "shards": 42,
+		"xp": 180, "gold": 125, "shards": 42,
 		"pattern": [
-			{"type": "curse_board", "value": 4, "steps": 3, "label": "日蚀诅咒 4"},
-			{"type": "multi_attack", "value": 11, "hits": 2, "steps": 3, "label": "烈阳鞭挞 11×2"},
-			{"type": "ward_attack", "value": 18, "ward": 30, "steps": 3, "label": "圣盾打击 18"},
-			{"type": "attack", "value": 26, "steps": 4, "label": "日冕射线 26"}
+			{"type": "curse_board", "value": 4, "steps": 2, "label": "日蚀厄运 4"},
+			{"type": "charge_attack", "value": 66, "break_hp": 360, "steps": 3, "label": "蓄力日冕 66"},
+			{"type": "multi_attack", "value": 22, "hits": 2, "steps": 2, "label": "烈阳鞭挞 22×2"},
+			{"type": "ward_attack", "value": 35, "ward": 120, "steps": 2, "label": "圣盾打击 35"}
 		]
 	},
 	"void_reaper": {
-		"id": "void_reaper", "name": "虚空收割者", "hp": 110, "tier": "normal",
+		"id": "void_reaper", "name": "虚空收割者", "hp": 720, "start_ward": 68, "tier": "normal",
 		"portrait": "res://assets/sanctum/art/enemies/enemy_ash_shade.webp",
 		"tint": Color("#d8b4fe"),
-		"xp": 58, "gold": 36,
+		"xp": 64, "gold": 36,
 		"pattern": [
-			{"type": "multi_attack", "value": 9, "hits": 2, "steps": 3, "label": "虚空镰 9×2"},
-			{"type": "curse_board", "value": 3, "steps": 3, "label": "裂隙咒 3 块"}
+			{"type": "multi_attack", "value": 21, "hits": 2, "steps": 2, "label": "虚空镰 21×2"},
+			{"type": "curse_board", "value": 3, "steps": 2, "label": "裂隙爆咒 3"},
+			{"type": "attack", "value": 40, "steps": 2, "label": "斩首 40"}
 		]
 	},
 	"abyssal_warden": {
-		"id": "abyssal_warden", "name": "深渊裁决者", "hp": 198, "tier": "elite",
+		"id": "abyssal_warden", "name": "深渊裁决者", "hp": 1950, "start_ward": 165, "tier": "elite",
 		"portrait": "res://assets/sanctum/art/enemies/boss_bone_warden.webp",
 		"tint": Color("#c084fc"),
-		"xp": 115, "gold": 80,
+		"xp": 140, "gold": 85,
 		"pattern": [
-			{"type": "attack", "value": 28, "steps": 3, "label": "巨斧劈砍 28"},
-			{"type": "lock_board", "value": 4, "steps": 3, "label": "虚空锁 4"},
-			{"type": "multi_attack", "value": 12, "hits": 2, "steps": 3, "label": "毁灭连斩 12×2"}
+			{"type": "charge_attack", "value": 72, "break_hp": 460, "steps": 3, "label": "蓄力裁决 72"},
+			{"type": "lock_board", "value": 5, "steps": 2, "label": "虚空锁 5"},
+			{"type": "multi_attack", "value": 25, "hits": 2, "steps": 2, "label": "毁灭连斩 25×2"},
+			{"type": "ward_attack", "value": 39, "ward": 135, "steps": 2, "label": "深渊壁垒 39"}
 		]
 	},
 	"boss_eclipse_archon": {
-		"id": "boss_eclipse_archon", "name": "尼克斯-索尔 · 日蚀执政官", "hp": 380, "tier": "boss",
+		"id": "boss_eclipse_archon", "name": "尼克斯-索尔 · 日蚀执政官", "hp": 3750, "start_ward": 220, "tier": "boss",
 		"portrait": "res://assets/sanctum/art/enemies/boss_eclipse_archon.webp",
-		"xp": 200, "gold": 180, "shards": 75,
+		"tint": Color("#ffffff"),
+		"xp": 260, "gold": 180, "shards": 75,
 		"pattern": [
-			{"type": "multi_attack", "value": 13, "hits": 2, "steps": 3, "label": "裂星双斩 13×2"},
-			{"type": "lock_board", "value": 4, "steps": 3, "label": "奇点封印 4"},
-			{"type": "ward_attack", "value": 22, "ward": 38, "steps": 3, "label": "日蚀天盾 22"},
-			{"type": "attack", "value": 34, "steps": 4, "label": "虚空新星 34"}
+			{"type": "multi_attack", "value": 26, "hits": 2, "steps": 2, "label": "裂星双斩 26×2"},
+			{"type": "charge_attack", "value": 84, "break_hp": 620, "steps": 3, "label": "蓄力新星 84"},
+			{"type": "curse_board", "value": 4, "steps": 2, "label": "奇点厄运 4"},
+			{"type": "ward_attack", "value": 44, "ward": 170, "steps": 2, "label": "日蚀天盾 44"}
 		]
 	},
 }
@@ -393,16 +402,16 @@ const EVENTS: Array[Dictionary] = [
 
 # 蒙特祖马 4 式局外神庙建筑与六色图腾永久升级（消耗星辰碎片）
 const SANCTUM_UPGRADES: Array[Dictionary] = [
-	{"id": "totem_crimson", "category": "totem", "name": "战神赤焰图腾", "max_level": 5, "base_cost": 18, "desc": "每级赤焰图腾群伤 +25%，并额外引爆棋盘宝石。"},
-	{"id": "totem_azure", "category": "totem", "name": "月神护盾图腾", "max_level": 5, "base_cost": 18, "desc": "每级月华图腾护盾 +25%，3 级以上额外延缓敌人 +1 步。"},
-	{"id": "totem_jade", "category": "totem", "name": "冥巫剧毒图腾", "max_level": 5, "base_cost": 18, "desc": "每级冥毒图腾引爆倍率 +30%。"},
-	{"id": "totem_gold", "category": "totem", "name": "太阳财富图腾", "max_level": 5, "base_cost": 18, "desc": "每级金币与经验喷涌 +30%，3 级以上额外锻造符文炸弹。"},
-	{"id": "totem_violet", "category": "totem", "name": "夜神秘雷图腾", "max_level": 5, "base_cost": 18, "desc": "每级雷霆伤害 +25%，并额外充能 +10% 狂热。"},
-	{"id": "totem_pearl", "category": "totem", "name": "生命复苏祭坛", "max_level": 5, "base_cost": 18, "desc": "每级生命图腾治疗 +4，净化障碍块时获得额外护盾。"},
-	{"id": "hall_vitality", "category": "sanctum", "name": "生命神殿", "max_level": 5, "base_cost": 22, "desc": "所有英雄开局最大生命永久 +10 / 级。"},
-	{"id": "frenzy_brazier", "category": "sanctum", "name": "狂热火盆", "max_level": 5, "base_cost": 25, "desc": "每级狂热充能 +15%，3 级与 5 级各增加 1 次免费狂热步数。"},
-	{"id": "fate_astrolabe", "category": "sanctum", "name": "命运星盘", "max_level": 4, "base_cost": 24, "desc": "每级为每局增加 +1 次升级重随与 +1 次禁用次数。"},
-	{"id": "runic_foundry", "category": "sanctum", "name": "符文锻造炉", "max_level": 5, "base_cost": 26, "desc": "每级特殊符石爆伤 +15%，且开局额外携带 +20 金币。"},
+	{"id": "totem_crimson", "category": "totem", "name": "战神赤焰图腾", "max_level": 5, "base_cost": 22, "desc": "每级赤焰图腾群伤 +18%，并额外引爆棋盘宝石。"},
+	{"id": "totem_azure", "category": "totem", "name": "月神护盾图腾", "max_level": 5, "base_cost": 22, "desc": "每级月华图腾护盾 +18%，3 级以上额外延缓敌人。"},
+	{"id": "totem_jade", "category": "totem", "name": "冥巫剧毒图腾", "max_level": 5, "base_cost": 22, "desc": "每级冥毒图腾引爆倍率 +25%。"},
+	{"id": "totem_gold", "category": "totem", "name": "太阳财富图腾", "max_level": 5, "base_cost": 22, "desc": "每级金币与经验喷涌 +18%，3 级以上额外锻造符文炸弹。"},
+	{"id": "totem_violet", "category": "totem", "name": "夜神秘雷图腾", "max_level": 5, "base_cost": 22, "desc": "每级雷霆伤害 +18%，并额外充能狂热。"},
+	{"id": "totem_pearl", "category": "totem", "name": "生命复苏祭坛", "max_level": 5, "base_cost": 22, "desc": "每级生命图腾治疗 +3，净化障碍块时获得额外护盾。"},
+	{"id": "hall_vitality", "category": "sanctum", "name": "生命神殿", "max_level": 5, "base_cost": 26, "desc": "所有英雄开局最大生命永久 +8 / 级。"},
+	{"id": "frenzy_brazier", "category": "sanctum", "name": "狂热火盆", "max_level": 5, "base_cost": 28, "desc": "每级狂热充能 +12%，3 级与 5 级各增加 1 次免费狂热步数。"},
+	{"id": "fate_astrolabe", "category": "sanctum", "name": "命运星盘", "max_level": 4, "base_cost": 26, "desc": "每级为每局增加 +1 次升级重随与 +1 次禁用次数。"},
+	{"id": "runic_foundry", "category": "sanctum", "name": "符文锻造炉", "max_level": 5, "base_cost": 28, "desc": "每级特殊符石爆伤 +15%，且开局额外携带 +15 金币。"},
 ]
 
 const MILESTONES: Array[Dictionary] = [

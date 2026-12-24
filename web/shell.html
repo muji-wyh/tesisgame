@@ -48,16 +48,16 @@
     }
     .loader-layout {
       display: grid;
-      gap: 20px;
-      width: min(100%, 460px);
+      gap: 16px;
+      width: min(100%, 420px);
       margin: auto;
       align-items: center;
     }
     #loading-showcase {
       border-radius: 16px;
       overflow: hidden;
-      border: 2px solid var(--bronze);
-      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.68);
+      border: 1.5px solid rgba(198, 150, 78, 0.72);
+      box-shadow: 0 22px 48px rgba(0, 0, 0, 0.68);
       background: #0d0b18;
     }
     #loading-showcase img {
@@ -67,31 +67,29 @@
       aspect-ratio: 16 / 9;
       object-fit: cover;
     }
-    .loading-heading { display: grid; gap: 8px; }
+    .loading-heading { display: grid; gap: 6px; }
     h1 {
       margin: 0;
-      font-size: clamp(32px, 7.5vw, 52px);
+      font-size: clamp(32px, 7vw, 48px);
       font-weight: 800;
       letter-spacing: 0.08em;
       color: var(--gold);
       text-shadow: 0 3px 12px rgba(0, 0, 0, 0.72);
       line-height: 1.1;
     }
-    .loading-tagline { margin: 0; font-size: 15px; line-height: 1.55; color: var(--muted); }
     .loading-download {
-      display: grid; gap: 12px; padding: 18px 20px;
-      border-radius: 16px;
-      background: rgba(22, 19, 38, 0.94);
-      border: 2px solid var(--bronze);
-      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+      display: grid; gap: 12px; padding: 14px 16px;
+      border-radius: 14px;
+      background: rgba(22, 19, 38, 0.88);
+      border: 1px solid rgba(198, 150, 78, 0.52);
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.52);
     }
-    .loading-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; color: var(--muted); }
+    .loading-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px; color: var(--muted); }
     #message { margin: 0; color: var(--text); font-weight: 800; }
     #loading-percent { font-variant-numeric: tabular-nums; font-weight: 800; color: var(--gold); }
-    #download-status { margin: 0; font-size: 12px; color: var(--muted); }
     progress {
-      appearance: none; width: 100%; height: 12px;
-      border: 1.5px solid #483d6b; border-radius: 999px; overflow: hidden;
+      appearance: none; width: 100%; height: 10px;
+      border: 1px solid #483d6b; border-radius: 999px; overflow: hidden;
       background: #0d0b18; accent-color: var(--gold);
     }
     progress::-webkit-progress-bar { background: #0d0b18; border-radius: 999px; }
@@ -120,19 +118,20 @@
     #retry { background: var(--gold); color: #161020; border: 2px solid #ffe49c; border-bottom: 4px solid #8a5c14; }
     @media (min-width: 900px) and (min-height: 501px) {
       .loader-layout {
-        width: min(100%, 980px);
-        grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
+        width: min(100%, 880px);
+        grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.9fr);
         grid-template-areas: "showcase heading" "showcase download";
-        gap: 20px 44px;
+        gap: 16px 36px;
       }
       #loading-showcase { grid-area: showcase; }
       .loading-heading { grid-area: heading; align-self: end; text-align: left; }
       .loading-download { grid-area: download; align-self: start; }
     }
     @media (max-height: 520px) {
-      .loading-tagline { display: none; }
       #loading-showcase img { max-height: 150px; }
     }
+    #status[data-state="ready"] .loading-line,
+    #status[data-state="ready"] progress { display: none; }
     .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   </style>
 </head>
@@ -150,17 +149,13 @@
           </div>
           <header class="loading-heading">
             <h1 id="loading-title">符文圣殿</h1>
-            <p class="loading-tagline">三消驱动战术尖塔战斗，唤醒六色远古图腾，收集经验进化神话超武。</p>
           </header>
           <div class="loading-download">
             <div class="loading-line">
-              <p id="message" role="status">正在唤醒圣殿……</p>
+              <p id="message" role="status">正在加载……</p>
               <strong id="loading-percent" aria-hidden="true">0%</strong>
             </div>
             <progress id="progress" max="1" value="0" aria-label="游戏加载进度"></progress>
-            <div class="loading-line">
-              <p id="download-status">正在加载引擎与符文资源……</p>
-            </div>
             <button id="enter-game" type="button" disabled>踏入圣殿</button>
             <button id="retry" type="button" hidden>重试加载</button>
           </div>
@@ -177,7 +172,6 @@
       const message = document.getElementById('message');
       const percent = document.getElementById('loading-percent');
       const progress = document.getElementById('progress');
-      const downloadStatus = document.getElementById('download-status');
       const enterButton = document.getElementById('enter-game');
       const retryButton = document.getElementById('retry');
       const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -196,7 +190,6 @@
         enterButton.hidden = true;
         progress.hidden = true;
         message.textContent = reason;
-        downloadStatus.hidden = true;
         retryButton.hidden = false;
         retryButton.focus({ preventScroll: true });
       }
@@ -222,8 +215,7 @@
           revealGame = cb;
           progress.value = 1;
           percent.textContent = '100%';
-          message.textContent = '圣殿已苏醒';
-          downloadStatus.textContent = '三章尖塔探索 · 八大神话超武 · 六色元素图腾';
+          message.textContent = '准备就绪';
           status.dataset.state = 'ready';
           enterButton.disabled = false;
         },
@@ -273,7 +265,6 @@
                 const ratio = Math.min(0.98, current / total);
                 progress.value = ratio;
                 percent.textContent = Math.floor(ratio * 100) + '%';
-                downloadStatus.textContent = `资源加载：${(current / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB`;
               }
             }
           })

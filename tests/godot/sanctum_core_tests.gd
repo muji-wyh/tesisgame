@@ -48,12 +48,18 @@ func _test_match3() -> void:
 		check(not w0.get("falls", []).is_empty(), "Wave snapshot carries falling gem telemetry for waterfall animation")
 	check(b.has_valid_move(), "Board preserves playable moves after cascades")
 
-	# Test Stone Locks & Curses + Purify
+	# Test Stone Locks & Ticking Doom-Curse Bombs + Defusal + Purify
 	var locked := b.apply_enemy_locks(3)
-	var cursed := b.apply_enemy_curses(3)
-	check(locked == 3 and cursed == 3, "Enemy can apply stone locks and curses onto the board")
+	var cursed := b.apply_enemy_curses(3, 2)
+	check(locked == 3 and cursed == 3, "Enemy can apply stone locks and ticking Doom-Curse Bombs onto the board")
+	var exploded_1 := b.tick_doom_bombs()
+	check(exploded_1.is_empty(), "2-step Doom Bombs tick down to 1 step before exploding")
 	var purified := b.purify_board()
-	check(purified >= 6, "Persephone purification cleanses all locks and curses")
+	check(purified >= 6, "Persephone purification cleanses all locks and ticking Doom Bombs")
+	b.apply_enemy_curses(1, 2)
+	b.tick_doom_bombs()
+	var exploded_2 := b.tick_doom_bombs()
+	check(exploded_2.size() == 1, "Un-defused Doom Bomb detonates cleanly when countdown hits 0")
 
 	# Test Montezuma 4 consecutive same-color Totem trigger
 	b.last_matched_color = Catalog.Gem.CRIMSON
@@ -97,12 +103,58 @@ func _test_run_combat_evolution_meta() -> void:
 	meta2.configure(save_file)
 	check(meta2.upgrade_level("totem_crimson") == 1 and meta2.star_shards == meta.star_shards, "Meta upgrades persist to disk")
 
-	# RunState combat & Hybrid Step-Pulse + Frenzy + Evolution
+	# RunState combat & Hybrid Step-Pulse + Frenzy + Evolution + Multi-Enemy / Wave / Boss Phase 2
 	var run := RunState.new()
 	run.start_run(meta2, "nyx_ranger", 0, 4242)
+	check(run.xp_next >= 180, "Earned XP curve requires sustained combat before first Level-Up (xp_next=%d)" % run.xp_next)
 	var first_node: String = run.map_state.available_ids[0]
 	var entered := run.enter_map_node(first_node)
 	check(bool(entered.ok) and str(entered.screen) == "combat" and run.in_combat, "Entering floor-0 map node starts combat")
+	check(run.enemies.size() >= 2, "Floor-0 combat spawns at least 2 enemies for tactical targeting")
+
+	# Verify deeper floor normal combat queues a Wave 2 reinforcement squad
+	var wave_run := RunState.new()
+	wave_run.start_run(meta2, "nyx_ranger", 0, 5151)
+	wave_run.floors_cleared = 5
+	wave_run._start_battle(SpireMap.NodeType.COMBAT)
+	check(wave_run.battle_wave_total == 2 and not wave_run.reserve_waves.is_empty(),
+		"Deeper normal floor queues a 2nd reinforcement wave")
+	for e: Dictionary in wave_run.enemies:
+		e.hp = 0
+	var wave_anns: Array[String] = []
+	check(wave_run._try_spawn_next_wave(wave_anns) and wave_run.battle_wave_index == 2 and wave_run.living_enemies().size() >= 2,
+		"Clearing Wave 1 deploys Wave 2 reinforcements cleanly")
+
+	# Verify Elite Interruptible Charge Break-Stun, Last-Stand Adrenaline, and Real-Time Threat Pulse!
+	var elite_run := RunState.new()
+	elite_run.start_run(meta2, "nyx_ranger", 0, 7373)
+	elite_run._start_battle(SpireMap.NodeType.ELITE)
+	var e_foe: Dictionary = elite_run.enemies[0]
+	check(bool(e_foe.get("charging", false)) and int(e_foe.get("charge_break_left", 0)) > 0,
+		"Act Elite enters with an interruptible Charge Attack & visible break threshold")
+	var brk_hits: Array = []
+	elite_run._deal_damage_to_enemy(e_foe, int(e_foe.charge_break_left) + 20, brk_hits, "破招重击", Color("#ff5964"), false)
+	check(bool(e_foe.get("stunned", false)) and not bool(e_foe.get("charging", false)) and int(e_foe.vulnerable) >= 1,
+		"Dealing break damage to a charging Elite interrupts the attack, stuns it, and applies Vulnerable")
+	elite_run.hp = int(floor(float(elite_run.max_hp) * 0.30))
+	check(elite_run.is_last_stand(), "Hero enters Last-Stand Adrenaline mode at <=35% HP")
+	var pulse_steps_before: int = int(elite_run.enemies[1].steps_left)
+	var pulse_rep := elite_run.advance_threat_pulse()
+	check(bool(pulse_rep.get("valid", false)) and int(elite_run.enemies[1].steps_left) != pulse_steps_before,
+		"Real-Time Threat Pulse advances enemy countdowns when player hesitates")
+	# Verify Act Boss spawns with guard + triggers Phase 2 Ward & Summon at <= 50% HP
+	var boss_run := RunState.new()
+	boss_run.start_run(meta2, "nyx_ranger", 0, 6262)
+	boss_run._start_battle(SpireMap.NodeType.BOSS)
+	check(boss_run.enemies.size() >= 2 and int(boss_run.enemies[0].ward) > 0,
+		"Act Boss enters with starting Ward and escort guard")
+	var boss_foe: Dictionary = boss_run.enemies[0]
+	boss_foe.hp = int(boss_foe.max_hp * 0.45)
+	var ward_before_p2: int = int(boss_foe.ward)
+	var p2_anns: Array[String] = []
+	boss_run._check_boss_phase2(p2_anns)
+	check(bool(boss_foe.phase2_triggered) and int(boss_foe.ward) > ward_before_p2,
+		"Act Boss triggers Phase 2 awakening barrier at <= 50% HP")
 
 	var swaps := 0
 	while run.in_combat and swaps < 80:
@@ -145,6 +197,14 @@ func _test_live_scene() -> void:
 		await process_frame
 		await process_frame
 		check(app.current_screen == "hub", "App boots cleanly onto Sanctum Hub at %s" % sz)
+	# Test collapsible Hub drawers (Heroes, Sanctum Upgrades, Codex) open, toggle accordions, and close cleanly
+	for dname: String in ["heroes", "sanctum", "codex"]:
+		app._open_drawer(dname)
+		await process_frame
+		check(app._drawer_root.visible and app._active_drawer == dname, "Hub drawer '%s' opens cleanly" % dname)
+		app._close_drawer()
+		await process_frame
+		check(not app._drawer_root.visible and app._active_drawer == "", "Hub drawer '%s' collapses cleanly" % dname)
 	# Trigger run launch -> Map -> Floor 0 Combat
 	var start_btn := app.find_child("StartRunButton", true, false) as Button
 	check(start_btn != null and start_btn.is_visible_in_tree(), "StartRunButton visible on Sanctum Hub")
@@ -153,11 +213,20 @@ func _test_live_scene() -> void:
 		await process_frame
 		await process_frame
 		check(app.current_screen == "map", "StartRunButton transitions directly to Act I Branching Map")
+		app._open_drawer("build")
+		await process_frame
+		check(app._drawer_root.visible and app._active_drawer == "build", "Build drawer opens on demand from Spire Map")
+		app._close_drawer()
 		var first_id: String = app.run.map_state.available_ids[0]
 		app._on_map_node_selected(first_id)
 		await process_frame
 		await process_frame
 		check(app.current_screen == "combat" and app.run.in_combat, "Selecting a map node transitions into Match-3 + StS2 Combat")
+		app._open_drawer("build")
+		await process_frame
+		check(app._drawer_root.visible and not app._board_view.input_enabled, "Combat Build drawer pauses board input while open")
+		app._close_drawer()
+		check(not app._drawer_root.visible and app._board_view.input_enabled, "Closing Combat Build drawer resumes board input")
 		var hint: Array[Vector2i] = app.run.board.find_hint_move()
 		if hint.size() == 2:
 			# Test box-edge crossing input rule: moving INSIDE the token's cell box must NOT trigger swap,
@@ -178,22 +247,197 @@ func _test_live_scene() -> void:
 			check(app.run.total_matches_in_battle == 0 and not app._board_view.is_animating(),
 				"Moving pointer inside token box does NOT trigger swap early")
 
-			# Cross just past the box edge (54% from center) -> triggers swap immediately!
+			# Cross just past the box edge (54% from center) -> enters deliberate swap slide first!
 			var cross_ev := InputEventMouseMotion.new()
 			cross_ev.position = c_box.get_center() + dir_v * (c_box.size.x * 0.54)
 			app._board_view._gui_input(cross_ev)
-			check(app._board_view.is_animating(), "Crossing token box edge enters Montezuma animation pipeline")
-			check(app.run.total_matches_in_battle == 1, "Crossing token box edge executes Match-3 -> Combat damage pipeline")
-			# Step animation state machine cleanly back to exact IDLE rest
-			for _f in range(180):
+			check(app._board_view.is_animating(), "Crossing token box edge enters deliberate Montezuma swap slide")
+			# At t=0.10s (~42% of 0.235s swap), swap is STILL sliding (not rushed!)
+			for _f in range(6):
+				app._board_view._process(0.016)
+			check(app._board_view._active_swaps.size() == 1 and app._board_view._active_matches.is_empty(),
+				"Token swap animation takes deliberate ~235ms glide instead of finishing instantaneously")
+			# Finish swap slide -> enters Step 1 (FX glow) with cells STILL in board (NOT refilled yet!)
+			for _f in range(12):
+				app._board_view._process(0.016)
+				app._arena_view._process(0.016)
+			check(app._board_view._active_matches.size() >= 1 and str(app._board_view._active_matches[0].stage) == "fx",
+				"After swap completes, matched tokens play FX glow BEFORE disappearing or refilling")
+			check(app.run.total_matches_in_battle == 1, "Match glow resolves Match-3 -> Combat damage pipeline")
+			check(app._board_view._falling_tiles.is_empty(), "No refill fall starts during match FX glow")
+
+			# Advance into Step 2b (disappear -> visible empty well hold BEFORE refill!)
+			var saw_empty_well := false
+			for _f in range(45):
+				app._board_view._process(0.016)
+				app._arena_view._process(0.016)
+				for mg: Dictionary in app._board_view._active_matches:
+					if str(mg.stage) == "empty":
+						saw_empty_well = true
+				if saw_empty_well:
+					break
+			check(saw_empty_well, "Matched tokens vanish into visible empty wells before gravity refill begins")
+
+			# Step remaining gravity refill & bounce cleanly back to exact IDLE rest
+			for _f in range(240):
 				app._board_view._process(0.016)
 				app._arena_view._process(0.016)
 				if not app._board_view.is_animating():
 					break
-			check(not app._board_view.is_animating(), "Board cascade animation settles cleanly back to IDLE")
-			check(app._arena_view._hero_lunge == 0.0 and app._arena_view._enemy_recoil.is_empty() and app._arena_view._arena_hitstop_t == 0.0,
-				"Arena recoil, hero lunge, and local hit-stop decay cleanly back to rest")
-		# Test invalid swap bounce-back returns cleanly to IDLE
+			check(not app._board_view.is_animating(), "Board concurrent pipeline settles cleanly back to IDLE")
+			# Also verify arena impact feel (spring recoil, hitstop, slashes, stars, rings, stage dip) all return cleanly to rest!
+			for _f in range(90):
+				app._arena_view._process(0.016)
+			check(app._arena_view._hero_lunge == 0.0 and app._arena_view._enemy_recoil.is_empty() and app._arena_view._arena_hitstop_t == 0.0 and app._arena_view._stage_dip_y == 0.0,
+				"Arena spring recoil, hero lunge, stage dip, and local hit-stop decay cleanly back to exact rest")
+
+			# Verify CAUSAL IMPACT LOCK (Zero Premature HP/Death Spoiler + Priority Hit-Stop + Non-Damaging Gold Routing!)
+			var test_foe: Dictionary = app.run.enemies[0]
+			var test_uid: int = int(test_foe.uid)
+			var init_hp: int = int(test_foe.hp)
+			app._arena_view._vis_enemy_hp[test_uid] = init_hp
+			app._arena_view._vis_enemy_ward[test_uid] = 15
+			app._arena_view._enemy_hp_lag[test_uid] = float(init_hp)
+			var lethal_report := {
+				"valid": true,
+				"pre_enemies": [test_foe.duplicate()],
+				"pre_hero_hp": app.run.hp, "pre_hero_ward": app.run.ward,
+				"post_hero_hp": app.run.hp, "post_hero_ward": app.run.ward,
+				"hit_events": [
+					{"enemy_uid": test_uid, "amount": 22, "crit": false, "killed": false, "ward_broken": true, "ward_absorbed": 15, "hp_dmg": 7, "hp_before": init_hp, "hp_after": maxi(1, init_hp - 7), "ward_before": 15, "ward_after": 0, "color": Color("#38bdf8"), "source": "破盾"},
+					{"enemy_uid": test_uid, "amount": 999, "crit": true, "killed": true, "ward_broken": false, "ward_absorbed": 0, "hp_dmg": maxi(1, init_hp - 7), "hp_before": maxi(1, init_hp - 7), "hp_after": 0, "ward_before": 0, "ward_after": 0, "color": Color("#f5b83d"), "source": "暴击"}
+				],
+				"enemy_actions": [], "announcements": [], "wave_spawned": false, "boss_phase2_uid": -1
+			}
+			app._arena_view.play_combat_report(lethal_report, 0.20)
+			# Mid-volley (t = 0.08s): HP bar & Ward MUST STILL show pre-hit values (zero early spoiler!)
+			for _f in range(5):
+				app._arena_view._process(0.016)
+			check(int(app._arena_view._vis_enemy_hp[test_uid]) == init_hp and int(app._arena_view._vis_enemy_ward[test_uid]) == 15 and not app._arena_view._dying_enemies.has(test_uid),
+				"Causal Lock: Enemy HP, Ward, and alive state stay intact mid-volley (zero premature spoiler)")
+			# Advance to Hit 0 contact (t ~ 0.22s): Ward breaks & HP drops to hp_after while lag chunk holds!
+			for _f in range(10):
+				app._arena_view._process(0.016)
+			check(int(app._arena_view._vis_enemy_ward[test_uid]) == 0 and int(app._arena_view._vis_enemy_hp[test_uid]) == maxi(1, init_hp - 7),
+				"Causal Lock: First hit commits Ward shatter & HP drop on exact impact frame")
+			check(float(app._arena_view._enemy_hp_hold_t.get(test_uid, 0.0)) > 0.0 and app._arena_view._arena_hitstop_t > 0.0,
+				"Causal Lock: Damage-chunk ghost hold and ward-break hit-stop activate on contact")
+			# Advance past Hit 0 freeze into Hit 1 (finisher) -> priority hit-stop MUST NOT be dropped by cooldown!
+			var saw_finisher_freeze := false
+			for _f in range(30):
+				app._arena_view._process(0.016)
+				if app._arena_view._dying_enemies.has(test_uid) and app._arena_view._arena_hitstop_t >= 0.08:
+					saw_finisher_freeze = true
+					break
+			check(saw_finisher_freeze, "Priority Hit-Stop: Killing blow ALWAYS triggers full finisher freeze even right after earlier hit-stop")
+			check(int(app._arena_view._vis_enemy_hp[test_uid]) == 0 and not app._arena_view._slash_arcs.is_empty() and not app._arena_view._hit_stars.is_empty() and not app._arena_view._impact_rings.is_empty() and not app._arena_view._backlights.is_empty(),
+				"Finisher commits 0 HP + death shatter + crescent slashes, star flares, shockwave rings, and radial backlight")
+			check(app._arena_view._stage_dip_y <= 2.8, "Stage micro-dip stays strictly within comfort bound (<=2.8px)")
+
+			# Verify non-damaging GOLD volley (without solar_cleaver) routes to Hero, NOT Enemies,
+			# AND Azure with lunar_aegis splits bolts to BOTH Hero (Ward) and Enemy (Crescent Slash)!
+			app._arena_view._volleys.clear()
+			app.run.weapons.erase("solar_cleaver")
+			app._arena_view.spawn_board_volley(Catalog.Gem.GOLD, 3, app._arena_view.global_position.x + 120.0)
+			check(not app._arena_view._volleys.is_empty() and bool(app._arena_view._volleys[0].to_hero),
+				"Non-damaging GOLD match channels orbs to Hero/HUD instead of fake-hitting enemies")
+			app._arena_view._volleys.clear()
+			app._arena_view._vis_enemy_hp[test_uid] = 50
+			app.run.weapons["lunar_aegis"] = 1
+			app._arena_view.spawn_board_volley(Catalog.Gem.AZURE, 3, app._arena_view.global_position.x + 120.0)
+			var azure_to_hero := 0
+			var azure_to_foe := 0
+			for v_it: Dictionary in app._arena_view._volleys:
+				if bool(v_it.to_hero):
+					azure_to_hero += 1
+				else:
+					azure_to_foe += 1
+			check(azure_to_hero >= 1 and azure_to_foe >= 1,
+				"Azure match with lunar_aegis splits volleys to BOTH Hero (Ward) and Enemy (damage)")
+			app._arena_view._volleys.clear()
+
+			# Verify Thorns counter-damage fires AFTER enemy attack contact (never before!),
+			# and reduced_motion disables flashes & dying dissolve cleanly!
+			var thorns_act := {
+				"enemy_uid": test_uid, "name": "Test", "label": "斩击 10", "type": "attack",
+				"blocked": 6, "hp_dmg": 4, "hero_hp_after": 76, "hero_ward_after": 0,
+				"enemy_ward_after": 0, "next_intent_idx": 1, "next_steps_left": 2,
+				"thorns_hits": [{"enemy_uid": test_uid, "amount": 8, "crit": false, "killed": false, "ward_broken": false, "ward_absorbed": 0, "hp_dmg": 8, "hp_before": 50, "hp_after": 42, "ward_before": 0, "ward_after": 0, "color": Color("#7dd3fc"), "source": "反伤！"}]
+			}
+			app._arena_view._vis_enemy_hp[test_uid] = 50
+			app._arena_view._vis_hero_hp = 80
+			app._arena_view._trigger_enemy_action(thorns_act)
+			check(int(app._arena_view._vis_hero_hp) == 76 and int(app._arena_view._vis_enemy_hp[test_uid]) == 50,
+				"Thorns causal order: Enemy attack commits Hero HP first, scheduling reflected Thorns AFTER contact")
+			for _f in range(12):
+				app._arena_view._process(0.016)
+			check(int(app._arena_view._vis_enemy_hp[test_uid]) == 42,
+				"Thorns reflected damage lands cleanly right after enemy counter-attack contact")
+			# reduced_motion zero-flash & zero-dissolve check
+			app._arena_view.reduced_motion = true
+			app._arena_view._enemy_flash.clear()
+			app._arena_view._dying_enemies.clear()
+			app._arena_view._trigger_hit_impact({"enemy_uid": test_uid, "amount": 50, "crit": true, "killed": true, "ward_broken": false, "ward_absorbed": 0, "hp_dmg": 50, "hp_before": 42, "hp_after": 0, "ward_before": 0, "ward_after": 0, "color": Color("#f5b83d"), "source": "暴击"}, 0)
+			check(app._arena_view._enemy_flash.is_empty() and app._arena_view._dying_enemies.is_empty(),
+				"reduced_motion cleanly suppresses white hit-flash and moving death dissolve")
+			app._arena_view.reduced_motion = false
+
+			# Regression tests for Director #1 Tension Audit fixes:
+			# (a) 1-step Doom Bomb clutch-defused in concurrent live play MUST NOT detonate on that swap!
+			var b_doom: Board = app.run.board
+			for r in range(Board.ROWS):
+				for c in range(Board.COLS):
+					b_doom.grid[r][c] = b_doom._new_cell((r * 2 + c) % 6)
+			b_doom.grid[0][0] = b_doom._new_cell(Catalog.Gem.CRIMSON)
+			b_doom.grid[0][1] = b_doom._new_cell(Catalog.Gem.CRIMSON)
+			b_doom.grid[0][1].cursed = true
+			b_doom.grid[0][1]["doom_steps"] = 1 # 1 step left!
+			b_doom.grid[0][2] = b_doom._new_cell(Catalog.Gem.AZURE)
+			b_doom.grid[1][2] = b_doom._new_cell(Catalog.Gem.CRIMSON)
+			var live_defuse_wave := b_doom.commit_live_swap(Vector2i(0, 2), Vector2i(1, 2), {})
+			check(int(live_defuse_wave.get("doom_defused", 0)) == 1 and int(b_doom.grid[0][1].get("doom_steps", 0)) == 0,
+				"Clutch-defusing a 1-step Doom Bomb in concurrent play disarms it immediately on grid")
+			var defuse_rep: Dictionary = app.run.resolve_match_payload(live_defuse_wave, true)
+			check(int(defuse_rep.get("doom_exploded", 0)) == 0,
+				"Clutch-defused 1-step Doom Bomb NEVER explodes during the same swap!")
+
+			# (b) Undefused charge_attack executes full strike impact (audio + hero knockback + hurt vignette)!
+			var charge_hit_box: Array[bool] = [false]
+			var cb_check := func(t: String, is_e: bool, _blk: bool, _hi: int) -> void:
+				if is_e and t in ["heavy", "finisher"]:
+					charge_hit_box[0] = true
+			app._arena_view.impact_landed.connect(cb_check)
+			app._arena_view._hurt_vignette_t = 0.0
+			app._arena_view._trigger_enemy_action({
+				"enemy_uid": test_uid, "name": "处刑官", "label": "蓄力断头 40", "type": "charge_attack",
+				"blocked": 0, "hp_dmg": 40, "hero_hp_after": 40, "hero_ward_after": 0,
+				"enemy_ward_after": 0, "next_intent_idx": 1, "next_steps_left": 2,
+				"next_charge_break_left": 0, "next_charge_break_max": 0, "thorns_hits": []
+			})
+			app._arena_view.impact_landed.disconnect(cb_check)
+			check(charge_hit_box[0] and app._arena_view._hurt_vignette_t > 0.0 and app._arena_view._hero_lunge < -15.0,
+				"Undefused Boss/Elite charge_attack triggers full heavy impact audio, hero knockback, and crimson vignette")
+
+			# (c) Doom Bomb detonation (enemy_uid = -1) NEVER pollutes _vis_enemy_*[-1] or _enemy_recoil[-1]!
+			app._arena_view._trigger_enemy_windup({"enemy_uid": -1, "type": "doom_bomb"})
+			app._arena_view._trigger_enemy_action({
+				"enemy_uid": -1, "name": "厄运诅咒", "label": "厄运引爆 16", "type": "doom_bomb",
+				"blocked": 0, "hp_dmg": 16, "hero_hp_after": 24, "hero_ward_after": 0, "thorns_hits": []
+			})
+			check(not app._arena_view._vis_enemy_steps.has(-1) and not app._arena_view._enemy_recoil.has(-1),
+				"Doom Bomb detonation (uid=-1) cleanly strikes Hero without polluting enemy shadow maps")
+
+			# Verify elemental lightning & meteor strikes spawn and settle cleanly to exact zero rest
+			app._arena_view._trigger_hit_impact({"enemy_uid": test_uid, "amount": 28, "crit": false, "killed": false, "ward_broken": false, "ward_absorbed": 0, "hp_dmg": 28, "hp_before": 50, "hp_after": 22, "ward_before": 0, "ward_after": 0, "color": Color("#c084fc"), "source": "虚空秘雷"}, 0)
+			app._arena_view._trigger_hit_impact({"enemy_uid": test_uid, "amount": 38, "crit": true, "killed": false, "ward_broken": false, "ward_absorbed": 0, "hp_dmg": 38, "hp_before": 50, "hp_after": 12, "ward_before": 0, "ward_after": 0, "color": Color("#fb923c"), "source": "战神陨石"}, 1)
+			check(not app._arena_view._lightning_bolts.is_empty() and not app._arena_view._meteors.is_empty(),
+				"Elemental strikes spawn jagged lightning bolts and fiery diagonal meteors")
+			for _f in range(150):
+				app._arena_view._process(0.016)
+			check(app._arena_view._arena_hitstop_t == 0.0 and app._arena_view._stage_dip_y == 0.0 and app._arena_view._hero_lunge == 0.0 and app._arena_view._enemy_recoil.is_empty() and app._arena_view._slash_arcs.is_empty() and app._arena_view._lightning_bolts.is_empty() and app._arena_view._meteors.is_empty() and app._arena_view._backlights.is_empty(),
+				"All causal hit-stop, recoil, backlights, and elemental impact VFX settle cleanly to exact zero rest")
+
+		# Test invalid swap deliberate bounce-back returns cleanly to IDLE
 		var inv_a := Vector2i(0, 0)
 		var inv_b := Vector2i(0, 1)
 		for r in range(Board.ROWS):
@@ -205,26 +449,57 @@ func _test_live_scene() -> void:
 		if not app.run.board.can_swap(inv_a, inv_b):
 			app._board_view.play_invalid_swap(inv_a, inv_b)
 			check(app._board_view.is_animating(), "Invalid swap starts bounce-back animation")
-			for _f in range(40):
+			for _f in range(45):
 				app._board_view._process(0.016)
 				if not app._board_view.is_animating():
 					break
 			check(not app._board_view.is_animating(), "Invalid swap bounce-back returns cleanly to IDLE")
-			# Test Free-Swap input buffering mid-fall!
-			var hint2: Array[Vector2i] = app.run.board.find_hint_move()
-			if hint2.size() == 2 and app.run.in_combat and not app._modal_root.visible:
-				app._on_board_swap(hint2[0], hint2[1])
-				var before_buf: int = int(app.run.total_matches_in_battle)
-				var hint3: Array[Vector2i] = app.run.board.find_hint_move()
-				if hint3.size() == 2 and app.run.in_combat:
-					app._board_view._dispatch_or_buffer_swap(hint3[0], hint3[1])
-					for _f in range(220):
-						app._board_view._process(0.016)
-						app._arena_view._process(0.016)
-						if not app._board_view.is_animating():
-							break
-					check(app.run.total_matches_in_battle >= before_buf, "Free-Swap buffer executes cleanly without deadlocking animation")
-					check(not app._board_view.is_animating(), "Board returns to IDLE after buffered Free-Swap")
+
+		# Test TRUE CONCURRENT FREE-SWAP: start Match A (in FX glow), then immediately execute
+		# an independent Match B elsewhere on the board while Match A is STILL playing FX!
+		if app.run.in_combat and not app._modal_root.visible:
+			# Deterministic setup: two disjoint valid swaps on row 0 and row 6
+			var b: Board = app.run.board
+			for r in range(Board.ROWS):
+				for c in range(Board.COLS):
+					b.grid[r][c] = b._new_cell((r * 2 + c) % 6)
+			# Valid swap #1 at (0,2)<->(1,2) making 3x CRIMSON at (0,0),(0,1),(0,2)
+			b.grid[0][0] = b._new_cell(Catalog.Gem.CRIMSON)
+			b.grid[0][1] = b._new_cell(Catalog.Gem.CRIMSON)
+			b.grid[0][2] = b._new_cell(Catalog.Gem.AZURE)
+			b.grid[1][2] = b._new_cell(Catalog.Gem.CRIMSON)
+			# Valid swap #2 at (6,6)<->(7,6) making 3x JADE at (6,4),(6,5),(6,6)
+			b.grid[6][4] = b._new_cell(Catalog.Gem.JADE)
+			b.grid[6][5] = b._new_cell(Catalog.Gem.JADE)
+			b.grid[6][6] = b._new_cell(Catalog.Gem.GOLD)
+			b.grid[7][6] = b._new_cell(Catalog.Gem.JADE)
+			var matches_before_conc: int = int(app.run.total_matches_in_battle)
+			app._on_board_swap(Vector2i(0, 2), Vector2i(1, 2))
+			# Finish swap #1 slide so Match A is actively playing its FX glow!
+			for _f in range(18):
+				app._board_view._process(0.016)
+				app._arena_view._process(0.016)
+			check(app._board_view._active_matches.size() == 1 and str(app._board_view._active_matches[0].stage) == "fx",
+				"Match A is playing FX glow before concurrent swap B begins")
+			# Now start Swap #2 WHILE Match A is still glowing!
+			var ok_b: bool = app._board_view.try_start_live_swap(Vector2i(6, 6), Vector2i(7, 6))
+			check(ok_b and app._board_view._active_swaps.size() == 1 and app._board_view._active_matches.size() == 1,
+				"Player can concurrently swap & match other tokens DURING active match FX!")
+			# Advance Swap #2 into its own FX glow while Match A is still glowing/shattering/empty
+			for _f in range(18):
+				app._board_view._process(0.016)
+				app._arena_view._process(0.016)
+			check(app._board_view._active_matches.size() >= 2,
+				"Two independent match groups coexist concurrently on the board!")
+			check(app.run.total_matches_in_battle >= matches_before_conc + 2,
+				"Both concurrent matches cleanly trigger combat resolution")
+			# Let both concurrent matches finish FX -> empty -> independent column refill -> IDLE
+			for _f in range(260):
+				app._board_view._process(0.016)
+				app._arena_view._process(0.016)
+				if not app._board_view.is_animating():
+					break
+			check(not app._board_view.is_animating(), "Board returns cleanly to IDLE after concurrent matches")
 	app.audio.halt()
 	app.queue_free()
 	await process_frame
@@ -269,8 +544,67 @@ func _test_font_glyph_coverage() -> void:
 	check(missing.is_empty(), "Zero unsupported tofu Unicode glyphs in Sanctum scripts: %s" % str(missing))
 
 
+func _test_sfx_dark_audio() -> void:
+	const SanctumAudio = preload("res://scripts/sanctum/ui/sanctum_audio.gd")
+	var streams: Array[AudioStream] = [
+		SanctumAudio.SFX_CLICK, SanctumAudio.SFX_SELECT, SanctumAudio.SFX_INVALID,
+		SanctumAudio.SFX_HINT, SanctumAudio.SFX_TILE_LAND,
+		SanctumAudio.SFX_MATCH_BASE, SanctumAudio.SFX_MATCH_GOLD, SanctumAudio.SFX_MATCH_CRUSH,
+		SanctumAudio.SFX_COMBO_2, SanctumAudio.SFX_COMBO_3, SanctumAudio.SFX_COMBO_4,
+		SanctumAudio.SFX_COMBO_5, SanctumAudio.SFX_COMBO_6, SanctumAudio.SFX_COMBO_7,
+		SanctumAudio.SFX_SPECIAL_FORGE, SanctumAudio.SFX_LIGHTNING, SanctumAudio.SFX_BOMB,
+		SanctumAudio.SFX_PRISM, SanctumAudio.SFX_FRENZY,
+		SanctumAudio.SFX_TOTEM_CRIMSON, SanctumAudio.SFX_TOTEM_AZURE, SanctumAudio.SFX_TOTEM_JADE,
+		SanctumAudio.SFX_TOTEM_GOLD, SanctumAudio.SFX_TOTEM_VIOLET, SanctumAudio.SFX_TOTEM_PEARL,
+		SanctumAudio.SFX_HIT_LIGHT, SanctumAudio.SFX_HIT_MEDIUM, SanctumAudio.SFX_HIT_HEAVY,
+		SanctumAudio.SFX_HIT_WARD_BREAK, SanctumAudio.SFX_HIT_FINISHER,
+		SanctumAudio.SFX_THREAT_WARN, SanctumAudio.SFX_CHARGE_BREAK, SanctumAudio.SFX_HEAT_SURGE,
+		SanctumAudio.SFX_ENEMY_HIT, SanctumAudio.SFX_COIN, SanctumAudio.SFX_CHEST,
+		SanctumAudio.SFX_LEVEL_UP, SanctumAudio.SFX_EVOLUTION, SanctumAudio.SFX_VICTORY,
+		SanctumAudio.SFX_MILESTONE, SanctumAudio.SFX_DEFEAT
+	]
+	for s in streams:
+		check(s != null, "Montezuma sfx_dark AudioStream loads cleanly")
+	var aud := SanctumAudio.new()
+	root.add_child(aud)
+	aud.set_muted(true)
+	check(AudioServer.bus_count == 1, "Single-threaded WebAudio invariant preserved (Master Bus 0 only)")
+	aud.play_click()
+	aud.play_select()
+	aud.play_invalid()
+	aud.play_hint()
+	aud.play_tile_land()
+	for c in range(1, 8):
+		aud.play_match(c, c >= 5, c % 6, 3 + (c % 3))
+	for tc in range(6):
+		aud.play_totem(tc)
+	aud.play_special_forge()
+	aud.play_special_detonate(Board.Special.LIGHTNING)
+	aud.play_special_detonate(Board.Special.BOMB)
+	aud.play_special_detonate(Board.Special.PRISM)
+	aud.play_frenzy()
+	aud.play_threat_warning()
+	aud.play_charge_break()
+	aud.play_heat_surge(4)
+	aud.play_enemy_hit()
+	for t: String in ["light", "medium", "heavy", "ward_break", "finisher", "boss_phase2"]:
+		aud.play_impact(t, false, false)
+	aud.play_impact("medium", true, true)
+	aud.play_impact("heavy", true, false)
+	aud.play_chest()
+	aud.play_level_up()
+	aud.play_evolution()
+	aud.play_victory()
+	aud.play_milestone()
+	aud.play_coin()
+	aud.play_defeat()
+	aud.halt()
+	aud.queue_free()
+
+
 func _run() -> void:
 	_test_font_glyph_coverage()
+	_test_sfx_dark_audio()
 	_test_match3()
 	_test_spire_map()
 	_test_run_combat_evolution_meta()

@@ -38,7 +38,8 @@ func _new_cell(color: int, special: int = Special.NONE) -> Dictionary:
 		"color": color,
 		"special": special,
 		"locked": false,
-		"cursed": false
+		"cursed": false,
+		"doom_steps": 0
 	}
 
 
@@ -123,13 +124,19 @@ func has_valid_move() -> bool:
 	return false
 
 
-func find_hint_move() -> Array[Vector2i]:
+func find_hint_move(busy_cells: Dictionary = {}) -> Array[Vector2i]:
 	for r in range(ROWS):
 		for c in range(COLS):
-			if c + 1 < COLS and can_swap(Vector2i(r, c), Vector2i(r, c + 1)):
-				return [Vector2i(r, c), Vector2i(r, c + 1)]
-			if r + 1 < ROWS and can_swap(Vector2i(r, c), Vector2i(r + 1, c)):
-				return [Vector2i(r, c), Vector2i(r + 1, c)]
+			if c + 1 < COLS:
+				var a := Vector2i(r, c)
+				var b := Vector2i(r, c + 1)
+				if (busy_cells.is_empty() and can_swap(a, b)) or (not busy_cells.is_empty() and can_swap_with_busy(a, b, busy_cells)):
+					return [a, b]
+			if r + 1 < ROWS:
+				var a := Vector2i(r, c)
+				var b := Vector2i(r + 1, c)
+				if (busy_cells.is_empty() and can_swap(a, b)) or (not busy_cells.is_empty() and can_swap_with_busy(a, b, busy_cells)):
+					return [a, b]
 	return []
 
 
@@ -167,6 +174,295 @@ func snapshot_grid() -> Array:
 	return out
 
 
+func can_swap_with_busy(a: Vector2i, b: Vector2i, busy_cells: Dictionary) -> bool:
+	if busy_cells.has(a) or busy_cells.has(b):
+		return false
+	if not are_adjacent(a, b):
+		return false
+	if a.x < 0 or a.x >= ROWS or a.y < 0 or a.y >= COLS:
+		return false
+	if b.x < 0 or b.x >= ROWS or b.y < 0 or b.y >= COLS:
+		return false
+	var ca: Dictionary = grid[a.x][a.y]
+	var cb: Dictionary = grid[b.x][b.y]
+	if ca.is_empty() or cb.is_empty() or ca.locked or cb.locked:
+		return false
+	if int(ca.special) == Special.PRISM or int(cb.special) == Special.PRISM:
+		return true
+	if int(ca.special) != Special.NONE and int(cb.special) != Special.NONE:
+		return true
+	_swap_cells(a, b)
+	var valid := not _find_match_groups(busy_cells).is_empty()
+	_swap_cells(a, b)
+	return valid
+
+
+func commit_live_swap(a: Vector2i, b: Vector2i, busy_cells: Dictionary) -> Dictionary:
+	## Executes ONLY the swap + immediate match identification (leaving matched cells intact
+	## in grid until the FX + disappear phase finishes, then columns refill independently!).
+	if not can_swap_with_busy(a, b, busy_cells):
+		return {"valid": false}
+	var ca: Dictionary = grid[a.x][a.y]
+	var cb: Dictionary = grid[b.x][b.y]
+	var prism_combo: bool = int(ca.special) == Special.PRISM or int(cb.special) == Special.PRISM
+	var dual_special: bool = int(ca.special) != Special.NONE and int(cb.special) != Special.NONE
+	_swap_cells(a, b)
+
+	var forced: Dictionary = {}
+	var extra_detonated := 0
+	if prism_combo:
+		var target_color: int = int(cb.color) if int(ca.special) == Special.PRISM else int(ca.color)
+		forced[a] = true
+		forced[b] = true
+		if int(ca.special) == Special.PRISM and int(cb.special) == Special.PRISM:
+			for r in range(ROWS):
+				for c in range(COLS):
+					var p := Vector2i(r, c)
+					if not busy_cells.has(p) and not grid[r][c].is_empty():
+						forced[p] = true
+		else:
+			for r in range(ROWS):
+				for c in range(COLS):
+					var p := Vector2i(r, c)
+					if not busy_cells.has(p) and not grid[r][c].is_empty() and int(grid[r][c].color) == target_color:
+						forced[p] = true
+		extra_detonated = 1
+	elif dual_special:
+		for dr in range(-2, 3):
+			for dc in range(-2, 3):
+				var nr := b.x + dr
+				var nc := b.y + dc
+				if nr >= 0 and nr < ROWS and nc >= 0 and nc < COLS:
+					var p := Vector2i(nr, nc)
+					if not busy_cells.has(p) and not grid[nr][nc].is_empty():
+						forced[p] = true
+		for i in range(COLS):
+			var p := Vector2i(b.x, i)
+			if not busy_cells.has(p) and not grid[b.x][i].is_empty():
+				forced[p] = true
+		for i in range(ROWS):
+			var p := Vector2i(i, b.y)
+			if not busy_cells.has(p) and not grid[i][b.y].is_empty():
+				forced[p] = true
+		extra_detonated = 2
+
+	var wave := detect_live_matches(busy_cells, a, b, forced, extra_detonated)
+	if not bool(wave.get("has_match", false)):
+		# Defensive rollback
+		_swap_cells(a, b)
+		return {"valid": false}
+	wave["valid"] = true
+	wave["swap_a"] = a
+	wave["swap_b"] = b
+	return wave
+
+
+func detect_live_matches(busy_cells: Dictionary, swap_a: Vector2i = Vector2i(-1, -1), swap_b: Vector2i = Vector2i(-1, -1), forced: Dictionary = {}, extra_detonated: int = 0) -> Dictionary:
+	## Detects all match groups on currently non-busy, non-empty cells WITHOUT clearing them yet.
+	## Returns match metadata so the board view can play the full Montezuma FX glow before erasing!
+	var groups := _find_match_groups(busy_cells)
+	if groups.is_empty() and forced.is_empty():
+		return {"has_match": false}
+
+	var to_clear: Dictionary = forced.duplicate()
+	var spawn_specials: Array = []
+	var wave_colors: Dictionary = {}
+	var max_group_size := 0
+
+	for group: Dictionary in groups:
+		var gcells: Array = group.cells
+		var gcolor: int = int(group.color)
+		wave_colors[gcolor] = true
+		if gcells.size() > max_group_size:
+			max_group_size = gcells.size()
+		for pos: Vector2i in gcells:
+			to_clear[pos] = true
+		var anchor: Vector2i = swap_b if (swap_b.x >= 0 and gcells.has(swap_b)) else (swap_a if (swap_a.x >= 0 and gcells.has(swap_a)) else gcells[0])
+		if gcells.size() >= 5 and bool(group.straight):
+			spawn_specials.append({"pos": anchor, "color": gcolor, "special": Special.PRISM})
+			if double_prism_relic and gcells.size() > 1:
+				spawn_specials.append({"pos": gcells[1], "color": gcolor, "special": Special.PRISM})
+		elif gcells.size() >= 5 or bool(group.is_lt):
+			spawn_specials.append({"pos": anchor, "color": gcolor, "special": Special.BOMB})
+		elif gcells.size() == 4:
+			spawn_specials.append({"pos": anchor, "color": gcolor, "special": Special.LIGHTNING})
+
+	var totems_triggered: Array = []
+	for gcolor_key in wave_colors.keys():
+		var gc := int(gcolor_key)
+		if gc == last_matched_color and not totems_triggered.has(gc):
+			totems_triggered.append(gc)
+			last_matched_color = -1
+		else:
+			last_matched_color = gc
+
+	# Chain-propagate special runes (only across non-busy non-empty cells)
+	var specials_detonated := extra_detonated
+	var queue: Array[Vector2i] = []
+	for pos in to_clear.keys():
+		queue.append(pos)
+	var processed_specials: Dictionary = {}
+	while not queue.is_empty():
+		var p: Vector2i = queue.pop_front()
+		var cell: Dictionary = grid[p.x][p.y]
+		if cell.is_empty():
+			continue
+		var sp: int = int(cell.special)
+		if sp == Special.NONE or processed_specials.has(p):
+			continue
+		processed_specials[p] = true
+		specials_detonated += 1
+		if sp == Special.LIGHTNING:
+			for c in range(COLS):
+				var np := Vector2i(p.x, c)
+				if not to_clear.has(np) and not busy_cells.has(np) and not grid[np.x][np.y].is_empty():
+					to_clear[np] = true
+					queue.append(np)
+			for r in range(ROWS):
+				var np := Vector2i(r, p.y)
+				if not to_clear.has(np) and not busy_cells.has(np) and not grid[np.x][np.y].is_empty():
+					to_clear[np] = true
+					queue.append(np)
+		elif sp == Special.BOMB:
+			for dr in range(-1, 2):
+				for dc in range(-1, 2):
+					var nr := p.x + dr
+					var nc := p.y + dc
+					if nr >= 0 and nr < ROWS and nc >= 0 and nc < COLS:
+						var np := Vector2i(nr, nc)
+						if not to_clear.has(np) and not busy_cells.has(np) and not grid[np.x][np.y].is_empty():
+							to_clear[np] = true
+							queue.append(np)
+		elif sp == Special.PRISM:
+			var tc := int(cell.color)
+			for r in range(ROWS):
+				for c in range(COLS):
+					var np := Vector2i(r, c)
+					if not to_clear.has(np) and not busy_cells.has(np) and not grid[r][c].is_empty() and int(grid[r][c].color) == tc:
+						to_clear[np] = true
+						queue.append(np)
+
+	# Tally stats & collect matched cell descriptors (do NOT erase from grid yet!)
+	var cleared_list: Array = []
+	var color_counts := [0, 0, 0, 0, 0, 0]
+	var dominant_color := 0
+	var max_c := -1
+	var cursed_matched := 0
+	var doom_defused := 0
+	var locks_broken := 0
+	var unlock_positions: Array[Vector2i] = []
+
+	for pos in to_clear.keys():
+		var cell: Dictionary = grid[pos.x][pos.y]
+		if cell.is_empty():
+			continue
+		if cell.locked:
+			unlock_positions.append(pos)
+			locks_broken += 1
+			continue
+		var col := int(cell.color)
+		color_counts[col] = int(color_counts[col]) + 1
+		if int(color_counts[col]) > max_c:
+			max_c = int(color_counts[col])
+			dominant_color = col
+		var prev_doom := int(cell.get("doom_steps", 0))
+		if prev_doom > 0:
+			doom_defused += 1
+			# Disarm immediately on grid so concurrent tick_doom_bombs() NEVER explodes a defused bomb!
+			# (cleared_list carries `doom_steps` so the Board View still renders the badge during FX glow!)
+			cell["doom_steps"] = 0
+			cell.cursed = false
+		elif cell.cursed:
+			cursed_matched += 1
+		cleared_list.append({"pos": pos, "color": col, "special": int(cell.special), "id": int(cell.id), "doom_steps": prev_doom})
+		for dir in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var np: Vector2i = pos + dir
+			if np.x >= 0 and np.x < ROWS and np.y >= 0 and np.y < COLS:
+				if not grid[np.x][np.y].is_empty() and grid[np.x][np.y].locked:
+					if not unlock_positions.has(np):
+						unlock_positions.append(np)
+						locks_broken += 1
+
+	return {
+		"has_match": not cleared_list.is_empty() or not unlock_positions.is_empty(),
+		"cleared": cleared_list,
+		"unlock_positions": unlock_positions,
+		"spawned_specials": spawn_specials,
+		"color_counts": color_counts,
+		"dominant_color": dominant_color,
+		"total_cleared": cleared_list.size(),
+		"specials_created": spawn_specials.size(),
+		"specials_detonated": specials_detonated,
+		"totems_triggered": totems_triggered,
+		"cursed_matched": cursed_matched,
+		"doom_defused": doom_defused,
+		"locks_broken": locks_broken,
+		"max_group_size": max_group_size
+	}
+
+
+func commit_erase_cells(cleared_list: Array, unlock_positions: Array, spawned_specials: Array) -> void:
+	## Step 2 of Montezuma rhythm: called AFTER the glow/FX phase finishes so tokens vanish
+	## and leave visible empty wells for a crisp beat before gravity fills them!
+	for p: Vector2i in unlock_positions:
+		if p.x >= 0 and p.x < ROWS and p.y >= 0 and p.y < COLS and not grid[p.x][p.y].is_empty():
+			grid[p.x][p.y].locked = false
+	for item: Dictionary in cleared_list:
+		var p: Vector2i = item.pos
+		if p.x >= 0 and p.x < ROWS and p.y >= 0 and p.y < COLS:
+			grid[p.x][p.y] = {}
+	for sp_item: Dictionary in spawned_specials:
+		var p: Vector2i = sp_item.pos
+		if p.x >= 0 and p.x < ROWS and p.y >= 0 and p.y < COLS:
+			grid[p.x][p.y] = _new_cell(int(sp_item.color), int(sp_item.special))
+
+
+func apply_column_gravity_and_refill(col: int, busy_cells: Dictionary) -> Array:
+	## Step 3 of Montezuma rhythm: independently drops & refills a single column once its
+	## erased wells finish their empty hold beat (never disturbs busy cells in other columns,
+	## and never pulls a currently-busy cell inside this column!).
+	var falls: Array = []
+	if col < 0 or col >= COLS:
+		return falls
+	# If any cell in this column is actively swapping or playing match-FX, wait until it clears!
+	for r in range(ROWS):
+		if busy_cells.has(Vector2i(r, col)):
+			return falls
+	var has_empty := false
+	for r in range(ROWS):
+		if grid[r][col].is_empty():
+			has_empty = true
+			break
+	if not has_empty:
+		return falls
+
+	var write_r := ROWS - 1
+	for r in range(ROWS - 1, -1, -1):
+		if not grid[r][col].is_empty():
+			var cell: Dictionary = grid[r][col]
+			if write_r != r:
+				grid[write_r][col] = cell
+				grid[r][col] = {}
+				falls.append({
+					"id": int(cell.id), "col": col, "from_row": float(r), "to_row": float(write_r),
+					"color": int(cell.color), "special": int(cell.special),
+					"locked": bool(cell.locked), "cursed": bool(cell.cursed),
+					"doom_steps": int(cell.get("doom_steps", 0))
+				})
+			write_r -= 1
+	var spawn_count := write_r + 1
+	for r in range(write_r, -1, -1):
+		var fresh := _new_cell(_pick_weighted_color())
+		grid[r][col] = fresh
+		var from_r := float(r - spawn_count)
+		falls.append({
+			"id": int(fresh.id), "col": col, "from_row": from_r, "to_row": float(r),
+			"color": int(fresh.color), "special": int(fresh.special),
+			"locked": false, "cursed": false, "doom_steps": 0
+		})
+	return falls
+
+
 func execute_swap(a: Vector2i, b: Vector2i) -> Dictionary:
 	if not can_swap(a, b):
 		return {"valid": false}
@@ -191,6 +487,7 @@ func execute_swap(a: Vector2i, b: Vector2i) -> Dictionary:
 		"specials_detonated": 0,
 		"totems_triggered": [], # Array of color ints
 		"cursed_matched": 0,
+		"doom_defused": 0,
 		"locks_broken": 0,
 		"max_group_size": 0,
 		"waves": [], # Visual replay waves: {wave_index, before_grid, cleared, spawned_specials, dominant_color, falls, after_grid}
@@ -334,7 +631,9 @@ func execute_swap(a: Vector2i, b: Vector2i) -> Dictionary:
 			if wave_color_tally[col] > max_c:
 				max_c = wave_color_tally[col]
 				dominant_color = col
-			if cell.cursed:
+			if int(cell.get("doom_steps", 0)) > 0:
+				result.doom_defused += 1
+			elif cell.cursed:
 				result.cursed_matched += 1
 			result.total_cleared += 1
 			wave_cleared_list.append({"pos": pos, "color": col, "special": int(cell.special)})
@@ -373,21 +672,22 @@ func execute_swap(a: Vector2i, b: Vector2i) -> Dictionary:
 	return result
 
 
-func _find_match_groups() -> Array:
+func _find_match_groups(excluded_cells: Dictionary = {}) -> Array:
 	var h_runs: Array = []
 	var v_runs: Array = []
 	# Horizontal runs
 	for r in range(ROWS):
 		var c := 0
 		while c < COLS:
+			var p0 := Vector2i(r, c)
 			var cell: Dictionary = grid[r][c]
-			if cell.is_empty():
+			if cell.is_empty() or excluded_cells.has(p0):
 				c += 1
 				continue
 			var col := int(cell.color)
-			var run: Array[Vector2i] = [Vector2i(r, c)]
+			var run: Array[Vector2i] = [p0]
 			var nc := c + 1
-			while nc < COLS and not grid[r][nc].is_empty() and int(grid[r][nc].color) == col:
+			while nc < COLS and not excluded_cells.has(Vector2i(r, nc)) and not grid[r][nc].is_empty() and int(grid[r][nc].color) == col:
 				run.append(Vector2i(r, nc))
 				nc += 1
 			if run.size() >= 3:
@@ -397,14 +697,15 @@ func _find_match_groups() -> Array:
 	for c in range(COLS):
 		var r := 0
 		while r < ROWS:
+			var p0 := Vector2i(r, c)
 			var cell: Dictionary = grid[r][c]
-			if cell.is_empty():
+			if cell.is_empty() or excluded_cells.has(p0):
 				r += 1
 				continue
 			var col := int(cell.color)
-			var run: Array[Vector2i] = [Vector2i(r, c)]
+			var run: Array[Vector2i] = [p0]
 			var nr := r + 1
-			while nr < ROWS and not grid[nr][c].is_empty() and int(grid[nr][c].color) == col:
+			while nr < ROWS and not excluded_cells.has(Vector2i(nr, c)) and not grid[nr][c].is_empty() and int(grid[nr][c].color) == col:
 				run.append(Vector2i(nr, c))
 				nr += 1
 			if run.size() >= 3:
@@ -466,7 +767,8 @@ func _apply_gravity_and_refill() -> Array:
 					falls.append({
 						"id": int(cell.id), "col": c, "from_row": float(r), "to_row": float(write_r),
 						"color": int(cell.color), "special": int(cell.special),
-						"locked": bool(cell.locked), "cursed": bool(cell.cursed)
+						"locked": bool(cell.locked), "cursed": bool(cell.cursed),
+						"doom_steps": int(cell.get("doom_steps", 0))
 					})
 				write_r -= 1
 		var spawn_count := write_r + 1
@@ -477,7 +779,7 @@ func _apply_gravity_and_refill() -> Array:
 			falls.append({
 				"id": int(fresh.id), "col": c, "from_row": from_r, "to_row": float(r),
 				"color": int(fresh.color), "special": int(fresh.special),
-				"locked": false, "cursed": false
+				"locked": false, "cursed": false, "doom_steps": 0
 			})
 	return falls
 
@@ -501,12 +803,14 @@ func apply_enemy_locks(count: int) -> int:
 	return applied
 
 
-func apply_enemy_curses(count: int) -> int:
+func apply_enemy_curses(count: int, doom_countdown: int = 3) -> int:
+	## Plants ticking Doom-Curse Bombs on the board! Players MUST match them within `doom_countdown`
+	## swaps to DEFUSE (earning bonus Frenzy + clean clear) — or they detonate for heavy damage!
 	var candidates: Array[Vector2i] = []
 	for r in range(ROWS):
 		for c in range(COLS):
 			var cell: Dictionary = grid[r][c]
-			if not cell.is_empty() and not cell.cursed and not cell.locked and int(cell.special) == Special.NONE:
+			if not cell.is_empty() and not cell.cursed and int(cell.get("doom_steps", 0)) <= 0 and not cell.locked and int(cell.special) == Special.NONE:
 				candidates.append(Vector2i(r, c))
 	var applied := 0
 	for _i in range(mini(count, candidates.size())):
@@ -514,8 +818,32 @@ func apply_enemy_curses(count: int) -> int:
 		var p := candidates[idx]
 		candidates.remove_at(idx)
 		grid[p.x][p.y].cursed = true
+		grid[p.x][p.y]["doom_steps"] = maxi(2, doom_countdown)
 		applied += 1
 	return applied
+
+
+func tick_doom_bombs(excluded_cells: Dictionary = {}) -> Array[Vector2i]:
+	## Decrements every active non-busy Doom-Curse Bomb by 1 step; clears and returns positions of any that hit 0!
+	var exploded: Array[Vector2i] = []
+	for r in range(ROWS):
+		for c in range(COLS):
+			var pos := Vector2i(r, c)
+			if excluded_cells.has(pos):
+				continue
+			var cell: Dictionary = grid[r][c]
+			if cell.is_empty():
+				continue
+			var ds := int(cell.get("doom_steps", 0))
+			if ds > 0:
+				ds -= 1
+				if ds <= 0:
+					cell.cursed = false
+					cell["doom_steps"] = 0
+					exploded.append(pos)
+				else:
+					cell["doom_steps"] = ds
+	return exploded
 
 
 func purify_board() -> int:
@@ -528,8 +856,9 @@ func purify_board() -> int:
 			if cell.locked:
 				cell.locked = false
 				purified += 1
-			if cell.cursed:
+			if cell.cursed or int(cell.get("doom_steps", 0)) > 0:
 				cell.cursed = false
+				cell["doom_steps"] = 0
 				purified += 1
 	return purified
 
