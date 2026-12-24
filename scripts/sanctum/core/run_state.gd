@@ -50,7 +50,7 @@ var phoenix_used: bool = false
 # Montezuma 4 Frenzy, Heat Momentum & Combat Counters
 var frenzy_gauge: float = 0.0 # 0..100
 var frenzy_turns_left: int = 0
-var heat_level: int = 0 # 0..5 rapid-play adrenaline multiplier! (+5% dmg & +2% crit per tier, max +25% / +10%)
+var heat_level: int = 0 # 0..5 tactical streak multiplier (+5% dmg & +2% crit per tier; rises on cascades/totems/4+ clears, resets on unblocked hit!)
 var total_matches_in_battle: int = 0
 var first_crimson_triggered: bool = false
 var best_combo_in_run: int = 0
@@ -347,51 +347,6 @@ func _init_enemy_intent_state(foe: Dictionary, intent: Dictionary) -> void:
 
 func is_last_stand() -> bool:
 	return in_combat and hp > 0 and float(hp) / maxf(1.0, float(max_hp)) <= 0.35
-
-
-func advance_threat_pulse() -> Dictionary:
-	## Real-Time Threat Pulse: triggered when the player hesitates too long without matching!
-	## Decrements every living enemy's step countdown by 1 (and executes any intent reaching 0).
-	if not in_combat or combat_won or run_defeated or frenzy_turns_left > 0:
-		return {"valid": false}
-	var pre_enemies: Array[Dictionary] = []
-	for e: Dictionary in enemies:
-		pre_enemies.append(e.duplicate())
-	var pre_hero_hp := hp
-	var pre_hero_ward := ward
-	var hit_events: Array = []
-	var announcements: Array[String] = ["敌阵压迫逼近！"]
-	var enemy_actions: Array = []
-	for foe: Dictionary in living_enemies():
-		foe.steps_left = int(foe.steps_left) - 1
-		if int(foe.steps_left) <= 0:
-			if bool(foe.get("stunned", false)):
-				foe["stunned"] = false
-				announcements.append("%s 恢复了行动！" % str(foe.name))
-				foe.intent_idx = (int(foe.intent_idx) + 1) % foe.pattern.size()
-				var ni := current_enemy_intent(foe)
-				foe.steps_left = int(ni.steps)
-				_init_enemy_intent_state(foe, ni)
-				continue
-			_execute_enemy_intent(foe, enemy_actions, announcements)
-			if run_defeated:
-				break
-			foe.intent_idx = (int(foe.intent_idx) + 1) % foe.pattern.size()
-			var next_intent := current_enemy_intent(foe)
-			foe.steps_left = int(next_intent.steps)
-			_init_enemy_intent_state(foe, next_intent)
-			if not enemy_actions.is_empty():
-				enemy_actions[enemy_actions.size() - 1]["next_intent_idx"] = int(foe.intent_idx)
-				enemy_actions[enemy_actions.size() - 1]["next_steps_left"] = int(foe.steps_left)
-				enemy_actions[enemy_actions.size() - 1]["next_charge_break_left"] = int(foe.get("charge_break_left", 0))
-				enemy_actions[enemy_actions.size() - 1]["next_charge_break_max"] = int(foe.get("charge_break_max", 0))
-	var wave_spawned := false
-	if living_enemies().is_empty() and not combat_won and not run_defeated:
-		if _try_spawn_next_wave(announcements):
-			wave_spawned = true
-		else:
-			_finish_combat_victory(announcements)
-	return _build_swap_report({}, hit_events, announcements, false, enemy_actions, -1, 0, wave_spawned, pre_enemies, pre_hero_hp, pre_hero_ward, pre_hero_hp, pre_hero_ward, 0, 0, [])
 
 
 func current_enemy_intent(enemy: Dictionary) -> Dictionary:
@@ -989,6 +944,9 @@ func _apply_enemy_hit_to_hero(foe: Dictionary, dmg: int, hit_events: Array, anno
 
 func _damage_hero(amount: int, announcements: Array[String]) -> void:
 	hp = maxi(0, hp - amount)
+	if amount > 0 and heat_level > 0:
+		# Taking unblocked HP damage breaks tactical Heat streak (no real-time countdown!)
+		heat_level = maxi(0, heat_level - 2)
 	if hp <= 0:
 		if has_relic("phoenix_ash") and not phoenix_used:
 			phoenix_used = true

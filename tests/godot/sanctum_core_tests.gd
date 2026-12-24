@@ -125,7 +125,7 @@ func _test_run_combat_evolution_meta() -> void:
 	check(wave_run._try_spawn_next_wave(wave_anns) and wave_run.battle_wave_index == 2 and wave_run.living_enemies().size() >= 2,
 		"Clearing Wave 1 deploys Wave 2 reinforcements cleanly")
 
-	# Verify Elite Interruptible Charge Break-Stun, Last-Stand Adrenaline, and Real-Time Threat Pulse!
+	# Verify Elite Interruptible Charge Break-Stun, Last-Stand Adrenaline, and step-based Heat streak!
 	var elite_run := RunState.new()
 	elite_run.start_run(meta2, "nyx_ranger", 0, 7373)
 	elite_run._start_battle(SpireMap.NodeType.ELITE)
@@ -136,12 +136,12 @@ func _test_run_combat_evolution_meta() -> void:
 	elite_run._deal_damage_to_enemy(e_foe, int(e_foe.charge_break_left) + 20, brk_hits, "破招重击", Color("#ff5964"), false)
 	check(bool(e_foe.get("stunned", false)) and not bool(e_foe.get("charging", false)) and int(e_foe.vulnerable) >= 1,
 		"Dealing break damage to a charging Elite interrupts the attack, stuns it, and applies Vulnerable")
+	elite_run.heat_level = 4
+	var dummy_anns: Array[String] = []
+	elite_run._damage_hero(10, dummy_anns)
+	check(elite_run.heat_level == 2, "Unblocked HP damage drops tactical Heat streak without needing any wall-clock timer")
 	elite_run.hp = int(floor(float(elite_run.max_hp) * 0.30))
 	check(elite_run.is_last_stand(), "Hero enters Last-Stand Adrenaline mode at <=35% HP")
-	var pulse_steps_before: int = int(elite_run.enemies[1].steps_left)
-	var pulse_rep := elite_run.advance_threat_pulse()
-	check(bool(pulse_rep.get("valid", false)) and int(elite_run.enemies[1].steps_left) != pulse_steps_before,
-		"Real-Time Threat Pulse advances enemy countdowns when player hesitates")
 	# Verify Act Boss spawns with guard + triggers Phase 2 Ward & Summon at <= 50% HP
 	var boss_run := RunState.new()
 	boss_run.start_run(meta2, "nyx_ranger", 0, 6262)
@@ -558,7 +558,7 @@ func _test_sfx_dark_audio() -> void:
 		SanctumAudio.SFX_TOTEM_GOLD, SanctumAudio.SFX_TOTEM_VIOLET, SanctumAudio.SFX_TOTEM_PEARL,
 		SanctumAudio.SFX_HIT_LIGHT, SanctumAudio.SFX_HIT_MEDIUM, SanctumAudio.SFX_HIT_HEAVY,
 		SanctumAudio.SFX_HIT_WARD_BREAK, SanctumAudio.SFX_HIT_FINISHER,
-		SanctumAudio.SFX_THREAT_WARN, SanctumAudio.SFX_CHARGE_BREAK, SanctumAudio.SFX_HEAT_SURGE,
+		SanctumAudio.SFX_CHARGE_BREAK, SanctumAudio.SFX_HEAT_SURGE,
 		SanctumAudio.SFX_ENEMY_HIT, SanctumAudio.SFX_COIN, SanctumAudio.SFX_CHEST,
 		SanctumAudio.SFX_LEVEL_UP, SanctumAudio.SFX_EVOLUTION, SanctumAudio.SFX_VICTORY,
 		SanctumAudio.SFX_MILESTONE, SanctumAudio.SFX_DEFEAT
@@ -583,7 +583,6 @@ func _test_sfx_dark_audio() -> void:
 	aud.play_special_detonate(Board.Special.BOMB)
 	aud.play_special_detonate(Board.Special.PRISM)
 	aud.play_frenzy()
-	aud.play_threat_warning()
 	aud.play_charge_break()
 	aud.play_heat_surge(4)
 	aud.play_enemy_hit()

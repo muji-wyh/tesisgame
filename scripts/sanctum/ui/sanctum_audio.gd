@@ -55,8 +55,7 @@ const SFX_VICTORY := preload("res://assets/sanctum/audio/sfx_dark/end_level.ogg"
 const SFX_MILESTONE := preload("res://assets/sanctum/audio/sfx_dark/achievement_take.ogg")
 const SFX_DEFEAT := preload("res://assets/sanctum/audio/sfx_dark/life_lost.ogg")
 
-# Tension, Warning, Charge-Break & Adrenaline SFX
-const SFX_THREAT_WARN := preload("res://assets/sanctum/audio/sfx_dark/time_warning.ogg")
+# Tension, Charge-Break & Adrenaline SFX
 const SFX_CHARGE_BREAK := preload("res://assets/sanctum/audio/sfx_dark/super_goal_comleted.ogg")
 const SFX_HEAT_SURGE := preload("res://assets/sanctum/audio/sfx_dark/double_score_frenzy.ogg")
 
@@ -200,10 +199,6 @@ func play_special_detonate(special_type: int) -> void:
 
 func play_frenzy() -> void:
 	_play(SFX_FRENZY, 1.0, -12.0)
-
-
-func play_threat_warning() -> void:
-	_play(SFX_THREAT_WARN, 1.0, -12.5)
 
 
 func play_charge_break() -> void:

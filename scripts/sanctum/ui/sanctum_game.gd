@@ -85,7 +85,6 @@ var _combat_top_lbl: Label
 var _combat_build_btn: Button
 var _combat_sound_btn: Button
 var _arena_view: ArenaView
-var _threat_bar: ProgressBar
 var _xp_bar: ProgressBar
 var _xp_lbl: Label
 var _frenzy_bar: ProgressBar
@@ -94,13 +93,6 @@ var _totem_lamps_box: HBoxContainer
 var _totem_lamps: Array[PanelContainer] = []
 var _totem_lamp_lbls: Array[Label] = []
 var _board_view: BoardView
-
-# Real-Time Threat Pulse & Combo Heat Momentum (Montezuma 4 adrenaline!)
-const THREAT_PULSE_SECONDS := 7.5
-const HEAT_WINDOW_SECONDS := 3.6
-var _threat_timer: float = 0.0
-var _threat_warned: bool = false
-var _heat_decay_timer: float = 0.0
 
 var _active_draft_choices: Array[Dictionary] = []
 var _active_shop_stock: Array[Dictionary] = []
@@ -134,7 +126,6 @@ func _ready() -> void:
 	_modal_root = Control.new()
 	_modal_card = PanelContainer.new()
 	_modal_vbox = VBoxContainer.new()
-	_threat_bar = ProgressBar.new()
 	_xp_bar = ProgressBar.new()
 	_frenzy_bar = ProgressBar.new()
 	_totem_lamps_box = HBoxContainer.new()
@@ -611,11 +602,6 @@ func _on_map_node_selected(node_id: String) -> void:
 		"combat":
 			_pending_swap_report.clear()
 			_combat_finishing_lock = false
-			_threat_timer = 0.0
-			_threat_warned = false
-			_heat_decay_timer = 0.0
-			if _threat_bar != null:
-				_threat_bar.value = 0.0
 			_board_view.input_enabled = true
 			_board_view.bind(run.board)
 			_arena_view.bind(run)
@@ -701,19 +687,6 @@ func _build_combat_ui() -> void:
 	_arena_view.combat_fx_settled.connect(_on_arena_combat_fx_settled)
 	v.add_child(_arena_view)
 
-	# 5px Real-Time Threat Pulse Wire (zero margin bloat — fills amber -> pulsing crimson on hesitation!)
-	_threat_bar.custom_minimum_size = Vector2(0, 5)
-	_threat_bar.max_value = 100.0
-	_threat_bar.value = 0.0
-	_threat_bar.show_percentage = false
-	var tb_bg := StyleBoxFlat.new()
-	tb_bg.bg_color = Color("#120d1c")
-	var tb_fill := StyleBoxFlat.new()
-	tb_fill.bg_color = Hades.CRIMSON
-	_threat_bar.add_theme_stylebox_override("background", tb_bg)
-	_threat_bar.add_theme_stylebox_override("fill", tb_fill)
-	v.add_child(_threat_bar)
-
 	# SINGLE COMPACT MIDDLE STRIP: [XP Bar] [6 Color Totem Dots] [Frenzy Bar]
 	var mid := PanelContainer.new()
 	mid.add_theme_stylebox_override("panel", Hades.quiet_bar(Color("#120f20", 0.96), Hades.BORDER_DIM))
@@ -797,59 +770,6 @@ func _on_resized() -> void:
 		_size_drawer_card()
 	if _modal_root != null and _modal_root.visible:
 		_size_modal_card(500.0)
-
-
-func _process(delta: float) -> void:
-	if current_screen != "combat" or not run.in_combat or run.combat_won or run.run_defeated:
-		return
-	if _modal_root.visible or _drawer_root.visible or _combat_finishing_lock:
-		return
-	var dt := minf(delta, 0.10)
-
-	# Pause both Heat decay & Threat Pulse while combat FX / Wave reveals / dragging are active!
-	var combat_busy := _board_view.is_animating() or _arena_view.is_playing_combat_fx()
-	if not combat_busy and run.heat_level > 0:
-		_heat_decay_timer -= dt
-		if _heat_decay_timer <= 0.0:
-			run.heat_level = maxi(0, run.heat_level - 1)
-			_heat_decay_timer = HEAT_WINDOW_SECONDS * 0.7 if run.heat_level > 0 else 0.0
-			_refresh_combat_ui()
-
-	# Real-Time Threat Pulse (also pauses during Frenzy or while player is mid-drag!)
-	if run.frenzy_turns_left > 0 or combat_busy or _board_view.is_dragging:
-		if run.frenzy_turns_left > 0:
-			_threat_timer = 0.0
-			_threat_warned = false
-			_threat_bar.value = 0.0
-		return
-	var pulse_limit := maxf(5.5, THREAT_PULSE_SECONDS - float(run.act_index - 1) * 0.75)
-	_threat_timer += dt
-	var ratio := clampf(_threat_timer / pulse_limit, 0.0, 1.0)
-	_threat_bar.value = ratio * 100.0
-	var tfill := _threat_bar.get_theme_stylebox("fill") as StyleBoxFlat
-	if tfill != null:
-		if ratio >= 0.72:
-			var flash_bright := 0.25 if reduced_motion else (0.18 + 0.22 * sin(Time.get_ticks_msec() * 0.018))
-			tfill.bg_color = Hades.CRIMSON.lightened(flash_bright)
-		else:
-			tfill.bg_color = Color("#b45309").lerp(Hades.CRIMSON, ratio / 0.72)
-	if ratio >= 0.72 and not _threat_warned:
-		_threat_warned = true
-		audio.play_threat_warning()
-	if _threat_timer >= pulse_limit:
-		_threat_timer = 0.0
-		_threat_warned = false
-		_threat_bar.value = 0.0
-		var pulse_rep := run.advance_threat_pulse()
-		if bool(pulse_rep.get("valid", false)):
-			var needs_modal := bool(pulse_rep.run_defeated) or bool(pulse_rep.combat_won)
-			if needs_modal:
-				_combat_finishing_lock = true
-				_board_view.input_enabled = false
-				_pending_swap_report = pulse_rep
-			_arena_view.play_combat_report(pulse_rep, 0.0 if reduced_motion else 0.06)
-			_refresh_combat_ui()
-			_publish_state()
 
 
 func _refresh_combat_ui() -> void:
@@ -955,13 +875,12 @@ func _on_board_swap(a: Vector2i, b: Vector2i) -> void:
 func _on_board_match_wave_resolved(wave_payload: Dictionary, is_player_swap: bool, _board_global_center: Vector2) -> void:
 	if not run.in_combat or run.combat_won or run.run_defeated:
 		return
-	# Matching resets Real-Time Threat Pulse and escalates Combo Heat Momentum!
-	_threat_timer = 0.0
-	_threat_warned = false
-	_threat_bar.value = 0.0
-	var prev_heat := run.heat_level
-	run.heat_level = mini(5, run.heat_level + 1)
-	_heat_decay_timer = HEAT_WINDOW_SECONDS
+	# Pure tactical Heat streak (no real-time timer!): rises on cascades, 4+ clears, or totem triggers!
+	var prev_heat: int = run.heat_level
+	var totems_arr: Array = wave_payload.get("totems_triggered", [])
+	var earned_heat: bool = (not is_player_swap) or int(wave_payload.get("max_group_size", 0)) >= 4 or not totems_arr.is_empty() or int(wave_payload.get("doom_defused", 0)) > 0
+	if earned_heat:
+		run.heat_level = mini(5, run.heat_level + 1)
 	if run.heat_level >= 3 and run.heat_level > prev_heat:
 		audio.play_heat_surge(run.heat_level)
 
