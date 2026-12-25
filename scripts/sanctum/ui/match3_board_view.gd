@@ -615,6 +615,68 @@ func play_extra_clear_vfx(items: Array) -> void:
 	queue_redraw()
 
 
+func play_transmute_vfx(items: Array) -> void:
+	## Explicit alchemical dye/transmute VFX for intentional active skills (blood_cleave, arcane_rewind)
+	## so any intentional color transformation reads unmistakably as a spell rather than a glitch!
+	if items.is_empty():
+		return
+	_compute_layout()
+	for it: Dictionary in items:
+		var p: Vector2i = it.pos
+		var cidx := clampi(int(it.get("color", 0)), 0, Catalog.GEMS.size() - 1)
+		var col: Color = Catalog.GEMS[cidx].glow
+		var center := _cell_center(float(p.x), float(p.y))
+		_land_squashes[p] = BOUNCE_DURATION * 1.25
+		if reduced_motion:
+			continue
+		_flash_cells.append({"r": p.x, "c": p.y, "color": col, "life": 0.36, "max_life": 0.36})
+		_shock_rings.append({"pos": center, "color": col, "max_r": _cell_size * 1.35, "life": 0.32, "max_life": 0.32})
+		for k in range(6):
+			var ang := TAU * float(k) / 6.0 + randf_range(-0.25, 0.25)
+			var spd := randf_range(65.0, 155.0)
+			_pop_particles.append({
+				"pos": center,
+				"vel": Vector2(cos(ang), sin(ang)) * spd + Vector2(0, -24.0),
+				"color": Color.WHITE if k == 0 else col,
+				"radius": randf_range(2.6, 4.8),
+				"life": randf_range(0.24, 0.38),
+				"max_life": 0.38,
+				"shape": 0
+			})
+	queue_redraw()
+
+
+func play_special_forge_vfx(items: Array) -> void:
+	## Explicit golden rune-forge pop whenever a relic, totem, or skill upgrades a gem into a Special Rune.
+	if items.is_empty():
+		return
+	_compute_layout()
+	special_forged.emit()
+	for it: Dictionary in items:
+		var p: Vector2i = it.pos
+		var sp := int(it.get("special", Board.Special.BOMB))
+		var col := Hades.GOLD if sp == Board.Special.PRISM else (Hades.CRIMSON if sp == Board.Special.BOMB else Hades.AZURE)
+		var center := _cell_center(float(p.x), float(p.y))
+		_land_squashes[p] = BOUNCE_DURATION * 1.25
+		if reduced_motion:
+			continue
+		_flash_cells.append({"r": p.x, "c": p.y, "color": col, "life": 0.34, "max_life": 0.34})
+		_shock_rings.append({"pos": center, "color": Hades.GOLD, "max_r": _cell_size * 1.50, "life": 0.34, "max_life": 0.34})
+	queue_redraw()
+
+
+func check_external_auto_matches() -> void:
+	## After an active skill intentionally transmutes gems, immediately trigger any newly formed 3+ matches!
+	if board_ref == null or board_ref.grid.is_empty():
+		return
+	var busy_now := _collect_busy_cells(false)
+	var auto_wave := board_ref.detect_live_matches(busy_now)
+	if bool(auto_wave.get("has_match", false)):
+		_enqueue_match_group(auto_wave, false)
+		_update_summary_phase()
+		queue_redraw()
+
+
 func trigger_external_board_refill() -> void:
 	## Called after active skills / external effects clear board cells so gravity falls animate smoothly
 	## instead of ever popping new gems in place!

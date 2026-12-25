@@ -84,6 +84,8 @@ var _enemy_uid: int = 1
 var defer_board_refill: bool = false # True during live UI play so BoardView animates every gravity fall (never pops gems in place!)
 var _active_fx_cells: Dictionary = {} # Cells currently playing match FX — never silently overwritten/dropped mid-FX!
 var _extra_cleared_cells: Array = [] # Extra cells cleared by Totems / Enemy Devour / Row-Beam / Skills for BoardView VFX!
+var _extra_transmuted_cells: Array = [] # Cells intentionally dyed by active skills for explicit BoardView transmute VFX!
+var _extra_special_forged_cells: Array = [] # Cells upgraded to special runes by relics/totems/skills for explicit BoardView forge VFX!
 
 
 func start_run(meta_store: MetaStore, chosen_hero_id: String = "", chosen_ascension: int = 0, seed_value: int = 0) -> void:
@@ -314,6 +316,8 @@ func cast_active_skill(idx: int) -> Dictionary:
 	var entered_frenzy := false
 	var board_changed := false
 	_extra_cleared_cells.clear()
+	_extra_transmuted_cells.clear()
+	_extra_special_forged_cells.clear()
 	var skill_mult := 1.0 + float(passive_level("storm_capacitor")) * 0.22 + float(meta.upgrade_level("runic_foundry")) * 0.15
 	_ensure_valid_target()
 
@@ -332,7 +336,8 @@ func cast_active_skill(idx: int) -> Dictionary:
 			if not living_enemies().is_empty():
 				_ensure_valid_target()
 				_deal_damage_to_enemy(enemies[target_enemy_idx], dmg, hit_events, "血刃顺劈", Color("#d9382e"), true, true)
-			board.transmute_gems(Catalog.Gem.CRIMSON, 4)
+			for tp: Vector2i in board.transmute_gems(Catalog.Gem.CRIMSON, 4):
+				_extra_transmuted_cells.append({"pos": tp, "color": Catalog.Gem.CRIMSON})
 			board_changed = true
 		"crimson_cross":
 			var cres := board.detonate_center_cross(not defer_board_refill)
@@ -350,7 +355,8 @@ func cast_active_skill(idx: int) -> Dictionary:
 				var delay_steps := 2 if has_relic("lunar_hourglass") else 1
 				var tgt := enemies[target_enemy_idx]
 				tgt.steps_left = int(tgt.steps_left) + delay_steps
-			board.spawn_special_gems(Board.Special.LIGHTNING, 1)
+			for fp: Vector2i in board.spawn_special_gems(Board.Special.LIGHTNING, 1):
+				_extra_special_forged_cells.append({"pos": fp, "special": Board.Special.LIGHTNING})
 			board_changed = true
 		"shield_slam":
 			ward += int(round(14.0 * (1.0 + float(passive_level("iron_thorns")) * 0.20)))
@@ -378,14 +384,16 @@ func cast_active_skill(idx: int) -> Dictionary:
 		"solar_transmute":
 			heal_hero(14)
 			grant_gold(20)
-			board.spawn_special_gems(Board.Special.BOMB, 2)
+			for fp: Vector2i in board.spawn_special_gems(Board.Special.BOMB, 2):
+				_extra_special_forged_cells.append({"pos": fp, "special": Board.Special.BOMB})
 			board_changed = true
 		"void_overdrive":
 			var dmg := int(round(26.0 * skill_mult))
 			for foe: Dictionary in living_enemies():
 				foe.vulnerable = int(foe.vulnerable) + 2
 				_deal_damage_to_enemy(foe, dmg, hit_events, "虚空过载", Color("#9d6bc9"), true, true)
-			board.spawn_special_gems(Board.Special.PRISM, 1)
+			for fp: Vector2i in board.spawn_special_gems(Board.Special.PRISM, 1):
+				_extra_special_forged_cells.append({"pos": fp, "special": Board.Special.PRISM})
 			board_changed = true
 		"arcane_rewind":
 			board.purify_board()
@@ -395,7 +403,8 @@ func cast_active_skill(idx: int) -> Dictionary:
 				if str(o_sk.id) != "arcane_rewind" and int(o_sk.charge) < int(o_sk.max_charge):
 					target_col = int(Catalog.skill_by_id(str(o_sk.id)).cost_gem)
 					break
-			board.transmute_gems(target_col, 5)
+			for tp: Vector2i in board.transmute_gems(target_col, 5):
+				_extra_transmuted_cells.append({"pos": tp, "color": target_col})
 			board_changed = true
 		"berserk_blood":
 			hp = maxi(1, hp - 8)
@@ -447,7 +456,11 @@ func cast_active_skill(idx: int) -> Dictionary:
 	rep["skill_cast_id"] = str(sk.id)
 	rep["board_changed"] = board_changed
 	rep["extra_board_cleared"] = _extra_cleared_cells.duplicate()
+	rep["extra_board_transmuted"] = _extra_transmuted_cells.duplicate()
+	rep["extra_board_special_forged"] = _extra_special_forged_cells.duplicate()
 	_extra_cleared_cells.clear()
+	_extra_transmuted_cells.clear()
+	_extra_special_forged_cells.clear()
 	return rep
 
 
@@ -788,7 +801,8 @@ func _deal_damage_to_enemy(enemy: Dictionary, raw_amount: int, hit_events: Array
 		enemy.vulnerable = int(enemy.vulnerable) + 1
 		_add_frenzy(10.0)
 		if rng.randf() < 0.35:
-			board.spawn_special_gems(Board.Special.BOMB, 1, _active_fx_cells)
+			for fp: Vector2i in board.spawn_special_gems(Board.Special.BOMB, 1, _active_fx_cells):
+				_extra_special_forged_cells.append({"pos": fp, "special": Board.Special.BOMB})
 	if is_crit_hit and passive_level("crit_oculus") > 0:
 		_charge_all_skills(1)
 	# Reaper Scythe execute (never executes immortal trial dummy!)
@@ -821,7 +835,8 @@ func _on_enemy_killed(enemy: Dictionary, hit_events: Array) -> void:
 	meta.add_shards(sh)
 	if has_relic("vampiric_sigil"):
 		heal_hero(6)
-		board.transmute_gems(Catalog.Gem.CRIMSON, 2, [], _active_fx_cells)
+		_charge_all_skills(1)
+		_add_frenzy(10.0)
 	if passive_level("blight_vial") > 0:
 		for other: Dictionary in living_enemies():
 			other.venom = int(other.venom) + 3
@@ -909,6 +924,8 @@ func resolve_match_payload(swap_res: Dictionary, advance_enemy_step: bool = true
 	# Protect ALL currently busy/FX/swapping/falling cells from silent overwrites or premature instant gravity!
 	_active_fx_cells.clear()
 	_extra_cleared_cells.clear()
+	_extra_transmuted_cells.clear()
+	_extra_special_forged_cells.clear()
 	if defer_board_refill:
 		for bp in extra_busy_cells.keys():
 			_active_fx_cells[bp] = true
@@ -939,20 +956,21 @@ func resolve_match_payload(swap_res: Dictionary, advance_enemy_step: bool = true
 		var curse_dmg := int(swap_res.cursed_matched) * 5
 		_damage_hero(curse_dmg, announcements)
 
-	# 2. Board-bending Relics (Blood Alchemy, Lightning Rod, Gravity Breaker)
+	# 2. Match-4+ & Cascade Relics (Blood Alchemy, Lightning Rod, Gravity Breaker)
+	#    Never silently repaint unrelated stationary gems on passive match resolution!
 	if is_big_group and has_relic("blood_alchemy"):
-		var near_pts: Array = []
-		for cl_it: Dictionary in swap_res.get("cleared", []):
-			near_pts.append(cl_it.pos)
-		if not board.transmute_gems(Catalog.Gem.CRIMSON, 2, near_pts, _active_fx_cells).is_empty():
-			board_mutated = true
+		if _add_frenzy(10.0):
+			entered_frenzy = true
 		if not living_enemies().is_empty():
 			_ensure_valid_target()
-			_deal_damage_to_enemy(enemies[target_enemy_idx], 14, hit_events, "染血炼金", Color("#d9382e"), true, true, altar_force_crit)
+			_deal_damage_to_enemy(enemies[target_enemy_idx], 18, hit_events, "染血炼金", Color("#d9382e"), true, true, altar_force_crit)
 	if has_relic("lightning_rod") and advance_enemy_step and total_matches_in_battle % 4 == 0:
-		board.spawn_special_gems(Board.Special.LIGHTNING, 1, _active_fx_cells)
-		board_mutated = true
-		announcements.append("引雷法杖锻造了闪电符石！")
+		var lr_forged := board.spawn_special_gems(Board.Special.LIGHTNING, 1, _active_fx_cells)
+		for fp: Vector2i in lr_forged:
+			_extra_special_forged_cells.append({"pos": fp, "special": Board.Special.LIGHTNING})
+		if not lr_forged.is_empty():
+			board_mutated = true
+			announcements.append("引雷法杖锻造了闪电符石！")
 	if cascades >= 3 and has_relic("gravity_breaker"):
 		var gres := board.detonate_row(Board.ROWS - 1, not defer_board_refill, _active_fx_cells)
 		if int(gres.cleared) > 0:
@@ -976,21 +994,18 @@ func resolve_match_payload(swap_res: Dictionary, advance_enemy_step: bool = true
 				_deal_damage_to_enemy(enemies[target_enemy_idx], 18, hit_events, "伏击！", Color("#ff766b"), true, true, altar_force_crit)
 		var wlv := weapon_level("crimson_daggers")
 		if wlv > 0:
-			if is_big_group:
-				var dye_cnt := 2 + mini(2, passive_level("prism_split"))
-				if not board.transmute_gems(Catalog.Gem.CRIMSON, dye_cnt, [], _active_fx_cells).is_empty():
-					board_mutated = true
 			var wdmg := int(round(float(10 + (wlv - 1) * 5) * combo_mult))
 			if wlv >= 6:
 				announcements.append("冥火千刃狱降临！")
 				for foe: Dictionary in living_enemies():
 					_deal_damage_to_enemy(foe, int(round(float(wdmg) * 1.32)), hit_events, "千刃狱", Color("#d9382e"), true, true, altar_force_crit)
 			else:
-				var hits := 1 + mini(2, passive_level("prism_split"))
-				for _h in range(hits):
+				var hits := 1 + mini(2, passive_level("prism_split")) + (1 if is_big_group else 0)
+				for h_i in range(hits):
 					_ensure_valid_target()
 					if not living_enemies().is_empty():
-						_deal_damage_to_enemy(enemies[target_enemy_idx], int(round(float(wdmg) / float(hits) * 1.15)), hit_events, "飞刃", Color("#e65c4f"), true, false, altar_force_crit)
+						var big_crit := altar_force_crit or (is_big_group and passive_level("prism_split") > 0 and h_i == hits - 1)
+						_deal_damage_to_enemy(enemies[target_enemy_idx], int(round(float(wdmg) / float(maxi(1, hits - (1 if is_big_group else 0))) * 1.15)), hit_events, "飞刃", Color("#e65c4f"), true, is_big_group, big_crit)
 
 	# AZURE: Pure Fortress Ward + Crescent Aegis (Shield-scaling counter-slash!)
 	var blue := int(counts[Catalog.Gem.AZURE])
@@ -1039,7 +1054,8 @@ func resolve_match_payload(swap_res: Dictionary, advance_enemy_step: bool = true
 		heal_hero(maxi(1, int(round(float(yellow) * 0.85 * altar_mult))))
 		if not first_gold_triggered and passive_level("gilded_greed") > 0:
 			first_gold_triggered = true
-			board.spawn_special_gems(Board.Special.BOMB, 1, _active_fx_cells)
+			for fp: Vector2i in board.spawn_special_gems(Board.Special.BOMB, 1, _active_fx_cells):
+				_extra_special_forged_cells.append({"pos": fp, "special": Board.Special.BOMB})
 			board_mutated = true
 		var wlv := weapon_level("solar_cleaver")
 		if wlv > 0 and not living_enemies().is_empty():
@@ -1090,7 +1106,8 @@ func resolve_match_payload(swap_res: Dictionary, advance_enemy_step: bool = true
 			_ensure_valid_target()
 			_deal_damage_to_enemy(enemies[target_enemy_idx], mdmg, hit_events, "陨石", Color("#e07b39"), true, true, altar_force_crit)
 		if cascades >= 2:
-			board.spawn_special_gems(Board.Special.BOMB, 1, _active_fx_cells)
+			for fp: Vector2i in board.spawn_special_gems(Board.Special.BOMB, 1, _active_fx_cells):
+				_extra_special_forged_cells.append({"pos": fp, "special": Board.Special.BOMB})
 			board_mutated = true
 
 	var sp_total := int(swap_res.specials_created) + int(swap_res.specials_detonated)
@@ -1102,7 +1119,8 @@ func resolve_match_payload(swap_res: Dictionary, advance_enemy_step: bool = true
 			base_blast += int(round(float(14 + (rlv - 1) * 7) * (2.0 if rlv >= 6 else 1.0)))
 			if rlv >= 6:
 				announcements.append("湮灭巨炮轰鸣！")
-				board.spawn_special_gems(Board.Special.LIGHTNING, 1, _active_fx_cells)
+				for fp: Vector2i in board.spawn_special_gems(Board.Special.LIGHTNING, 1, _active_fx_cells):
+					_extra_special_forged_cells.append({"pos": fp, "special": Board.Special.LIGHTNING})
 				board_mutated = true
 		for foe: Dictionary in living_enemies():
 			_deal_damage_to_enemy(foe, base_blast, hit_events, "符文爆破", Color("#cc372e"), true, true, altar_force_crit)
@@ -1152,10 +1170,24 @@ func resolve_match_payload(swap_res: Dictionary, advance_enemy_step: bool = true
 		if _try_spawn_next_wave(announcements):
 			var wr := _build_swap_report(swap_res, hit_events, announcements, entered_frenzy, [], boss_phase2_uid, boss_phase2_ward_after, true, pre_enemies, pre_hero_hp, pre_hero_ward, hp, ward, enemies_stunned, 0)
 			wr["board_changed"] = board_mutated
+			wr["extra_board_cleared"] = _extra_cleared_cells.duplicate()
+			wr["extra_board_transmuted"] = _extra_transmuted_cells.duplicate()
+			wr["extra_board_special_forged"] = _extra_special_forged_cells.duplicate()
+			_active_fx_cells.clear()
+			_extra_cleared_cells.clear()
+			_extra_transmuted_cells.clear()
+			_extra_special_forged_cells.clear()
 			return wr
 		_finish_combat_victory(announcements)
 		var vr := _build_swap_report(swap_res, hit_events, announcements, entered_frenzy, [], boss_phase2_uid, boss_phase2_ward_after, false, pre_enemies, pre_hero_hp, pre_hero_ward, hp, ward, enemies_stunned, 0)
 		vr["board_changed"] = board_mutated
+		vr["extra_board_cleared"] = _extra_cleared_cells.duplicate()
+		vr["extra_board_transmuted"] = _extra_transmuted_cells.duplicate()
+		vr["extra_board_special_forged"] = _extra_special_forged_cells.duplicate()
+		_active_fx_cells.clear()
+		_extra_cleared_cells.clear()
+		_extra_transmuted_cells.clear()
+		_extra_special_forged_cells.clear()
 		return vr
 
 	# 9. Tick Board Doom Bombs & Hybrid Step-Pulse Enemy Countdown!
@@ -1244,8 +1276,12 @@ func resolve_match_payload(swap_res: Dictionary, advance_enemy_step: bool = true
 	var final_rep := _build_swap_report(swap_res, hit_events, announcements, entered_frenzy, enemy_actions, boss_phase2_uid, boss_phase2_ward_after, wave_spawned, pre_enemies, pre_hero_hp, pre_hero_ward, hero_hp_before_enemy, hero_ward_before_enemy, enemies_stunned, doom_exploded, doom_exploded_positions)
 	final_rep["board_changed"] = board_mutated
 	final_rep["extra_board_cleared"] = _extra_cleared_cells.duplicate()
+	final_rep["extra_board_transmuted"] = _extra_transmuted_cells.duplicate()
+	final_rep["extra_board_special_forged"] = _extra_special_forged_cells.duplicate()
 	_active_fx_cells.clear()
 	_extra_cleared_cells.clear()
+	_extra_transmuted_cells.clear()
+	_extra_special_forged_cells.clear()
 	return final_rep
 
 
@@ -1324,7 +1360,8 @@ func _trigger_totem(color: int, hit_events: Array, announcements: Array[String])
 			var pur_g := board.purify_board()
 			if pur_g > 0:
 				ward += pur_g * (3 + t_rank)
-			board.spawn_special_gems(Board.Special.BOMB, 2 if t_rank >= 3 else 1, _active_fx_cells)
+			for fp: Vector2i in board.spawn_special_gems(Board.Special.BOMB, 2 if t_rank >= 3 else 1, _active_fx_cells):
+				_extra_special_forged_cells.append({"pos": fp, "special": Board.Special.BOMB})
 		Catalog.Gem.VIOLET:
 			var dmg := int(round(18.0 * t_mult))
 			for foe: Dictionary in living_enemies():

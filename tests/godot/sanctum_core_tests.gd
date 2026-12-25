@@ -761,6 +761,58 @@ func _test_live_scene() -> void:
 				if not app._board_view.is_animating():
 					break
 			check(not app._board_view.is_animating(), "Board settles cleanly to IDLE after Crimson Totem animated gravity fall")
+
+			# Regression test for Gem-Mutation Bug: triggering a 4-match (Crimson AND non-Crimson!)
+			# with default starter hero Vex (blood_alchemy + crimson_daggers + prism_split) MUST NEVER
+			# mutate the color of any unrelated stationary gem on the board!
+			app.run.passives["prism_split"] = 2
+			app.run.board.last_matched_color = -1
+			for r in range(Board.ROWS):
+				for c in range(Board.COLS):
+					b.grid[r][c] = b._new_cell((r * 2 + c) % Board.COLOR_COUNT)
+			# Craft a clean horizontal 4-match of CRIMSON at row 3 cols 0..3 via swap (3,3)<->(4,3)
+			b.grid[3][0] = b._new_cell(Catalog.Gem.CRIMSON)
+			b.grid[3][1] = b._new_cell(Catalog.Gem.CRIMSON)
+			b.grid[3][2] = b._new_cell(Catalog.Gem.CRIMSON)
+			b.grid[3][3] = b._new_cell(Catalog.Gem.AZURE)
+			b.grid[4][3] = b._new_cell(Catalog.Gem.CRIMSON)
+			# Snapshot EVERY non-matched cell's exact id & color BEFORE the swap!
+			var pre_non_matched: Dictionary = {}
+			var swap_and_match_set := {
+				Vector2i(3, 0): true, Vector2i(3, 1): true, Vector2i(3, 2): true,
+				Vector2i(3, 3): true, Vector2i(4, 3): true
+			}
+			for r in range(Board.ROWS):
+				for c in range(Board.COLS):
+					var p := Vector2i(r, c)
+					if not swap_and_match_set.has(p):
+						pre_non_matched[p] = {"id": int(b.grid[r][c].id), "color": int(b.grid[r][c].color)}
+			app._on_board_swap(Vector2i(3, 3), Vector2i(4, 3))
+			for _f in range(18):
+				app._board_view._process(0.016)
+				app._arena_view._process(0.016)
+			var mutated_stationary := 0
+			for p_key in pre_non_matched.keys():
+				var p: Vector2i = p_key
+				var exp_c: Dictionary = pre_non_matched[p]
+				var cur_c: Dictionary = b.grid[p.x][p.y]
+				if cur_c.is_empty() or int(cur_c.id) != int(exp_c.id) or int(cur_c.color) != int(exp_c.color):
+					mutated_stationary += 1
+			check(mutated_stationary == 0,
+				"4-match swap with starter hero Vex (blood_alchemy + crimson_daggers) NEVER silently mutates unrelated stationary gems (mutated=%d)" % mutated_stationary)
+			for _f in range(360):
+				app._board_view._process(0.016)
+				app._arena_view._process(0.016)
+				if not app._board_view.is_animating():
+					break
+			check(not app._board_view.is_animating(), "Board settles cleanly after 4-match mutation regression check")
+			app.run.passives.erase("prism_split")
+			app._combat_finishing_lock = false
+			app._pending_swap_report.clear()
+			app._board_view.input_enabled = true
+			for foe_k: Dictionary in app.run.enemies:
+				foe_k.hp = maxi(int(foe_k.hp), 500)
+				foe_k.max_hp = maxi(int(foe_k.max_hp), 500)
 		# Test live Active Rune Skill cast & Aged-Parchment Tooltip display (middle strip cleanly removed)!
 		if app.run.in_combat and not app._modal_root.visible:
 			check(app._combat_root.find_child("RuneSkillBtn_0", true, false) == null,
@@ -773,9 +825,18 @@ func _test_live_scene() -> void:
 				"Aged-parchment tooltip stays compact & tight to wrapped text (size=%s)" % app._tooltip_panel.size)
 			app._hide_tooltip()
 			check(not app._tooltip_panel.visible, "Aged-parchment tooltip hides cleanly on mouse exit")
+			# Ensure blood_cleave transmutation won't accidentally match immediately before we assert charge==0
+			for r_s in range(Board.ROWS):
+				for c_s in range(Board.COLS):
+					app.run.board.grid[r_s][c_s] = app.run.board._new_cell(1 + ((r_s * 2 + c_s) % (Board.COLOR_COUNT - 1)))
 			app._on_skill_card_pressed(0)
 			await process_frame
-			check(int(app.run.active_skills[0].charge) == 0, "Triggering Active Rune Skill casts and resets its charge")
+			var charge_after_cast: int = int(app.run.active_skills[0].charge)
+			var auto_matched_after_skill: bool = bool(app._board_view.is_animating())
+			check(charge_after_cast == 0 or (auto_matched_after_skill and charge_after_cast < int(app.run.active_skills[0].max_charge)),
+				"Triggering Active Rune Skill casts and resets its charge (charge=%d, auto_match=%s)" % [charge_after_cast, str(auto_matched_after_skill)])
+			if app._board_view.is_animating():
+				app._board_view.snap_animations_to_rest()
 			# Test StS2-style Floating Card Draft Overlay (hover spring scale + lift + synergy callout + direct click!)
 			app.run.pending_level_ups = 1
 			app._open_draft_modal()

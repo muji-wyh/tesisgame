@@ -107,7 +107,7 @@ const RUNE_SKILLS: Array[Dictionary] = [
 
 const HEROES: Array[Dictionary] = [
 	{
-		"id": "nyx_ranger", "name": "维克斯 · 暗影游侠", "title": "双刃控盘与染色连斩",
+		"id": "nyx_ranger", "name": "维克斯 · 暗影游侠", "title": "双刃暴袭与四消连斩",
 		"hp": 84, "starting_weapon": "crimson_daggers", "starting_relic": "blood_alchemy",
 		"starting_skills": ["blood_cleave", "frost_bastion", "void_overdrive"],
 		"unlock_cost": 0, "unlock_hint": "初始解锁。",
@@ -150,7 +150,7 @@ const WEAPONS: Array[Dictionary] = [
 		"id": "crimson_daggers", "name": "赤焰飞刃", "trigger_gem": Gem.CRIMSON,
 		"evo_passive": "prism_split", "evo_id": "evo_thousand_blades",
 		"evo_name": "冥火千刃狱",
-		"desc": "消除红晶时投掷追踪黑曜飞刃；4 消红晶额外把 2 颗邻近宝石染红！",
+		"desc": "消除红晶时投掷追踪黑曜飞刃；4 消红晶额外追加 1 段破甲飞刃齐射！",
 		"evo_desc": "每次红晶消除化作覆盖全场的猩红剑雨，并额外引爆棋盘红晶！",
 		"base_power": 11, "per_level": 6, "color": Color("#d9483b")
 	},
@@ -214,7 +214,7 @@ const WEAPONS: Array[Dictionary] = [
 
 # 8 个机制改写型圣物（不再只是干瘪的 +16%，每一件都附带棋盘或技能联动！）
 const PASSIVES: Array[Dictionary] = [
-	{"id": "prism_split", "name": "棱镜折光", "desc": "斩击 +16%/级；每级增加飞刃段数，4 消红晶额外转化 1 颗红晶。", "stat": "strike_mult", "per_level": 0.16, "pairs_with": "crimson_daggers", "color": Color("#d9483b")},
+	{"id": "prism_split", "name": "棱镜折光", "desc": "斩击 +16%/级；每级增加飞刃段数，4 消红晶额外触发高额暴击追击。", "stat": "strike_mult", "per_level": 0.16, "pairs_with": "crimson_daggers", "color": Color("#d9483b")},
 	{"id": "iron_thorns", "name": "黑曜荆棘", "desc": "护盾 +20%/级；受击反弹 +5 伤/级，且开局多获 6 点护盾。", "stat": "ward_mult", "per_level": 0.20, "pairs_with": "lunar_aegis", "color": Color("#4fa2c9")},
 	{"id": "blight_vial", "name": "疫毒双耳瓶", "desc": "剧毒 +22%/级；每次翠晶消除额外 +1 毒，敌人死亡时向邻敌传染 3 层毒。", "stat": "venom_mult", "per_level": 0.22, "pairs_with": "serpent_hex", "color": Color("#3ea97f")},
 	{"id": "storm_capacitor", "name": "以太雷圈", "desc": "图腾与技能牌威力 +22%/级；释放技能牌时额外 +10% 狂热。", "stat": "totem_mult", "per_level": 0.22, "pairs_with": "void_lightning", "color": Color("#9d6bc9")},
@@ -226,7 +226,7 @@ const PASSIVES: Array[Dictionary] = [
 
 # 20 件真正改写棋盘与战斗规则的《杀戮尖塔2》遗物！
 const RELICS: Array[Dictionary] = [
-	{"id": "blood_alchemy", "name": "染血炼金石", "rarity": "starter", "unlocked_default": true, "desc": "【改写棋盘】每次 4 消及以上时，将相邻 2 颗宝石染成赤焰红晶并触发 14 点伏击！"},
+	{"id": "blood_alchemy", "name": "染血炼金石", "rarity": "starter", "unlocked_default": true, "desc": "每次 4 消及以上时，额外触发 18 点破甲炼金伏击并获得 +10% 狂热能量！"},
 	{"id": "curse_eater", "name": "诅咒吞噬者", "rarity": "starter", "unlocked_default": true, "desc": "【改写棋盘】开局给全体敌人挂 4 层剧毒；每次拆除厄运炸弹反噬全体敌人 38 点爆伤！"},
 	{"id": "mirror_bulwark", "name": "镜面壁垒", "rarity": "starter", "unlocked_default": true, "desc": "每场战斗开局自带 16 点护盾，且每次触发月华蓝晶 4 消时额外获得 +10 护盾。"},
 	{"id": "gravity_breaker", "name": "重力逆转仪", "rarity": "starter", "unlocked_default": true, "desc": "【改写棋盘】触发 3 连消及以上时，自动引爆棋盘最底下一整行并转化为护盾！"},
@@ -237,7 +237,7 @@ const RELICS: Array[Dictionary] = [
 	{"id": "soul_magnet", "name": "灵魂磁石", "rarity": "common", "unlocked_default": true, "desc": "局内升级所需经验值永久降低 15%，且所有技能牌所需法力减少 1 点（最低 4）。"},
 	{"id": "venom_crown", "name": "蛇王之冠", "rarity": "uncommon", "unlocked_default": true, "desc": "所有敌人身上的剧毒层数不再自然衰减，且毒伤可触发破招削减。"},
 	{"id": "totem_resonator", "name": "图腾共鸣石", "rarity": "uncommon", "unlocked_default": true, "desc": "图腾威力提升 +35%，每次图腾觉醒立刻为所有技能牌注入 +2 法力与 +15% 狂热。"},
-	{"id": "vampiric_sigil", "name": "嗜血印记", "rarity": "uncommon", "unlocked_default": true, "desc": "每击杀一名敌人回复 6 点生命，并立刻将随机 2 颗宝石锻造为赤焰红晶。"},
+	{"id": "vampiric_sigil", "name": "嗜血印记", "rarity": "uncommon", "unlocked_default": true, "desc": "每击杀一名敌人回复 6 点生命，并为全部技能牌注入 +1 法力与 +10% 狂热！"},
 	{"id": "lightning_rod", "name": "引雷法杖", "rarity": "uncommon", "unlocked_default": true, "desc": "【改写棋盘】每进行 4 次有效交换，免费在棋盘锻造 1 颗闪电符石！"},
 	{"id": "cracked_aegis", "name": "残破神盾", "rarity": "uncommon", "unlocked_default": false, "unlock_milestone": "act1_clear", "desc": "敌方攻击后保留 50% 未消耗完的护盾，护盾不再白白浪费。"},
 	{"id": "eclipse_lens", "name": "日蚀透镜", "rarity": "rare", "unlocked_default": true, "desc": "每次暴击附加 1 层易伤、+10% 狂热，并有 35% 概率在棋盘生成 1 颗符文炸弹！"},

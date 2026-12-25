@@ -1280,7 +1280,13 @@ func _on_skill_card_pressed(slot_idx: int) -> void:
 	if bool(rep.get("board_changed", false)) and _board_view != null:
 		if not rep.get("extra_board_cleared", []).is_empty():
 			_board_view.play_extra_clear_vfx(rep.extra_board_cleared)
+		if not rep.get("extra_board_transmuted", []).is_empty():
+			_board_view.play_transmute_vfx(rep.extra_board_transmuted)
+		if not rep.get("extra_board_special_forged", []).is_empty():
+			_board_view.play_special_forge_vfx(rep.extra_board_special_forged)
 		_board_view.trigger_external_board_refill()
+		if not rep.get("extra_board_transmuted", []).is_empty() and not bool(rep.get("combat_won", false)) and not bool(rep.get("run_defeated", false)):
+			_board_view.check_external_auto_matches()
 		_board_view.queue_redraw()
 	var needs_modal := bool(rep.get("run_defeated", false)) or run.pending_level_ups > 0 or bool(rep.get("combat_won", false))
 	if needs_modal:
@@ -1367,6 +1373,10 @@ func _on_board_match_wave_resolved(wave_payload: Dictionary, is_player_swap: boo
 		_board_view.play_doom_detonation_fx(report.doom_exploded_positions)
 	if not report.get("extra_board_cleared", []).is_empty() and _board_view != null:
 		_board_view.play_extra_clear_vfx(report.extra_board_cleared)
+	if not report.get("extra_board_transmuted", []).is_empty() and _board_view != null:
+		_board_view.play_transmute_vfx(report.extra_board_transmuted)
+	if not report.get("extra_board_special_forged", []).is_empty() and _board_view != null:
+		_board_view.play_special_forge_vfx(report.extra_board_special_forged)
 	if bool(report.get("entered_frenzy", false)):
 		audio.play_frenzy()
 	if not swap_res.totems_triggered.is_empty():
