@@ -291,6 +291,27 @@ func _stage_center_y() -> float:
 	return _ground_line_y() - _stage_unit_size() * 0.41
 
 
+func get_fighter_ground_anchors_global() -> Dictionary:
+	## Exposes exact global foot coordinates & ground-line Y for real-time 3D stage grounding!
+	var usz := _stage_unit_size()
+	var gy := _ground_line_y()
+	var ha := _hero_anchor()
+	var hero_feet := global_position + Vector2(ha.x + (_hero_lunge if not reduced_motion else 0.0), gy)
+	var list := _displayed_enemies()
+	var enemy_feet := global_position + Vector2(size.x * 0.75, gy)
+	if not list.is_empty():
+		var ea := _enemy_anchor_by_index(0, list.size())
+		var uid := int(list[0].uid)
+		var rx := float(_enemy_recoil.get(uid, 0.0)) if not reduced_motion else 0.0
+		var esz := usz * (1.08 if str(list[0].tier) == "boss" else (1.02 if str(list[0].tier) == "elite" else 0.92))
+		enemy_feet = global_position + Vector2(ea.x + rx, ea.y + esz * 0.41)
+	return {
+		"hero_feet": hero_feet,
+		"enemy_feet": enemy_feet,
+		"ground_y": global_position.y + gy
+	}
+
+
 func _hero_anchor() -> Vector2:
 	# Left shoulder of the 8x8 Match-3 board — keeps Hero & board inside one natural eye-span!
 	var usz := _stage_unit_size()

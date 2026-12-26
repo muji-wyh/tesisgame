@@ -301,6 +301,22 @@ func _test_live_scene() -> void:
 		await process_frame
 		check(app.current_screen == "combat" and app.run.is_trial_mode and app.run.enemies.size() == 1 and bool(app.run.enemies[0].get("immortal", false)),
 			"Clicking '试炼' enters Trial combat directly with immortal enemy")
+		# Verify real-time 3D Trial Sanctum Stage is active ONLY in Trial mode with all Blender GLB dynamic nodes bound!
+		var t3d: Control = app._trial_3d_stage
+		var t3d_counts: Dictionary = t3d.get_dynamic_node_counts() if t3d != null else {}
+		check(t3d != null and t3d.is_stage_active() and not app._combat_bg_art.visible,
+			"Trial mode activates real-time 3D Trial Sanctum backdrop and hides 2D backdrop")
+		check(bool(t3d_counts.get("loaded", false)) and int(t3d_counts.get("crystals", 0)) == 5 and int(t3d_counts.get("braziers", 0)) == 4 and int(t3d_counts.get("chains", 0)) == 4 and int(t3d_counts.get("banners", 0)) == 4 and int(t3d_counts.get("watchers", 0)) == 4 and int(t3d_counts.get("props", 0)) == 4 and int(t3d_counts.get("godrays", 0)) == 3 and int(t3d_counts.get("ground_pads", 0)) == 2,
+			"3D Trial GLB binds all 5 elemental crystals, 4 braziers, 4 chains, 4 banners, 4 watchers, 4 reactive props, 3 godrays, and 2 fighter ground pads (%s)" % str(t3d_counts))
+		# Trigger SF6-style match & heavy impact reactions and verify they animate and decay cleanly!
+		t3d.trigger_match_reaction(2, 4, 2)
+		t3d.trigger_impact_reaction("heavy")
+		check(t3d._stage_energy > 0.5 and absf(t3d._chain_vel) > 0.5 and t3d._prop_jolt > 0.3,
+			"3D Trial stage reacts dynamically to gem combos and heavy impacts (chains, fire, props)")
+		for _tf in range(180):
+			t3d._process(0.016)
+		check(t3d._stage_energy == 0.0 and t3d._prop_jolt == 0.0,
+			"3D Trial stage SF6 impact surges settle smoothly back to calm idle")
 		# Trigger a simulated hit onto the trial enemy and verify ArenaView records hit log & total damage
 		app._arena_view._trigger_hit_impact({
 			"enemy_uid": int(app.run.enemies[0].uid), "amount": 42, "crit": false, "killed": false,
@@ -312,6 +328,7 @@ func _test_live_scene() -> void:
 			"ArenaView records each attack hit & cumulative total damage beneath Trial enemy")
 		app._show_screen("hub")
 		await process_frame
+		check(not t3d.is_stage_active(), "Leaving Trial mode disables 3D SubViewport rendering to save GPU")
 
 	# Trigger run launch -> Map -> Floor 0 Combat
 	var start_btn := app.find_child("StartRunButton", true, false) as Button

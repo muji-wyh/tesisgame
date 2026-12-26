@@ -17,6 +17,7 @@ const BoardView = preload("res://scripts/sanctum/ui/match3_board_view.gd")
 const ArenaView = preload("res://scripts/sanctum/ui/battle_arena_view.gd")
 const MapView = preload("res://scripts/sanctum/ui/spire_map_view.gd")
 const DraftOverlay = preload("res://scripts/sanctum/ui/sanctum_draft_overlay.gd")
+const Trial3DStage = preload("res://scripts/sanctum/ui/trial_3d_stage.gd")
 
 const ICON_SWORD := preload("res://assets/sanctum/art/icons/icon_sword.webp")
 const ICON_SANCTUM := preload("res://assets/sanctum/art/icons/icon_sanctum.webp")
@@ -95,8 +96,9 @@ var _map_build_btn: Button
 var _map_sound_btn: Button
 var _map_view: MapView
 
-# Combat widgets (Full-Screen Dungeon Scene + Floating StS2 Top Bar + Arena + Board + Build Drawer!)
+# Combat widgets (Full-Screen Dungeon Scene + Trial 3D Stage + Floating StS2 Top Bar + Arena + Board + Build Drawer!)
 var _combat_bg_art: TextureRect
+var _trial_3d_stage: Trial3DStage
 var _combat_top_lbl: Label
 var _combat_gold_lbl: Label
 var _combat_build_btn: Button
@@ -156,6 +158,8 @@ func _ready() -> void:
 	_board_view.reduced_motion = reduced_motion
 	_arena_view.reduced_motion = reduced_motion
 	_draft_overlay.reduced_motion = reduced_motion
+	if _trial_3d_stage != null:
+		_trial_3d_stage.reduced_motion = reduced_motion
 
 	resized.connect(_on_resized)
 	_show_screen("hub")
@@ -190,7 +194,9 @@ func _connect_browser() -> void:
 		if _map_view != null:
 			_map_view.reduced_motion = reduced_motion
 		if _draft_overlay != null:
-			_draft_overlay.reduced_motion = reduced_motion)
+			_draft_overlay.reduced_motion = reduced_motion
+		if _trial_3d_stage != null:
+			_trial_3d_stage.reduced_motion = reduced_motion)
 	_host.observeSanctum(_hidden_cb, _motion_cb, _visible_cb)
 
 
@@ -390,7 +396,8 @@ func _publish_state() -> void:
 		"board_grid_rect": board_grid_rect,
 		"board_rows": run.board.ROWS,
 		"board_cols": run.board.COLS,
-		"hint_cells": hint_cells
+		"hint_cells": hint_cells,
+		"trial_3d_active": _trial_3d_stage != null and _trial_3d_stage.is_stage_active()
 	}
 	_host.sanctumStatus(JSON.stringify(payload))
 
@@ -408,6 +415,8 @@ func _show_screen(screen_name: String) -> void:
 	_hub_root.visible = screen_name == "hub"
 	_map_root.visible = screen_name == "map"
 	_combat_root.visible = screen_name == "combat"
+	if _trial_3d_stage != null:
+		_trial_3d_stage.set_active(screen_name == "combat" and run.is_trial_mode)
 	_sync_overlay_input_trap()
 	if audio != null:
 		if screen_name == "combat":
@@ -1075,6 +1084,10 @@ func _build_combat_ui() -> void:
 	_combat_bg_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_combat_root.add_child(_combat_bg_art)
 
+	# Real-time 3D Trial Sanctum Arena (activated strictly in Trial Mode "试炼", replacing the 2D painted backdrop!)
+	_trial_3d_stage = Trial3DStage.new()
+	_combat_root.add_child(_trial_3d_stage)
+
 	# Subtle top/bottom atmospheric depth gradient so the HUD & floating 8x8 rune board sit naturally in the dungeon!
 	var scene_grad := TextureRect.new()
 	scene_grad.name = "CombatSceneVignette"
@@ -1184,7 +1197,9 @@ func _build_combat_ui() -> void:
 	_arena_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_arena_view.enemy_targeted.connect(func(_idx: int) -> void: audio.play_select())
 	_arena_view.impact_landed.connect(func(tier: String, is_enemy: bool, blocked_only: bool, hit_idx: int) -> void:
-		audio.play_impact(tier, is_enemy, blocked_only, hit_idx))
+		audio.play_impact(tier, is_enemy, blocked_only, hit_idx)
+		if _trial_3d_stage != null and _trial_3d_stage.is_stage_active():
+			_trial_3d_stage.trigger_impact_reaction(tier))
 	_arena_view.combat_fx_settled.connect(_on_arena_combat_fx_settled)
 	_arena_view.tooltip_requested.connect(_show_tooltip)
 	_arena_view.tooltip_cleared.connect(_hide_tooltip)
@@ -1194,7 +1209,8 @@ func _build_combat_ui() -> void:
 	_board_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_board_view.layout_changed.connect(func(gr: Rect2) -> void:
 		if _arena_view != null:
-			_arena_view.set_board_rect(gr))
+			_arena_view.set_board_rect(gr)
+		_sync_trial_3d_grounding())
 	_board_view.swap_attempted.connect(_on_board_swap)
 	_board_view.swap_started.connect(func(_a: Vector2i, _b: Vector2i) -> void: audio.play_swap_slide())
 	_board_view.wave_shattered.connect(func(widx: int, cnt: int) -> void: audio.play_shatter_pop(widx, cnt))
@@ -1212,8 +1228,21 @@ func _build_combat_ui() -> void:
 		_board_view._compute_layout()
 		if _arena_view != null:
 			_arena_view.set_board_rect(_board_view._grid_rect)
+		_sync_trial_3d_grounding()
 		_publish_state())
 	play_stage.add_child(_board_view)
+
+
+func _process(_delta: float) -> void:
+	if _trial_3d_stage != null and _trial_3d_stage.is_stage_active():
+		_sync_trial_3d_grounding()
+
+
+func _sync_trial_3d_grounding() -> void:
+	if _trial_3d_stage == null or not _trial_3d_stage.is_stage_active() or _arena_view == null:
+		return
+	var anchors: Dictionary = _arena_view.get_fighter_ground_anchors_global()
+	_trial_3d_stage.sync_fighter_anchors(anchors.hero_feet, anchors.enemy_feet, float(anchors.ground_y))
 
 
 func _on_resized() -> void:
@@ -1225,6 +1254,7 @@ func _on_resized() -> void:
 	if _arena_view != null and _board_view != null:
 		_board_view._compute_layout()
 		_arena_view.set_board_rect(_board_view._grid_rect)
+		_sync_trial_3d_grounding()
 	if _drawer_root != null and _drawer_root.visible:
 		_size_drawer_card()
 	if _modal_root != null and _modal_root.visible:
@@ -1235,8 +1265,12 @@ func _on_resized() -> void:
 
 func _refresh_combat_ui() -> void:
 	_refresh_sound_buttons()
+	var use_3d_trial := current_screen == "combat" and run.is_trial_mode and _trial_3d_stage != null
+	if _trial_3d_stage != null:
+		_trial_3d_stage.set_active(use_3d_trial)
 	var act_def: Dictionary = Catalog.ACTS[clampi(run.act_index - 1, 0, Catalog.ACTS.size() - 1)]
 	if _combat_bg_art != null:
+		_combat_bg_art.visible = not use_3d_trial
 		var bg_path := str(act_def.backdrop)
 		if _combat_bg_art.texture == null or _combat_bg_art.texture.resource_path != bg_path:
 			_combat_bg_art.texture = load(bg_path)
@@ -1258,6 +1292,8 @@ func _refresh_combat_ui() -> void:
 
 	_board_view._compute_layout()
 	_arena_view.set_board_rect(_board_view._grid_rect)
+	_sync_trial_3d_grounding()
+	_sync_trial_3d_grounding.call_deferred()
 	_board_view.frenzy_active = run.frenzy_turns_left > 0
 	if _drawer_root.visible and _active_drawer == "build":
 		_render_drawer()
@@ -1302,6 +1338,8 @@ func _on_board_wave_popped(wave_index: int, dominant_color: int, cleared_count: 
 	audio.play_match(wave_index, run.frenzy_turns_left > 0, dominant_color, cleared_count)
 	if _arena_view != null:
 		_arena_view.spawn_board_volley(dominant_color, cleared_count, board_global_center.x)
+	if _trial_3d_stage != null and _trial_3d_stage.is_stage_active():
+		_trial_3d_stage.trigger_match_reaction(dominant_color, cleared_count, wave_index)
 
 
 func _on_arena_combat_fx_settled() -> void:

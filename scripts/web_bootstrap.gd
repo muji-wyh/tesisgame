@@ -12,6 +12,7 @@ const SCRIPTS := [
 	"sanctum/ui/battle_arena_view",
 	"sanctum/ui/spire_map_view",
 	"sanctum/ui/sanctum_draft_overlay",
+	"sanctum/ui/trial_3d_stage",
 	"sanctum/ui/sanctum_game"
 ]
 
